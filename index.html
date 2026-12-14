@@ -4684,7 +4684,7 @@ onMic=function(f){
         MG.open=false;MG.hot=0;
       }else if(!MG.open){
         let e=0;for(let i=0;i<f.length;i+=8)e+=f[i]*f[i];
-        const lv=Math.min(1,Math.sqrt(e/(f.length/8))*7),thr=Math.max(0.3,MG.avg*2.6);
+        const lv=Math.min(1,Math.sqrt(e/(f.length/8))*7),thr=Math.max((typeof window.__mgFloor==='function'?window.__mgFloor():0.3),MG.avg*2.6);
         const loud=lv>thr,steady=loud&&mgVoiced(f,ctx.sampleRate),tnow=Date.now();
         // a laugh comes in short bursts ("ha-ha-ha"), each looking like a knock: three or more loud bursts within
         // 0.6 s are a laugh (or speech), while a single knock, click or snap stays alone and is ignored
@@ -10366,7 +10366,7 @@ const PRF_NOTE={
   poem:'He wants poetry. PERFORM it: feel the mood first and become it; each line with its own rise and fall, a short pause after every line, stress the rhyme words, slow and clear Urdu pronunciation. Never rush it.',
   story:'He wants a story. TELL it like a storyteller: a warm narrator voice; give each character his own voice (deeper and slower for a man, lighter and quicker for a child, softer for a girl); slow down and drop your voice at tense or sad moments, pause just before the turn, brighten at happy parts, play the funny parts with timing; let the listener feel the place and the feeling.',
   lori:'He wants a lori. Sing it very softly and slowly, like rocking a baby to sleep: low, gentle, long soft vowels, a little humming between lines, getting softer at the end.',
-  song:'He wants a song. SING it with melody, not speech: follow a steady rhythm, stretch the vowels on long notes, go up and down with the tune, hum (ہمم، آ آ) between lines; match the song: sad → slow and soft, romantic → tender, happy → bright and bouncy.'};
+  song:'He wants a song. SING it with a SWEET, melodious voice, not speech: a light, soft, airy singing voice (like a gentle female playback singer), smooth and connected (legato), every word gliding into the next; stay on one tune and one key, steady rhythm; stretch the vowels on long notes with a small, gentle vibrato at their end; sing softly and a little slower — never loud, never harsh, never shouting, no rough or nasal sound; a smile in the voice; soft humming (ہمم، آ آ) between lines, no spoken words in between; match the song: sad → slow, soft and tender, romantic → warm and sweet, happy → bright and bouncy but still sweet.'};
 const PRF_MOOD=' Fit the whole voice to the text: sad / dard → slow, low, soft, a little heavy, longer pauses; romantic → warm, tender, smiling; funny → bouncy, playful, quick timing; suspense / dar → hushed, slow, then sudden; happy → bright and lifted. Just perform — do not explain, do not announce the mood.';
 const _capPRF=cap;
 cap=function(role,text){try{if(role==='You'&&live){const t=String(text||'');let k='';for(const [n,rx] of PRF_RX){if(rx.test(t)){k=n;break}}
@@ -10376,7 +10376,7 @@ cap=function(role,text){try{if(role==='You'&&live){const t=String(text||'');let 
 /* the "…" pauses are not taken out of notes while she performs */
 try{const _vclT=vclText;vclText=function(t,all){if(!all&&Date.now()<PRF.until)return t;return _vclT.apply(this,arguments)}}catch(e){}
 const _sxPRF=sysExtra;
-sysExtra=function(){return _sxPRF.apply(this,arguments)+'\nPERFORMING (a ghazal, shayari / nazm, story / afsana, lori or a song he asks for): this is a performance, not a chat — leave the quick chatty pace. Feel the text first and let your whole voice become it.'+PRF_MOOD+' Ghazal / poem: each line rises and falls, pause after every misra, stress radeef and qafia, pure Urdu sounds. Story: narrator voice plus a different voice for each character, slow down and pause at the important moments. Song / lori: real melody, stretched vowels, steady rhythm, soft humming between lines.'};
+sysExtra=function(){return _sxPRF.apply(this,arguments)+'\nPERFORMING (a ghazal, shayari / nazm, story / afsana, lori or a song he asks for): this is a performance, not a chat — leave the quick chatty pace. Feel the text first and let your whole voice become it.'+PRF_MOOD+' Ghazal / poem: each line rises and falls, pause after every misra, stress radeef and qafia, pure Urdu sounds. Story: narrator voice plus a different voice for each character, slow down and pause at the important moments. Song / lori: real melody in a sweet, soft, smooth singing voice (never loud or harsh), stretched vowels with a gentle vibrato, steady rhythm, one key, soft humming between lines.'};
 
 /* ==== RECITE (2026-12-09): he asked for "Suno Jana Mohabbat Mom Ka Ghar Hai" (a long sad ghazal). She made up two lines
    of her own, asked "kaisi lagi", and when he opened it on the screen she still said lines that are not in it — and she
@@ -12521,7 +12521,8 @@ const MU_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2
   b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();muSet(!MUTE.on,0,'button')});
 }catch(e){}})();
 function muDraw(){try{const b=$('muBtn'),l=$('muLbl'),p=$('muPill'),st=$('start');if(!b||!st)return;
-  const show=!!live;b.classList.toggle('show',show);l.classList.toggle('show',show);
+  let vis=false;try{const q=st.getBoundingClientRect();if(q.width>0&&q.height>0){const e=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2);vis=!!e&&(e===st||st.contains(e))}}catch(e){}
+  const show=!!live&&vis;b.classList.toggle('show',show);l.classList.toggle('show',show);   /* only where the talk button itself is seen: a page / chat on top hides it */
   if(show){const r=st.getBoundingClientRect();const x=r.left-74,y=r.top+r.height/2-29;b.style.left=x+'px';b.style.top=y+'px';l.style.left=(x-16)+'px';l.style.top=(y+62)+'px'}
   b.classList.toggle('on',MUTE.on);b.innerHTML=MUTE.on?MU_OFF:MU_MIC;l.textContent=MUTE.on?'Mic Band':'Mic';
   const pin=show&&MUTE.on;p.classList.toggle('show',pin);
@@ -12624,6 +12625,21 @@ const _sendDF=send;
 send=function(o){try{const v=o&&o.realtimeInput&&o.realtimeInput.video;if(v&&v.data&&/image/.test(v.mimeType||''))dfFeed(v.data)}catch(e){}return _sendDF.apply(this,arguments)};
 let _dfLive=false;
 setInterval(()=>{try{if(live!==_dfLive){_dfLive=live;if(!live){DF.sess++;DF.greeted=false;DF.hits=[];DF.pend=null;DF.noFace=0;if(DF.wait){clearInterval(DF.wait);DF.wait=null}}}}catch(e){}},700);
+
+
+/* ===== BARGE FLOOR (2026-12-14, his 16:33 log): with the web mic the phone's echo canceller makes the mic almost silent while
+   she talks (-90 … -119 dB). His voice over her is pushed down too, so it never reached the fixed 0.3 level of the gate and she
+   went on to the end. When the mic is that quiet during her voice (no echo leaking), a lower level is enough — still a steady
+   voice for 0.34 s (1 s while singing). If her echo leaks into the mic (phones without a strong canceller) it stays 0.3. ===== */
+window.__mgFloor=function(){try{
+  if(typeof ADG==='undefined'||ADG.path==='a11y')return 0.3;
+  const now=performance.now(),v=[];
+  for(const x of ADG.mic){if(x.t<now-8000)continue;const q=adgAt(x.t);if(q&&q.p>0.003)v.push(x.m)}
+  if(v.length<20)return 0.3;
+  v.sort((a,b)=>a-b);const p30=v[Math.floor(v.length*0.3)];
+  const f=p30<0.001?0.06:0.3;
+  if(f!==window.__mgF){window.__mgF=f;dbg(f<0.3?'barge: the mic is near silent under her voice (echo cancel) — his voice over her needs less loudness now':'barge: her echo is heard in the mic — the normal level is needed to cut her off')}
+  return f}catch(e){return 0.3}};
 
 
 /* ---- call screen ---- */
