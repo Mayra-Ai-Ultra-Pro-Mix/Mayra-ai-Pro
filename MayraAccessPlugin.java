@@ -466,6 +466,48 @@ public class MayraAccessPlugin extends Plugin {
         call.resolve(o);
     }
 
+    /* ===== (2026-12-13) REAL CLOCK ALARM: the old set_alarm only made a notification, so no alarm showed in the Clock app.
+       This asks the phone's own Clock app to make a real alarm (Android's standard AlarmClock intent, quietly, no screen). ===== */
+    @PluginMethod
+    public void setClockAlarm(PluginCall call) {
+        JSObject o = new JSObject();
+        Integer h = call.getInt("hour"), m = call.getInt("minute", 0);
+        if (h == null || h < 0 || h > 23 || m == null || m < 0 || m > 59) { o.put("ok", false); o.put("error", "bad time"); call.resolve(o); return; }
+        try {
+            Intent i = new Intent(android.provider.AlarmClock.ACTION_SET_ALARM);
+            i.putExtra(android.provider.AlarmClock.EXTRA_HOUR, h.intValue());
+            i.putExtra(android.provider.AlarmClock.EXTRA_MINUTES, m.intValue());
+            String label = call.getString("label", "");
+            if (label != null && !label.isEmpty()) i.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label);
+            JSArray days = call.getArray("days", null);
+            if (days != null && days.length() > 0) {
+                java.util.ArrayList<Integer> d = new java.util.ArrayList<>();
+                for (int k = 0; k < days.length(); k++) { int v = days.getInt(k); if (v >= 1 && v <= 7) d.add(v); }   // Calendar.SUNDAY=1 … SATURDAY=7
+                if (!d.isEmpty()) i.putExtra(android.provider.AlarmClock.EXTRA_DAYS, d);
+            }
+            i.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, Boolean.TRUE.equals(call.getBoolean("skipUi", true)));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            o.put("ok", true);
+        } catch (android.content.ActivityNotFoundException e) { o.put("ok", false); o.put("error", "no clock app answers alarm requests on this phone"); }
+        catch (SecurityException e) { o.put("ok", false); o.put("error", "permission SET_ALARM missing in this app build"); }
+        catch (Exception e) { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); }
+        call.resolve(o);
+    }
+
+    /* the next alarm the phone will ring (any clock app), to check that the alarm really exists */
+    @PluginMethod
+    public void nextAlarm(PluginCall call) {
+        JSObject o = new JSObject();
+        try {
+            android.app.AlarmManager am = (android.app.AlarmManager) getContext().getSystemService(android.content.Context.ALARM_SERVICE);
+            android.app.AlarmManager.AlarmClockInfo n = am == null ? null : am.getNextAlarmClock();
+            o.put("ok", true);
+            if (n != null) o.put("at", n.getTriggerTime()); else o.put("none", true);
+        } catch (Exception e) { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); }
+        call.resolve(o);
+    }
+
     private boolean startAny(Intent i) {
         MayraAccessService s = MayraAccessService.instance;
         if (s != null) { try { s.startActivity(i); return true; } catch (Exception ignored) {} }
@@ -664,6 +706,7 @@ public class MayraAccessPlugin extends Plugin {
     private volatile boolean micOn = false;
     private volatile long micFrames = 0, micZero = 0;
     private AcousticEchoCanceler micAec;
+    private volatile int micAecSet = -999;   // (2026-12-12 diag) what setEnabled(true) answered: 0 = SUCCESS; -999 = no echo canceller made
 
     @PluginMethod
     public void a11yMicStart(PluginCall call) {
@@ -685,7 +728,7 @@ public class MayraAccessPlugin extends Plugin {
             }
             if (r.getState() != AudioRecord.STATE_INITIALIZED) { r.release(); o.put("ok", false); o.put("error", "mic could not start"); call.resolve(o); return; }
             boolean aec = false;
-            try { if (AcousticEchoCanceler.isAvailable()) { micAec = AcousticEchoCanceler.create(r.getAudioSessionId()); if (micAec != null) { micAec.setEnabled(true); aec = true; } } } catch (Exception ignored) {}
+            try { if (AcousticEchoCanceler.isAvailable()) { micAec = AcousticEchoCanceler.create(r.getAudioSessionId()); if (micAec != null) { micAecSet = micAec.setEnabled(true); aec = true; } } } catch (Exception ignored) {}
             r.startRecording();
             micRec = r; micOn = true; micFrames = 0; micZero = 0;
             micThread = new Thread(new Runnable() { public void run() {
@@ -707,9 +750,82 @@ public class MayraAccessPlugin extends Plugin {
             }}, "MayraA11yMic");
             micThread.start();
             o.put("ok", true); o.put("aec", aec); o.put("source", "VOICE_RECOGNITION");
+            try { o.put("diag", audioDiag()); } catch (Exception ignored) {}   // (2026-12-12) read-only facts for the log
         } catch (SecurityException se) { o.put("ok", false); o.put("error", "microphone permission"); }
         catch (Exception ex) { o.put("ok", false); o.put("error", String.valueOf(ex.getMessage())); }
         call.resolve(o);
+    }
+
+    /* ===== (2026-12-12) AUDIO DIAG — read only. It only READS the phone's audio state and the echo canceller's real state
+       for the log. It does not start, stop, route or change anything. ===== */
+    @PluginMethod
+    public void a11yMicDiag(PluginCall call) {
+        JSObject o;
+        try { o = audioDiag(); } catch (Exception e) { o = new JSObject(); o.put("error", String.valueOf(e)); }
+        o.put("ok", true);
+        call.resolve(o);
+    }
+
+    private static String devType(int t) {
+        switch (t) {
+            case 1: return "earpiece";
+            case 2: return "speaker";
+            case 3: return "wired headset";
+            case 4: return "wired headphones";
+            case 7: return "bluetooth call";
+            case 8: return "bluetooth media";
+            case 11: return "usb";
+            case 15: return "built-in mic";
+            case 22: return "usb headset";
+            case 24: return "speaker (safe)";
+            case 26: return "bluetooth LE headset";
+            case 27: return "bluetooth LE speaker";
+            default: return "type " + t;
+        }
+    }
+
+    private static String devList(java.util.List<android.media.AudioDeviceInfo> l) {
+        if (l == null || l.isEmpty()) return "none";
+        StringBuilder b = new StringBuilder();
+        for (android.media.AudioDeviceInfo d : l) { if (b.length() > 0) b.append(" + "); b.append(devType(d.getType())); }
+        return b.toString();
+    }
+
+    private JSObject audioDiag() {
+        JSObject o = new JSObject();
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getContext().getSystemService(android.content.Context.AUDIO_SERVICE);
+            int m = am.getMode();
+            o.put("mode", m);
+            o.put("modeName", m == 0 ? "NORMAL" : m == 1 ? "RINGTONE" : m == 2 ? "IN_CALL" : m == 3 ? "IN_COMMUNICATION" : m == 4 ? "CALL_SCREENING" : ("MODE " + m));
+            o.put("speakerphone", am.isSpeakerphoneOn());
+            if (Build.VERSION.SDK_INT >= 33) {
+                o.put("outMedia", devList(am.getAudioDevicesForAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build())));
+                o.put("outCall", devList(am.getAudioDevicesForAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION).build())));
+            }
+            if (Build.VERSION.SDK_INT >= 31) {
+                android.media.AudioDeviceInfo c = am.getCommunicationDevice();
+                o.put("commDevice", c == null ? "none" : devType(c.getType()));
+            }
+        } catch (Exception e) { o.put("audioError", String.valueOf(e.getMessage())); }
+        AudioRecord r = micRec;
+        o.put("micOn", micOn);
+        if (r != null) {
+            try { o.put("session", r.getAudioSessionId()); } catch (Exception ignored) {}
+            try { o.put("recording", r.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING); } catch (Exception ignored) {}
+            try { if (Build.VERSION.SDK_INT >= 24) { android.media.AudioDeviceInfo d = r.getRoutedDevice(); o.put("micDevice", d == null ? "unknown" : devType(d.getType())); } } catch (Exception ignored) {}
+            try { if (Build.VERSION.SDK_INT >= 29) { android.media.AudioRecordingConfiguration c = r.getActiveRecordingConfiguration(); if (c != null) o.put("micSilenced", c.isClientSilenced()); } } catch (Exception ignored) {}
+        }
+        try { o.put("aecAvailable", AcousticEchoCanceler.isAvailable()); } catch (Exception ignored) {}
+        AcousticEchoCanceler a = micAec;
+        o.put("aecMade", a != null);
+        o.put("aecSetResult", micAecSet);
+        if (a != null) {
+            try { o.put("aecEnabled", a.getEnabled()); } catch (Exception e) { o.put("aecEnabled", "error: " + e.getMessage()); }
+            try { o.put("aecControl", a.hasControl()); } catch (Exception ignored) {}
+            try { o.put("aecName", a.getDescriptor().name); o.put("aecBy", a.getDescriptor().implementor); } catch (Exception ignored) {}
+        }
+        return o;
     }
 
     @PluginMethod
@@ -717,7 +833,7 @@ public class MayraAccessPlugin extends Plugin {
         micOn = false;
         try { if (micRec != null) { micRec.stop(); micRec.release(); } } catch (Exception ignored) {}
         try { if (micAec != null) micAec.release(); } catch (Exception ignored) {}
-        micRec = null; micAec = null;
+        micRec = null; micAec = null; micAecSet = -999;
         JSObject o = new JSObject(); o.put("ok", true); call.resolve(o);
     }
 

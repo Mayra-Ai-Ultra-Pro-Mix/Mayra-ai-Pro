@@ -9,7 +9,7 @@ const perms = [
   'android.permission.ACCESS_COARSE_LOCATION', 'android.permission.ACCESS_FINE_LOCATION',
   'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MICROPHONE',
   'android.permission.POST_NOTIFICATIONS', 'android.permission.WAKE_LOCK',
-  'android.permission.USE_EXACT_ALARM', 'android.permission.SCHEDULE_EXACT_ALARM',
+  'android.permission.USE_EXACT_ALARM', 'android.permission.SCHEDULE_EXACT_ALARM', 'com.android.alarm.permission.SET_ALARM',
   'android.permission.SEND_SMS', 'android.permission.READ_PHONE_STATE', 'android.permission.ANSWER_PHONE_CALLS', 'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION', 'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'
 ];
 let add = '';
@@ -115,3 +115,27 @@ if (fs.existsSync('adi-registration.properties')) {
 } else {
   console.log('adi-registration.properties not found in the repository root (skipped)');
 }
+
+// Developer face check (2026-12-14): put the face-api library (MIT) and its 3 models into www/faceapi, so the face check
+// works on the phone without downloading anything. If this step fails, the build goes on and the app loads them from the internet.
+try {
+  const path = require('path'), os = require('os'), cp = require('child_process');
+  const out = 'www/faceapi', names = ['ssd_mobilenetv1_model', 'face_landmark_68_model', 'face_recognition_model'];
+  if (fs.existsSync(out + '/face-api.js') && names.every(n => fs.existsSync(out + '/model/' + n + '.bin'))) {
+    console.log('faceapi already in www/faceapi');
+  } else {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'faceapi-'));
+    cp.execSync('npm pack @vladmandic/face-api@1.7.15 --silent', { cwd: tmp, stdio: ['ignore', 'pipe', 'inherit'], timeout: 240000 });
+    const tgz = fs.readdirSync(tmp).find(n => n.endsWith('.tgz'));
+    cp.execSync('tar xzf "' + tgz + '"', { cwd: tmp, timeout: 120000 });
+    const P = path.join(tmp, 'package');
+    fs.mkdirSync(out + '/model', { recursive: true });
+    fs.copyFileSync(P + '/dist/face-api.js', out + '/face-api.js');
+    if (fs.existsSync(P + '/LICENSE')) fs.copyFileSync(P + '/LICENSE', out + '/LICENSE');
+    for (const n of names) {
+      fs.copyFileSync(P + '/model/' + n + '-weights_manifest.json', out + '/model/' + n + '-weights_manifest.json');
+      fs.copyFileSync(P + '/model/' + n + '.bin', out + '/model/' + n + '.bin');
+    }
+    console.log('faceapi copied into www/faceapi');
+  }
+} catch (e) { console.log('faceapi SKIPPED (the app will load it from the internet): ' + (e && e.message)); }
