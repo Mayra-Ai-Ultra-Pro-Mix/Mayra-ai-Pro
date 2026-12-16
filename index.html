@@ -7546,6 +7546,7 @@ function a11mFrame(e){try{if(!A11M.on||!ctx||!e||!e.d)return;A11M.frames++;
     const sn=src?src.length:n,R=ctx.sampleRate/16000,m=Math.floor(sn*R),f=new Float32Array(m);
     if(src){for(let j=0;j<m;j++){const x=j/R,k=Math.floor(x),t=x-k,a=src[k]||0,b=src[Math.min(sn-1,k+1)]||0;f[j]=a+(b-a)*t}f.__aec=true}
     else for(let j=0;j<m;j++){const x=j/R,k=Math.floor(x),t=x-k,a=i16[k]||0,b=i16[Math.min(n-1,k+1)]||0;f[j]=(a+(b-a)*t)/32768}
+    try{if(e.s!=null&&!src){f.__s=+e.s;const a16=new Float32Array(n);for(let i=0;i<n;i++)a16[i]=i16[i]/32768;f.__a16=a16}}catch(z){}   /* (2026-12-16) sample number from Android, for the echo shield */
     // (2026-12-06) BOTH SPEAKERS: the phone is out of call mode, so its echo cancel is weak and her own voice comes back loud
     // into the mic. Then the mic is held while she speaks and for a short echo tail after; he stops her by tapping the screen.
     if(!A11M.hs&&next>ctx.currentTime+0.05&&!(typeof aeLocked==='function'&&aeLocked())){try{if(typeof aeLearn==='function')aeLearn(f)}catch(z){}   /* (2026-12-16) echo shield: once it works, no hold — he can stop her; until then it only learns from these */
@@ -13534,9 +13535,9 @@ async function aeInit(){if(AE.st!=='off')return;AE.st='loading';
     AE.w=new Worker(URL.createObjectURL(new Blob([src],{type:'application/javascript'})));
     AE.w.onmessage=aeMsg;AE.w.onerror=function(e){AE.st='no';AE.locked=false;dbg('echo shield: worker error '+(e&&e.message)+' — the old way stays')};
     let sv=null;try{sv=JSON.parse(localStorage.getItem('mayra_ae_d')||'null')}catch(e){}
-    const sure=!!(sv&&sv.D>0&&Date.now()-sv.t<30*864e5);
-    AE.w.postMessage({cmd:'init',glue:new TextDecoder().decode(g),wasm:w.buffer,m1:aeUnpk(p1),m2:aeUnpk(p2),D:sure?sv.D:6400,sure:sure});
-    if(sure){AE.D=sv.D;AE.locked=true}
+    const sure=false,prior=!!(sv&&sv.D>0&&Date.now()-sv.t<30*864e5);   /* the remembered delay is only a starting guess: each talk's clock start differs a little, so the old hold stays until it is measured again (2-3 s) */
+    AE.w.postMessage({cmd:'init',glue:new TextDecoder().decode(g),wasm:w.buffer,m1:aeUnpk(p1),m2:aeUnpk(p2),D:prior?sv.D:6400,sure:false});
+    if(prior)AE.D=sv.D;
   }catch(e){AE.st='no';AE.locked=false;dbg('echo shield: could not start ('+e+') — the old way stays')}}
 function aeMsg(ev){const m=ev.data;try{
   if(m.cmd==='ready'){AE.st='ready';dbg('echo shield: ready (her own voice will be taken out of the mic)'+(AE.locked?' · remembered delay '+Math.round(AE.D/16)+' ms':''));return}
@@ -13550,7 +13551,7 @@ function aeMsg(ev){const m=ev.data;try{
     for(let j=0;j<n;j++){const x=j/R-1,k=Math.floor(x),t=x-k,a=k<0?a0:d[k],b=d[Math.min(d.length-1,k+1)];g[j]=a+(b-a)*t}
     AE.last=d[d.length-1];g.__ae=true;try{_onMicAE.call(null,g)}catch(e){}}
 }catch(e){}}
-function aeCtx(){if(!ctx||!AE.w)return false;if(AE.ctx!==ctx){AE.ctx=ctx;AE.mi=-1;AE.left=null;AE.dpos=0;AE.upto=null;AE.q=[];AE.base=null;AE.w.postMessage({cmd:'reset'})}return true}
+function aeCtx(){if(!ctx||!AE.w)return false;if(AE.ctx!==ctx){AE.ctx=ctx;AE.mi=-1;AE.left=null;AE.dpos=0;AE.upto=null;AE.q=[];AE.base=null;AE.sA=null;AE.sLast=null;AE.w.postMessage({cmd:'reset'})}return true}
 const _playAE=play;
 play=function(u){const r=_playAE.apply(this,arguments);
   try{if(AE.st==='ready'&&ctx&&u&&u.byteLength>=4&&aeCtx()){const n=u.byteLength>>1,dv=new DataView(u.buffer,u.byteOffset,n*2),st=next-n/24000;
@@ -13562,7 +13563,15 @@ const _flushAE=flush;
 flush=function(){const r=_flushAE.apply(this,arguments);try{if(AE.st==='ready'&&ctx&&AE.w&&AE.ctx===ctx)AE.w.postMessage({cmd:'cut',i:Math.round(ctx.currentTime*16000)})}catch(e){}return r};
 const _onMicAE=onMic;
 /* one mic piece → 16 kHz → the worker. drop = only for learning the delay (the old hold keeps it from Gemini) */
-function aePost(f,drop,skip){const R=ctx.sampleRate/16000;let x=f;if(AE.left&&AE.left.length){x=new Float32Array(AE.left.length+f.length);x.set(AE.left);x.set(f,AE.left.length)}
+function aePost(f,drop,skip){
+  /* (2026-12-16 c) exact timing: the newest APK numbers every mic sample (e.s). Then no guessing at all: sample number →
+     place on the clock, so lost or bunched pieces can never move the delay. */
+  if(f.__a16&&f.__s!=null){const d=f.__a16,now=Math.round(ctx.currentTime*16000);
+    if(AE.sA==null||f.__s<(AE.sLast||0)||Math.abs(now-(AE.sA+f.__s+d.length))>48000){if(AE.sA!=null)AE.w.postMessage({cmd:'jump'});AE.sA=now-d.length-f.__s;if(!AE.exact){AE.exact=true;dbg('echo shield: exact mic timing from Android (sample numbers) — no guessing')}}
+    AE.sLast=f.__s;const i=AE.sA+f.__s;AE.mi=i+d.length;if(skip)return;const c=Float32Array.from(d);
+    AE.w.postMessage({cmd:'mic',i:i,d:c,drop:!!drop},[c.buffer]);
+    if(Date.now()-AE.logAt>30000){AE.logAt=Date.now();AE.w.postMessage({cmd:'stat'})}
+    return}const R=ctx.sampleRate/16000;let x=f;if(AE.left&&AE.left.length){x=new Float32Array(AE.left.length+f.length);x.set(AE.left);x.set(f,AE.left.length)}
   let pp=AE.dpos||0;const dd=[];while(pp+R<=x.length){const k0=Math.floor(pp),k1=Math.floor(pp+R);let a=0;for(let k=k0;k<k1;k++)a+=x[k];dd.push(k1>k0?a/(k1-k0):x[k0]);pp+=R}
   const used=Math.floor(pp);AE.left=x.slice(used);AE.dpos=pp-used;if(!dd.length)return;const d=Float32Array.from(dd);
   const now=Math.round(ctx.currentTime*16000);
@@ -14221,7 +14230,7 @@ function hop(m0,hopMic){var i,k;
   var o=ob.slice(0,BS);if(ra>BS*1e-6&&locked){var me=0,oe=0;for(i=0;i<BS;i++){me+=hopMic[i]*hopMic[i];oe+=o[i]*o[i]}stat.me+=me;stat.oe+=oe}
   return o}
 /* --- delay finder: GCC-PHAT between the last 2 s of mic and ref, lags 0..1000 ms --- */
-var NF=65536,W=20000,LMAX=16000,xr=new Float32Array(NF),xi=new Float32Array(NF),yr=new Float32Array(NF),yi=new Float32Array(NF);
+var NF=65536,W=20000,LMAX=24000,xr=new Float32Array(NF),xi=new Float32Array(NF),yr=new Float32Array(NF),yi=new Float32Array(NF);
 function findDelay(){nFind++;var e=mhMax;if(e<W+LMAX){nSkip++;return}var i,s0=e-W+1;
   var re=0;for(i=0;i<W+LMAX;i+=4){var v=refAt(s0-LMAX+i);re+=v*v}if(re<(W+LMAX)/4*2e-5){nSkip+=1000;return}   // she has to be speaking
   xr.fill(0);xi.fill(0);yr.fill(0);yi.fill(0);

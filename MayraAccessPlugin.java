@@ -702,6 +702,7 @@ public class MayraAccessPlugin extends Plugin {
     // And it never takes the mic away from PUBG. Each 40 ms of 16 kHz PCM goes to the page as an "a11yMic" event;
     // "silent" tells the page when Android is giving us only silence (this phone does not share).
     private volatile AudioRecord micRec;
+    private volatile long micSamples = 0;   // (2026-12-16) samples read since the mic started
     private volatile Thread micThread;
     private volatile boolean micOn = false;
     private volatile long micFrames = 0, micZero = 0;
@@ -730,7 +731,7 @@ public class MayraAccessPlugin extends Plugin {
             boolean aec = false;
             try { if (AcousticEchoCanceler.isAvailable()) { micAec = AcousticEchoCanceler.create(r.getAudioSessionId()); if (micAec != null) { micAecSet = micAec.setEnabled(true); aec = true; } } } catch (Exception ignored) {}
             r.startRecording();
-            micRec = r; micOn = true; micFrames = 0; micZero = 0;
+            micRec = r; micOn = true; micFrames = 0; micZero = 0; micSamples = 0;
             micThread = new Thread(new Runnable() { public void run() {
                 short[] buf = new short[640];   // 40 ms
                 byte[] bytes = new byte[1280];
@@ -745,6 +746,9 @@ public class MayraAccessPlugin extends Plugin {
                     JSObject e = new JSObject();
                     e.put("d", Base64.encodeToString(bytes, 0, n * 2, Base64.NO_WRAP));
                     e.put("silent", micZero > 25);               // ~1 s of pure zeros
+                    e.put("s", micSamples);                      // (2026-12-16) number of the first sample of this piece: the echo shield times the mic exactly with it
+                    e.put("t", System.currentTimeMillis());
+                    micSamples += n;
                     notifyListeners("a11yMic", e);
                 }
             }}, "MayraA11yMic");
