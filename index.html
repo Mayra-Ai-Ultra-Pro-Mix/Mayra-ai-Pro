@@ -4231,7 +4231,9 @@ sysExtra=function(){const t=_sxTapOn.apply(this,arguments);if($('mode').value===
 const _dblT=tool;
 tool=async function(n,a){
   if(n==='ui_double_tap'){try{const MA=await maOk();if(MA){const m=await getMap(MA),app=String(m.app||'');
-    if(/youtube/.test(app))return{error:'not done: on YouTube a double tap skips the video by 10 seconds, it does not like',think:'Use ui_click("Like") (the thumbs up: under a long video, or on the right side of a Short), or tap_on "the Like (thumbs up) button".'};
+    if(/youtube/.test(app)){const said=(typeof heardRecent==='function'?heardRecent(20000):'');
+      if(/(آگے|اگے|پیچھے|سکپ|skip|forward|aage|agay|peeche|rewind|سیکنڈ|second|sec\b)/i.test(said))return{error:'NOT DONE: skipping a YouTube video forward or back by 10 seconds is not possible in this app version yet (it needs a tap on the side of the player, which comes in the next update)',message:'Tell him honestly in one short line that you cannot skip 10 seconds yet in this version. Never say it is done.'};   /* (2026-12-16) she said yes and did nothing */
+      return{error:'not done: on YouTube a double tap skips the video by 10 seconds, it does not like',think:'Use ui_click("Like") (the thumbs up: under a long video, or on the right side of a Short), or tap_on "the Like (thumbs up) button".'}}
     if(/facebook\.katana|facebook\.lite/.test(app)&&!(m.items||[]).some(x=>/reel/i.test(String(x.text||x.desc||''))))return{error:'not done: in the Facebook feed a double tap pauses or opens the video',think:'Use ui_click("Like") under the post (if two Likes come back, pick the one of the post, not of a comment), or tap_on "the Like button under the post".'}}}catch(e){}}
   return _dblT.apply(this,arguments)};
 const SOCIAL_MAP=' جہاں کون سا بٹن ہوتا ہے (مطلب سے، جگہ اسکرین پر خود دیکھیں؛ فون، ایپ ورژن اور زبان کے ساتھ جگہ بدل سکتی ہے، نام عموماً یہی ہوتے ہیں): '+
@@ -13540,14 +13542,15 @@ function aeMsg(ev){const m=ev.data;try{
   if(m.cmd==='ready'){AE.st='ready';dbg('echo shield: ready (her own voice will be taken out of the mic)'+(AE.locked?' · remembered delay '+Math.round(AE.D/16)+' ms':''));return}
   if(m.cmd==='lock'){AE.D=m.D;AE.locked=true;try{localStorage.setItem('mayra_ae_d',JSON.stringify({D:m.D,t:Date.now()}))}catch(e){}
     dbg('echo shield: '+(m.re?'delay moved':'locked')+' — her voice comes back into the mic after '+Math.round(m.D/16)+' ms; it is removed now (sure '+m.conf.toFixed(0)+')');return}
-  if(m.cmd==='stat'){AE.erle=m.erle||0;window.__aeStat=m;if(m.act>0&&AE.locked)dbg('echo shield: removes about '+Math.max(0,AE.erle).toFixed(0)+' dB of her voice from the mic while she speaks · delay '+Math.round(m.D/16)+' ms');return}
+  if(m.cmd==='stat'){AE.erle=m.erle||0;window.__aeStat=m;if(m.act>0&&AE.locked)dbg('echo shield: removes about '+Math.max(0,AE.erle).toFixed(0)+' dB of her voice from the mic while she speaks · delay '+Math.round(m.D/16)+' ms · lost mic pieces made up: '+(AE.nGap||0)+' ('+Math.round((AE.gapS||0)/16)+' ms)');return}
   if(m.cmd==='err'){AE.st='no';AE.locked=false;dbg('echo shield: stopped ('+String(m.e).slice(0,140)+') — the old way stays');return}
-  if(m.cmd==='out'){AE.lastOut=Date.now();AE.posted=Math.max(0,AE.posted-m.d.length);if(typeof m.locked==='boolean')AE.locked=m.locked&&AE.posted<16000*0.6;if(m.drop){AE.last=m.d[m.d.length-1];return}
+  if(m.cmd==='seen'){AE.upto=m.upto;return}
+  if(m.cmd==='out'){AE.lastOut=Date.now();AE.upto=m.upto;if(typeof m.locked==='boolean')AE.locked=m.locked;if(m.drop){AE.last=m.d[m.d.length-1];return}
     if(!ctx||AE.ctx!==ctx)return;const d=m.d,R=ctx.sampleRate/16000,n=Math.floor(d.length*R),g=new Float32Array(n);let a0=AE.last;
     for(let j=0;j<n;j++){const x=j/R-1,k=Math.floor(x),t=x-k,a=k<0?a0:d[k],b=d[Math.min(d.length-1,k+1)];g[j]=a+(b-a)*t}
     AE.last=d[d.length-1];g.__ae=true;try{_onMicAE.call(null,g)}catch(e){}}
 }catch(e){}}
-function aeCtx(){if(!ctx||!AE.w)return false;if(AE.ctx!==ctx){AE.ctx=ctx;AE.mi=-1;AE.left=null;AE.dpos=0;AE.posted=0;AE.w.postMessage({cmd:'reset'})}return true}
+function aeCtx(){if(!ctx||!AE.w)return false;if(AE.ctx!==ctx){AE.ctx=ctx;AE.mi=-1;AE.left=null;AE.dpos=0;AE.upto=null;AE.q=[];AE.base=null;AE.w.postMessage({cmd:'reset'})}return true}
 const _playAE=play;
 play=function(u){const r=_playAE.apply(this,arguments);
   try{if(AE.st==='ready'&&ctx&&u&&u.byteLength>=4&&aeCtx()){const n=u.byteLength>>1,dv=new DataView(u.buffer,u.byteOffset,n*2),st=next-n/24000;
@@ -13559,19 +13562,29 @@ const _flushAE=flush;
 flush=function(){const r=_flushAE.apply(this,arguments);try{if(AE.st==='ready'&&ctx&&AE.w&&AE.ctx===ctx)AE.w.postMessage({cmd:'cut',i:Math.round(ctx.currentTime*16000)})}catch(e){}return r};
 const _onMicAE=onMic;
 /* one mic piece → 16 kHz → the worker. drop = only for learning the delay (the old hold keeps it from Gemini) */
-function aePost(f,drop){const R=ctx.sampleRate/16000;let x=f;if(AE.left&&AE.left.length){x=new Float32Array(AE.left.length+f.length);x.set(AE.left);x.set(f,AE.left.length)}
+function aePost(f,drop,skip){const R=ctx.sampleRate/16000;let x=f;if(AE.left&&AE.left.length){x=new Float32Array(AE.left.length+f.length);x.set(AE.left);x.set(f,AE.left.length)}
   let pp=AE.dpos||0;const dd=[];while(pp+R<=x.length){const k0=Math.floor(pp),k1=Math.floor(pp+R);let a=0;for(let k=k0;k<k1;k++)a+=x[k];dd.push(k1>k0?a/(k1-k0):x[k0]);pp+=R}
   const used=Math.floor(pp);AE.left=x.slice(used);AE.dpos=pp-used;if(!dd.length)return;const d=Float32Array.from(dd);
   const now=Math.round(ctx.currentTime*16000);
-  if(AE.mi<0||AE.mi+d.length-now>1600||now-(AE.mi+d.length)>32000){if(AE.mi>=0)AE.w.postMessage({cmd:'jump'});AE.mi=now-d.length}   /* pieces that come late in a bunch are normal (counted, not re-timed); only a real gap re-times */
-  AE.w.postMessage({cmd:'mic',i:AE.mi,d:d,drop:!!drop},[d.buffer]);AE.mi+=dd.length;AE.posted+=dd.length;
+  /* (2026-12-16 b) the mic timeline: pieces are counted, but the accessibility mic sometimes LOSES pieces on the way, and
+     then a pure count falls behind real time and the delay "moves" every second. So: the lateness of each piece against
+     the clock is watched; when even the least-late piece of the last 1.5 s is > 30 ms late, pieces were lost → the count
+     jumps forward by that much. Pieces that come early (a late first piece) re-time it. */
+  if(AE.mi<0||now-(AE.mi+d.length)>64000){if(AE.mi>=0)AE.w.postMessage({cmd:'jump'});AE.mi=now-d.length;AE.q=[];AE.base=null}
+  /* lost pieces: the lateness of the last 12 pieces is watched; when even the least-late of them is > 20 ms later than the
+     steady mic latency (the smallest lateness seen), pieces were lost on the way → the count jumps forward by that much.
+     The count never goes back (bunches of late pieces are normal). */
+  const late=now-(AE.mi+d.length);AE.q=AE.q||[];AE.q.push(late);if(AE.q.length>12)AE.q.shift();const mn=Math.min.apply(null,AE.q);
+  if(AE.base==null||mn<AE.base)AE.base=mn;else if(AE.q.length>=6&&mn-AE.base>320&&mn-AE.base<32000){const g=mn-AE.base;AE.mi+=g;AE.nGap=(AE.nGap||0)+1;AE.gapS=(AE.gapS||0)+g;AE.q=AE.q.map(function(x){return x-g})}
+  if(skip){AE.mi+=dd.length;return}
+  AE.w.postMessage({cmd:'mic',i:AE.mi,d:d,drop:!!drop},[d.buffer]);AE.mi+=dd.length;
   if(Date.now()-AE.logAt>30000){AE.logAt=Date.now();AE.w.postMessage({cmd:'stat'})}}
 function aeLearn(f){try{if(AE.st==='ready'&&ctx&&live&&f&&f.length&&!f.__aeL&&aeCtx()){aePost(f,true);f.__aeL=true}}catch(e){}}
 onMic=function(f){
   if(!f||!f.length||f.__ae||f.__aeL||AE.st!=='ready'||!ctx||!live)return _onMicAE.apply(this,arguments);
   try{if(!aeCtx())return _onMicAE.apply(this,arguments);
     // the worker fell behind (a very slow phone): never let him wait — the old way takes over for this moment
-    if(AE.posted>16000*0.6){if(Date.now()-AE.slowAt>60000){AE.slowAt=Date.now();dbg('echo shield: the phone is too slow for it right now — the old way for this moment')}AE.locked=false;AE.nRaw=(AE.nRaw||0)+1;return _onMicAE.apply(this,arguments)}
+    if(AE.mi-(AE.upto==null?AE.mi:AE.upto)>16000*0.6){if(Date.now()-AE.slowAt>60000){AE.slowAt=Date.now();dbg('echo shield: the phone is too slow for it right now — the old way for this moment')}AE.locked=false;AE.nRaw=(AE.nRaw||0)+1;try{aePost(f,true,true)}catch(z){}return _onMicAE.apply(this,arguments)}   /* still counted (not sent to the busy worker), so the timeline never slips */
     AE.nOk=(AE.nOk||0)+1;aePost(f,false);return}catch(e){return _onMicAE.apply(this,arguments)}};
 setTimeout(function(){try{aeInit()}catch(e){}},3500);
 /* with the echo shield working, the old "hold the mic while she speaks" tricks are not needed any more (they were why he
@@ -14223,15 +14236,16 @@ function findDelay(){nFind++;var e=mhMax;if(e<W+LMAX){nSkip++;return}var i,s0=e-
   if(conf<9)return;
   if(cand>=0&&Math.abs(dl-cand)<=64){candN++;cand=Math.round((cand*3+dl)/4)}else{cand=dl;candN=1}
   // a very clear peak locks at once; otherwise two estimates that agree. A small wobble (< 8 ms) never moves a lock.
-  if(candN>=2||conf>=22){if(!locked||Math.abs(cand-D)>128){var was=locked;D=cand;locked=true;st1.s.fill(0);st2.s.fill(0);lb.fill(0);   /* fresh model memory: what it learned on the wrong delay would hold it back */
+  if((candN>=2&&(conf>=11||!locked))||(!locked&&conf>=22)){if(!locked||Math.abs(cand-D)>240){var was=locked;D=cand;locked=true;st1.s.fill(0);st2.s.fill(0);lb.fill(0);   /* fresh model memory: what it learned on the wrong delay would hold it back */
     postMessage({cmd:'lock',D:D,conf:conf,re:was})}}}
-function micIn(i0,d,drop){var i;for(i=0;i<d.length;i++)mh[(i0+i)&MASK]=d[i];mhMax=Math.max(mhMax,i0+d.length-1);
+function micIn(i0,d,drop){var i;if(mhMax>=0&&i0>mhMax+1){for(var z=Math.max(mhMax+1,i0-RING+1);z<i0;z++)mh[z&MASK]=0}for(i=0;i<d.length;i++)mh[(i0+i)&MASK]=d[i];mhMax=Math.max(mhMax,i0+d.length-1);
   if(micStart<0||i0!==micStart+micQlen()){micQ=[];micQi=0;micStart=i0}
   micQ.push(d);var outs=[];
   while(micQlen()>=BS){var h=takeHop();outs.push(hop(micStart-BS,h))}
   if(outs.length){var o=new Float32Array(outs.length*BS);for(i=0;i<outs.length;i++)o.set(outs[i],i*BS);
     for(i=0;i<o.length;i++){stat.out+=o[i]*o[i]}
-    postMessage({cmd:'out',i:micStart-o.length-(BL-BS),d:o,locked:locked,drop:!!drop},[o.buffer])}
+    postMessage({cmd:'out',i:micStart-o.length-(BL-BS),d:o,locked:locked,drop:!!drop,upto:micStart+micQlen()},[o.buffer])}
+  else postMessage({cmd:'seen',upto:micStart+micQlen()});
   if(i0+d.length-estAt>8000){estAt=i0+d.length;try{findDelay()}catch(x){}}}
 function micQlen(){var n=0;for(var k=0;k<micQ.length;k++)n+=micQ[k].length;return n-micQi}
 function takeHop(){var h=new Float32Array(BS),p=0;while(p<BS){var c=micQ[0],t=Math.min(BS-p,c.length-micQi);h.set(c.subarray(micQi,micQi+t),p);p+=t;micQi+=t;if(micQi>=c.length){micQ.shift();micQi=0}}micStart+=BS;return h}
