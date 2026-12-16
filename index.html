@@ -13546,10 +13546,27 @@ function aeMsg(ev){const m=ev.data;try{
   if(m.cmd==='stat'){AE.erle=m.erle||0;window.__aeStat=m;if(m.act>0&&AE.locked)dbg('echo shield: removes about '+Math.max(0,AE.erle).toFixed(0)+' dB of her voice from the mic while she speaks · delay '+Math.round(m.D/16)+' ms · lost mic pieces made up: '+(AE.nGap||0)+' ('+Math.round((AE.gapS||0)/16)+' ms)');return}
   if(m.cmd==='err'){AE.st='no';AE.locked=false;dbg('echo shield: stopped ('+String(m.e).slice(0,140)+') — the old way stays');return}
   if(m.cmd==='seen'){AE.upto=m.upto;return}
-  if(m.cmd==='out'){AE.lastOut=Date.now();AE.upto=m.upto;if(typeof m.locked==='boolean')AE.locked=m.locked;if(m.drop){AE.last=m.d[m.d.length-1];return}
+  if(m.cmd==='out'){aerAdd(AER.out,m.i,m.d);AE.lastOut=Date.now();AE.upto=m.upto;if(typeof m.locked==='boolean')AE.locked=m.locked;if(m.drop){AE.last=m.d[m.d.length-1];return}
     if(!ctx||AE.ctx!==ctx)return;const d=m.d,R=ctx.sampleRate/16000,n=Math.floor(d.length*R),g=new Float32Array(n);let a0=AE.last;
     for(let j=0;j<n;j++){const x=j/R-1,k=Math.floor(x),t=x-k,a=k<0?a0:d[k],b=d[Math.min(d.length-1,k+1)];g[j]=a+(b-a)*t}
-    AE.last=d[d.length-1];g.__ae=true;try{_onMicAE.call(null,g)}catch(e){}}
+    AE.last=d[d.length-1];g.__ae=true;
+    /* (2026-12-16 d) GUARD: what is left after the shield while she speaks is only a faint copy of her voice; it must never
+       reach Gemini (that is what made her stop and answer herself). So while she plays, a piece goes on only when it is
+       clearly louder than that leftover (his real voice); otherwise Gemini gets silence. The 0.25 s before he starts is
+       kept and sent with it, so his first word is not cut. When she is quiet everything goes through as normal. */
+    try{const playing=ctx&&next>ctx.currentTime+0.03,dur=d.length/16000;let e=0;for(let k=0;k<d.length;k++)e+=d[k]*d[k];e=e/d.length+1e-10;
+      AE.pb=AE.pb||[];
+      if(playing||Date.now()<(AE.tail||0)){if(playing)AE.tail=Date.now()+350;
+        if(AE.res==null)AE.res=e;const loud=e>AE.res*7&&e>2e-5;
+        AE.hot=loud?(AE.hot||0)+dur:Math.max(0,(AE.hot||0)-dur*0.5);if(!loud)AE.res=AE.res*0.93+e*0.07;
+        if(AE.open&&Date.now()>AE.open){AE.open=0}
+        if(!AE.open&&AE.hot>=0.18){AE.open=Date.now()+1200;AE.nOpen=(AE.nOpen||0)+1;if(Date.now()-(AE.openLog||0)>20000){AE.openLog=Date.now();dbg('echo guard: his voice over her — passed on to Gemini')}
+          const q=AE.pb.splice(0);q.forEach(function(x){try{_onMicAE.call(null,x)}catch(z){}})}
+        if(AE.open){if(loud)AE.open=Date.now()+700;try{_onMicAE.call(null,g)}catch(e2){}return}
+        AE.pb.push(g);if(AE.pb.length>8)AE.pb.shift();
+        const z=new Float32Array(g.length);z.__ae=true;AE.nHeld=(AE.nHeld||0)+1;try{_onMicAE.call(null,z)}catch(e3){}return}
+      AE.hot=0;AE.open=0;AE.pb=[]}catch(e4){}
+    try{_onMicAE.call(null,g)}catch(e){}}
 }catch(e){}}
 function aeCtx(){if(!ctx||!AE.w)return false;if(AE.ctx!==ctx){AE.ctx=ctx;AE.mi=-1;AE.left=null;AE.dpos=0;AE.upto=null;AE.q=[];AE.base=null;AE.sA=null;AE.sLast=null;AE.w.postMessage({cmd:'reset'})}return true}
 const _playAE=play;
@@ -13557,7 +13574,7 @@ play=function(u){const r=_playAE.apply(this,arguments);
   try{if(AE.st==='ready'&&ctx&&u&&u.byteLength>=4&&aeCtx()){const n=u.byteLength>>1,dv=new DataView(u.buffer,u.byteOffset,n*2),st=next-n/24000;
     const m=Math.floor(n*2/3),x=new Float32Array(m);for(let j=0;j<m;j++){const p=j*1.5,k=Math.floor(p),t=p-k,a=dv.getInt16(k*2,true),b=k+1<n?dv.getInt16((k+1)*2,true):a;x[j]=(a+(b-a)*t)/32768}
     const vg=Math.min(1.5,Math.max(0,+(($('vol')||{}).value||1)));if(vg!==1)for(let j=0;j<m;j++)x[j]*=vg;
-    AE.w.postMessage({cmd:'ref',i:Math.round(st*16000),d:x},[x.buffer])}}catch(e){}
+    aerAdd(AER.ref,Math.round(st*16000),x);AE.w.postMessage({cmd:'ref',i:Math.round(st*16000),d:x},[x.buffer])}}catch(e){}
   return r};
 const _flushAE=flush;
 flush=function(){const r=_flushAE.apply(this,arguments);try{if(AE.st==='ready'&&ctx&&AE.w&&AE.ctx===ctx)AE.w.postMessage({cmd:'cut',i:Math.round(ctx.currentTime*16000)})}catch(e){}return r};
@@ -13568,7 +13585,7 @@ function aePost(f,drop,skip){
      place on the clock, so lost or bunched pieces can never move the delay. */
   if(f.__a16&&f.__s!=null){const d=f.__a16,now=Math.round(ctx.currentTime*16000);
     if(AE.sA==null||f.__s<(AE.sLast||0)||Math.abs(now-(AE.sA+f.__s+d.length))>48000){if(AE.sA!=null)AE.w.postMessage({cmd:'jump'});AE.sA=now-d.length-f.__s;if(!AE.exact){AE.exact=true;dbg('echo shield: exact mic timing from Android (sample numbers) — no guessing')}}
-    AE.sLast=f.__s;const i=AE.sA+f.__s;AE.mi=i+d.length;if(skip)return;const c=Float32Array.from(d);
+    AE.sLast=f.__s;const i=AE.sA+f.__s;AE.mi=i+d.length;aerAdd(AER.mic,i,d);if(skip)return;const c=Float32Array.from(d);
     AE.w.postMessage({cmd:'mic',i:i,d:c,drop:!!drop},[c.buffer]);
     if(Date.now()-AE.logAt>30000){AE.logAt=Date.now();AE.w.postMessage({cmd:'stat'})}
     return}const R=ctx.sampleRate/16000;let x=f;if(AE.left&&AE.left.length){x=new Float32Array(AE.left.length+f.length);x.set(AE.left);x.set(f,AE.left.length)}
@@ -13585,7 +13602,7 @@ function aePost(f,drop,skip){
      The count never goes back (bunches of late pieces are normal). */
   const late=now-(AE.mi+d.length);AE.q=AE.q||[];AE.q.push(late);if(AE.q.length>12)AE.q.shift();const mn=Math.min.apply(null,AE.q);
   if(AE.base==null||mn<AE.base)AE.base=mn;else if(AE.q.length>=6&&mn-AE.base>320&&mn-AE.base<32000){const g=mn-AE.base;AE.mi+=g;AE.nGap=(AE.nGap||0)+1;AE.gapS=(AE.gapS||0)+g;AE.q=AE.q.map(function(x){return x-g})}
-  if(skip){AE.mi+=dd.length;return}
+  aerAdd(AER.mic,AE.mi,d);if(skip){AE.mi+=dd.length;return}
   AE.w.postMessage({cmd:'mic',i:AE.mi,d:d,drop:!!drop},[d.buffer]);AE.mi+=dd.length;
   if(Date.now()-AE.logAt>30000){AE.logAt=Date.now();AE.w.postMessage({cmd:'stat'})}}
 function aeLearn(f){try{if(AE.st==='ready'&&ctx&&live&&f&&f.length&&!f.__aeL&&aeCtx()){aePost(f,true);f.__aeL=true}}catch(e){}}
@@ -13602,6 +13619,29 @@ setTimeout(function(){try{aeInit()}catch(e){}},3500);
 setInterval(function(){try{const c=$('spk');if(c&&c.checked)c.checked=false}catch(e){}},3000);
 const _egOnAE=egOn;egOn=function(){if(aeLocked())return false;return _egOnAE.apply(this,arguments)};
 const _echoLikelyAE=echoLikely;echoLikely=function(){if(aeLocked())return false;return _echoLikelyAE.apply(this,arguments)};
+
+/* ===== ECHO RECORDING (2026-12-16, for the developer): 20 s of the talk saved to Downloads as one WAV with 3 channels on one
+   clock — 1: the mic as it comes from the phone, 2: Mayra's own voice that was played, 3: the mic after the echo shield.
+   He sends this file to Claude, so the echo shield can be tuned on HIS phone's real sound instead of guesses. ===== */
+const AER={on:false,mic:[],ref:[],out:[],s0:null,N:16000*20,t:null};
+function aerAdd(L,i,d){try{if(!AER.on)return;if(AER.s0==null){if(L!==AER.mic)return;AER.s0=i}const a=i-AER.s0;if(a+d.length<0||a>AER.N)return;L.push([a,Float32Array.from(d)])}catch(e){}}
+function aerWav(){const N=AER.N,ch=[new Float32Array(N),new Float32Array(N),new Float32Array(N)];
+  [[AER.mic,0],[AER.ref,1],[AER.out,2]].forEach(function(p){p[0].forEach(function(x){const a=x[0],d=x[1];for(let k=0;k<d.length;k++){const j=a+k;if(j>=0&&j<N)ch[p[1]][j]=d[k]}})});
+  const buf=new ArrayBuffer(44+N*6),v=new DataView(buf);const w=function(o,s){for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+N*6,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,3,true);v.setUint32(24,16000,true);v.setUint32(28,96000,true);v.setUint16(32,6,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,N*6,true);
+  let o=44;for(let j=0;j<N;j++)for(let c=0;c<3;c++){const s=Math.max(-1,Math.min(1,ch[c][j]));v.setInt16(o,s*32767,true);o+=2}
+  return new Uint8Array(buf)}
+async function aerStart(){if(AER.on)return;if(!live){toast('Pehle Mayra Se Call Shuru Karein, Phir Ye Button Dabayein');return}
+  if(AE.st!=='ready'){toast('Echo Shield Abhi Tayyar Nahi — Thori Der Baad');return}
+  AER.on=true;AER.mic=[];AER.ref=[];AER.out=[];AER.s0=null;toast('🎙️ 20 Second Ki Recording Shuru — Mayra Se Baat Karte Rahein');dbg('echo recording: started (20 s)');
+  setTimeout(aerStop,21500)}
+async function aerStop(){if(!AER.on)return;AER.on=false;try{const u=aerWav();let b='';for(let i=0;i<u.length;i+=32768)b+=String.fromCharCode.apply(null,u.subarray(i,i+32768));
+    const name='mayra-echo-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.wav';const SV=plug('MayraSave');
+    if(NATIVE&&SV&&SV.saveBase64){const r=await SV.saveBase64({name:name,data:btoa(b),mime:'audio/wav'});dbg('echo recording: saved '+((r&&r.where)||name)+' · delay '+Math.round(AE.D/16)+' ms, locked '+AE.locked);toast('✅ Recording Downloads Mein Save Ho Gayi: '+name)}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([u],{type:'audio/wav'}));a.download=name;a.click();dbg('echo recording: downloaded '+name)}
+  }catch(e){dbg('echo recording: could not save ('+e+')');toast('Recording Save Nahi Ho Saki')}}
+(function(){try{const host=$('vsBox');if(!host)return;const b=document.createElement('button');b.type='button';b.className='btn';b.style.cssText='display:block;width:100%;margin:6px 0 8px';
+  b.textContent='🎙️ Echo Recording (20 Second) · Developer Test';b.onclick=function(){aerStart()};host.appendChild(b)}catch(e){}})();
 
 const _sendAD=send;
 send=function(o){try{if(AD.paused&&o&&(o.realtimeInput||o.clientContent))return}catch(e){}return _sendAD.apply(this,arguments)};
