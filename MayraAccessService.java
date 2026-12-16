@@ -48,10 +48,8 @@ public class MayraAccessService extends AccessibilityService {
     // ---------- armed WhatsApp tasks (auto Send / auto Call) ----------
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        try { frontNote(event); } catch (Exception ignored) {}
         try { ttWatchEvent(event); } catch (Exception ignored) {}
         try { learnEvent(event); } catch (Exception ignored) {}
-        try { watchEvent(event); } catch (Exception ignored) {}
         String t = task;
         if (t == null) return;
         long now = System.currentTimeMillis();
@@ -328,10 +326,6 @@ public class MayraAccessService extends AccessibilityService {
         else if ("back".equals(action)) a = GLOBAL_ACTION_BACK;
         else if ("screenshot".equals(action) && Build.VERSION.SDK_INT >= 28) a = 9;    // GLOBAL_ACTION_TAKE_SCREENSHOT (2026-12-02)
         else if ("lock".equals(action) && Build.VERSION.SDK_INT >= 28) a = 8;          // GLOBAL_ACTION_LOCK_SCREEN: screen off
-        else if ("power".equals(action)) a = 6;                                         // (2026-12-09) the power menu (restart / power off / emergency)
-        else if ("split_screen".equals(action) && Build.VERSION.SDK_INT >= 24) a = 7;  // two apps side by side
-        else if ("close_panel".equals(action) && Build.VERSION.SDK_INT >= 31) a = 15;  // close the notification / quick settings panel
-        else if ("all_apps".equals(action) && Build.VERSION.SDK_INT >= 31) a = 14;     // the accessibility "all apps" list
         else return false;
         return s.performGlobalAction(a);
     }
@@ -553,15 +547,6 @@ public class MayraAccessService extends AccessibilityService {
     }
 
     // tap a point given in percent of the screen (for icons that have no text at all)
-    /* (2026-12-11) press and keep holding at a place given in percent (TikTok's voice-comment mic, any "hold to record"
-       button). The same chained hold as WhatsApp's mic; voiceHoldStop() lets go. */
-    static boolean holdPercent(float px, float py) {
-        MayraAccessService s = instance;
-        if (s == null) return false;
-        DisplayMetrics dm = realMetrics(s);
-        return voiceHoldStart(dm.widthPixels * px / 100f, dm.heightPixels * py / 100f);
-    }
-
     static boolean tapPercent(float px, float py) {
         MayraAccessService s = instance;
         if (s == null) return false;
@@ -722,186 +707,6 @@ public class MayraAccessService extends AccessibilityService {
     // ===== (2026-12-02) Train Mayra: while "learning" is on, each tap / long-press / typing / scroll he does is noted
     // as WHAT was used (the button's name, id and type), not where it was — so the lesson works on any screen size.
     // Only these small notes are kept; no picture, no video. Mayra's own app and keyboards are ignored.
-    /* ==== WATCH (2026-12-09, "Awareness"): while it is on, Mayra quietly learns where things are in his apps from HIS OWN
-       taps — which button he taps for emoji, like, delete, mention, voice, send … (its name, id and place on the screen).
-       Never kept: anything he types, text he deletes, passwords, message text, keyboard keys, and nothing at all in
-       banking / payment apps. Kept on the phone only (not sent anywhere), and it stays until he clears it. ==== */
-    static volatile boolean watching = false;
-    static JSONObject watchMap = null;          // "pkg|label" -> {pkg,label,id,x,y,n,at,long}
-    static int watchDirty = 0; static long watchSavedAt = 0;
-    static final String WATCH_PREFS = "mayra_watch";
-    static final java.util.regex.Pattern WATCH_SKIP_PKG = java.util.regex.Pattern.compile(
-            "(?i).*(bank|pay|wallet|binance|easypaisa|jazzcash|sadapay|nayapay|stcpay|alrajhi|meezan|hbl|ubl|finance|crypto|authenticator|password|vault).*");
-    static final java.util.regex.Pattern WATCH_KB_PKG = java.util.regex.Pattern.compile("(?i).*(keyboard|inputmethod|honeyboard|swiftkey).*");
-    /* on the keyboard only these named keys are kept (never letters, numbers or what he writes) */
-    static final java.util.regex.Pattern WATCH_KB_KEY = java.util.regex.Pattern.compile("(?i)^(emoji.*|.*emoji|delete|backspace|shift|caps.*|symbols?|\\?123|abc|language.*|switch.*language.*|.*input method.*|globe|space|enter|done|search|go|next|send|clipboard.*|paste|copy|cut|select all|voice.*|mic.*|microphone|settings|gif|stickers?|translate|undo|redo|more|.*keyboard.*|اردو|english|urdu)$");
-    static JSONObject watchRoutes = null;   // pkg -> [{s:[steps], n, at}]
-    static String routePkg = ""; static long routeAt = 0; static final ArrayList<String> routeSteps = new ArrayList<>();
-    static void watchLoad(android.content.Context c) {
-        if (watchMap != null) return;
-        try {
-            android.content.SharedPreferences p = c.getSharedPreferences(WATCH_PREFS, 0);
-            watching = p.getBoolean("on", false);
-            watchMap = new JSONObject(p.getString("map", "{}"));
-            watchRoutes = new JSONObject(p.getString("routes", "{}"));
-        } catch (Exception e) { watchMap = new JSONObject(); watchRoutes = new JSONObject(); }
-    }
-    static void watchSave(android.content.Context c, boolean force) {
-        if (watchMap == null || c == null) return;
-        long now = System.currentTimeMillis();
-        if (!force && watchDirty < 15 && now - watchSavedAt < 30000) return;
-        try {
-            // full: drop the least used (and oldest) 10% — only when there are more than 1500 places
-            if (watchMap.length() > 1500) {
-                java.util.List<String> keys = new java.util.ArrayList<>();
-                java.util.Iterator<String> it = watchMap.keys(); while (it.hasNext()) keys.add(it.next());
-                java.util.Collections.sort(keys, (a, b) -> {
-                    JSONObject x = watchMap.optJSONObject(a), y = watchMap.optJSONObject(b);
-                    int c1 = Integer.compare(x == null ? 0 : x.optInt("n"), y == null ? 0 : y.optInt("n"));
-                    return c1 != 0 ? c1 : Long.compare(x == null ? 0 : x.optLong("at"), y == null ? 0 : y.optLong("at"));
-                });
-                for (int i = 0; i < 150 && i < keys.size(); i++) watchMap.remove(keys.get(i));
-            }
-            c.getSharedPreferences(WATCH_PREFS, 0).edit().putString("map", watchMap.toString())
-                    .putString("routes", watchRoutes == null ? "{}" : watchRoutes.toString()).apply();
-            watchDirty = 0; watchSavedAt = now;
-        } catch (Exception ignored) { }
-    }
-    static void watchSetOn(android.content.Context c, boolean on) {
-        watchLoad(c); watching = on;
-        try { c.getSharedPreferences(WATCH_PREFS, 0).edit().putBoolean("on", on).apply(); } catch (Exception ignored) { }
-        if (!on) watchSave(c, true);
-    }
-    static void watchClear(android.content.Context c) {
-        watchMap = new JSONObject(); watchRoutes = new JSONObject(); synchronized (routeSteps) { routeSteps.clear(); }
-        try { c.getSharedPreferences(WATCH_PREFS, 0).edit().putString("map", "{}").putString("routes", "{}").apply(); } catch (Exception ignored) { }
-    }
-    /* the places he uses most in one app (or in all apps when pkg is empty) */
-    static JSONArray watchTop(android.content.Context c, String pkg, int max) {
-        watchLoad(c);
-        java.util.List<JSONObject> l = new java.util.ArrayList<>();
-        java.util.Iterator<String> it = watchMap.keys();
-        while (it.hasNext()) { JSONObject o = watchMap.optJSONObject(it.next()); if (o != null && (pkg == null || pkg.isEmpty() || pkg.equals(o.optString("pkg")))) l.add(o); }
-        java.util.Collections.sort(l, (a, b) -> Integer.compare(b.optInt("n"), a.optInt("n")));
-        JSONArray a = new JSONArray(); for (int i = 0; i < l.size() && i < max; i++) a.put(l.get(i));
-        return a;
-    }
-    /* ROUTES: the steps he takes one after another inside one app (tap names + the screens they lead to), so Mayra learns
-       HOW he does a whole job (Play Store: Search → Install; profile → Manage apps → Update all; TikTok: + → Sounds → Post) */
-    static void routeClose() {
-        synchronized (routeSteps) {
-            try {
-                if (routeSteps.size() >= 2 && !routePkg.isEmpty() && watchRoutes != null) {
-                    JSONArray steps = new JSONArray(); for (String x : routeSteps) steps.put(x);
-                    String sig = steps.toString();
-                    JSONArray list = watchRoutes.optJSONArray(routePkg); if (list == null) list = new JSONArray();
-                    boolean found = false;
-                    for (int i = 0; i < list.length(); i++) { JSONObject r = list.optJSONObject(i); if (r != null && sig.equals(String.valueOf(r.optJSONArray("s")))) { r.put("n", r.optInt("n") + 1); r.put("at", System.currentTimeMillis()); found = true; break; } }
-                    if (!found) { JSONObject r = new JSONObject(); r.put("s", steps); r.put("n", 1); r.put("at", System.currentTimeMillis()); list.put(r); }
-                    // at most 40 ways per app: the least used, oldest one makes room
-                    while (list.length() > 40) {
-                        int worst = 0; for (int i = 1; i < list.length(); i++) { JSONObject a = list.optJSONObject(i), b = list.optJSONObject(worst);
-                            if (a.optInt("n") < b.optInt("n") || (a.optInt("n") == b.optInt("n") && a.optLong("at") < b.optLong("at"))) worst = i; }
-                        list.remove(worst);
-                    }
-                    watchRoutes.put(routePkg, list); watchDirty += 3;
-                }
-            } catch (Exception ignored) { }
-            routeSteps.clear(); routePkg = "";
-        }
-    }
-    static void routeStep(String pkg, String step) {
-        long now = System.currentTimeMillis();
-        synchronized (routeSteps) {
-            if (!pkg.equals(routePkg) || now - routeAt > 150000 || routeSteps.size() >= 30) { routeClose(); routePkg = pkg; }   // (2026-12-09) uploads take minutes (song, cut, caption): up to 2.5 min between taps, 30 steps
-            if (routeSteps.isEmpty() || !routeSteps.get(routeSteps.size() - 1).equals(step)) routeSteps.add(step);
-            routeAt = now;
-        }
-    }
-    static JSONArray routesFor(android.content.Context c, String pkg, int max) {
-        watchLoad(c);
-        java.util.List<JSONObject> l = new java.util.ArrayList<>();
-        JSONArray a = watchRoutes == null ? null : watchRoutes.optJSONArray(pkg);
-        if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null) l.add(o); }
-        java.util.Collections.sort(l, (x, y) -> { int c1 = Integer.compare(y.optInt("n"), x.optInt("n")); return c1 != 0 ? c1 : Long.compare(y.optLong("at"), x.optLong("at")); });
-        JSONArray out = new JSONArray(); for (int i = 0; i < l.size() && i < max; i++) out.put(l.get(i));
-        return out;
-    }
-    /* (2026-12-11) the app in front is written to a tiny file when it changes, so the "Hi Mayra" listener (it runs in its
-       own process) knows when WhatsApp is open and keeps off the mic — his voice notes then record clean */
-    private static String frontLast = "";
-    private void frontNote(AccessibilityEvent e) {
-        if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
-        CharSequence pc = e.getPackageName(); if (pc == null) return;
-        String pk = pc.toString();
-        if (pk.isEmpty() || pk.equals("android") || pk.equals("com.android.systemui") || pk.contains("inputmethod") || pk.contains("keyboard")) return;
-        if (pk.equals(frontLast)) return;
-        frontLast = pk;
-        try (java.io.FileOutputStream f = new java.io.FileOutputStream(new java.io.File(getFilesDir(), "mayra_front"))) { f.write(pk.getBytes("UTF-8")); } catch (Exception ignored) { }
-    }
-
-    private void watchEvent(AccessibilityEvent e) {
-        if (watchMap == null) watchLoad(this);
-        if (!watching) return;
-        int t = e.getEventType();
-        CharSequence pkc = e.getPackageName(); String pk = pkc == null ? "" : pkc.toString();
-        if (pk.isEmpty() || pk.equals(getPackageName()) || WATCH_SKIP_PKG.matcher(pk).matches()) return;
-        boolean kb = WATCH_KB_PKG.matcher(pk).matches();
-        boolean sysui = pk.equals("com.android.systemui");
-        if (sysui) {   // quick settings tiles and the panel are learned, but NEVER the lock screen (PIN / pattern pad)
-            try { android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE); if (km != null && km.isKeyguardLocked()) return; } catch (Throwable ig) { return; }
-        }
-        if (t == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {   // a new screen inside the same job: its title is a step too
-            if (kb) return;
-            java.util.List<CharSequence> tl = e.getText();
-            String title = (tl != null && !tl.isEmpty() && tl.get(0) != null) ? tl.get(0).toString().trim() : "";
-            if (!title.isEmpty() && title.length() <= 40 && !title.matches(".*\\d{5,}.*") && pk.equals(routePkg)) routeStep(pk, "[screen: " + title + "]");
-            return;
-        }
-        if (t != AccessibilityEvent.TYPE_VIEW_CLICKED && t != AccessibilityEvent.TYPE_VIEW_LONG_CLICKED) return;   // taps only, never typing
-        if (learning) return;   // "teach Mayra" recording is on: that has its own steps
-        AccessibilityNodeInfo n = e.getSource();
-        if (n == null || n.isEditable() || n.isPassword()) return;   // a text box: nothing kept
-        String text = n.getText() == null ? "" : n.getText().toString().trim();
-        String desc = n.getContentDescription() == null ? "" : n.getContentDescription().toString().trim();
-        String id = n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName();
-        AccessibilityNodeInfo p = n;
-        for (int i = 0; i < 3 && desc.isEmpty() && p != null; i++) {
-            p = p.getParent(); if (p == null) break;
-            if (p.getContentDescription() != null) desc = p.getContentDescription().toString().trim();
-            if (id.isEmpty() && p.getViewIdResourceName() != null) id = p.getViewIdResourceName();
-        }
-        // a button's name is short; long text is a message / post / a person's chat row: never kept
-        if (text.length() > 28 || text.matches(".*\\d{5,}.*")) text = "";
-        if (desc.length() > 40 || desc.matches(".*\\d{5,}.*")) desc = "";
-        String label = !desc.isEmpty() ? desc : text;
-        String shortId = id.contains("/") ? id.substring(id.indexOf('/') + 1) : id;
-        if (sysui && (label.length() < 3 || label.matches(".*\\d.*") || shortId.matches("(?i).*(pin|key|digit|password|lock|pattern).*"))) return;
-        if (kb) {   // keyboard: only named function keys (emoji, language, delete, paste, mic…), never letters or numbers
-            if (label.length() < 2 || !WATCH_KB_KEY.matcher(label).matches()) return;
-            pk = "keyboard";
-        }
-        if (label.isEmpty() && shortId.isEmpty()) return;
-        if (label.isEmpty()) label = "#" + shortId;
-        if (!kb) routeStep(pk, (t == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED ? "long-press " : "tap ") + "\"" + label + "\"");
-        try {
-            Rect r = new Rect(); n.getBoundsInScreen(r);
-            DisplayMetrics dm = realMetrics(this);
-            String key = pk + "|" + label.toLowerCase();
-            JSONObject o = watchMap.optJSONObject(key);
-            if (o == null) { o = new JSONObject(); o.put("pkg", pk); o.put("label", label); o.put("n", 0); }
-            o.put("id", shortId);
-            o.put("x", Math.round(100f * r.exactCenterX() / Math.max(1, dm.widthPixels)));
-            o.put("y", Math.round(100f * r.exactCenterY() / Math.max(1, dm.heightPixels)));
-            o.put("n", o.optInt("n") + 1);
-            o.put("at", System.currentTimeMillis());
-            if (t == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED) o.put("long", true);
-            watchMap.put(key, o);
-            watchDirty++;
-            watchSave(this, false);
-        } catch (Exception ignored) { }
-    }
-
     static volatile boolean learning = false;
     static final ArrayList<JSONObject> learnSteps = new ArrayList<>();
     static void learnStart() { synchronized (learnSteps) { learnSteps.clear(); } learning = true; }
@@ -1021,7 +826,7 @@ public class MayraAccessService extends AccessibilityService {
         for (AccessibilityNodeInfo root : roots()) {
             if (root == null || root.getPackageName() == null) continue;
             String pk = root.getPackageName().toString();
-            if (!pk.equals("com.whatsapp") && !pk.equals("com.whatsapp.w4b")) continue;
+            if (!pk.equals("com.whatsapp") && !pk.equals("com.whatsapp.w4b") && !pk.startsWith("org.telegram.")) continue;   // (2026-12-16) Telegram's "Voice message" mic is found the same way
             List<AccessibilityNodeInfo> all = new ArrayList<>();
             all(root, all);
             for (AccessibilityNodeInfo n : all) {
@@ -1221,12 +1026,16 @@ public class MayraAccessService extends AccessibilityService {
         int dur = Math.max(2, Math.min(10, sp.getInt("dur", 4))) * 1000;
         boolean screenOn = pm == null || pm.isInteractive();
         boolean woke = false;
-        // (2026-12-10) screen off: a fully black screen with the edge light and the name pill ("offedge" on, the default),
-        // or only the small name pill. The black layer is put up BEFORE the screen wakes, so the lock screen never flashes.
-        final boolean offEdge = sp.getBoolean("offedge", true);
         if (!screenOn) {
             if (!sp.getBoolean("wake", true)) return;
-            if (!offEdge && (!sp.getBoolean("pill", true) || label == null || label.isEmpty())) return;
+            try {
+                @SuppressWarnings("deprecation")
+                android.os.PowerManager.WakeLock wl = pm.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                        | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "mayra:fx");
+                wl.acquire(dur + 1500L);
+                if (fxWl != null && fxWl.isHeld()) try { fxWl.release(); } catch (Throwable ignored) {}
+                fxWl = wl; woke = true;
+            } catch (Throwable ignored) {}
         }
         // a new notification while the light is still on: start it again
         if (fxEnd != null) FXH.removeCallbacks(fxEnd);
@@ -1243,7 +1052,6 @@ public class MayraAccessService extends AccessibilityService {
         FxView v = new FxView(this, fxColors(sp.getString("colors", "")), sp.getString("style", "flow"),
                 Math.max(1, Math.min(5, sp.getInt("speed", 3))), Math.max(2, Math.min(10, sp.getInt("width", 4))) * d,
                 radius, dur, !screenOn, sp.getBoolean("pill", true) ? label : null, d);
-        v.edgeInDark = offEdge;
         android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(
                 android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT,
                 android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -1253,36 +1061,22 @@ public class MayraAccessService extends AccessibilityService {
                 android.graphics.PixelFormat.TRANSLUCENT);
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         if (Build.VERSION.SDK_INT >= 30) lp.setFitInsetsTypes(0);
-        if (!screenOn) lp.screenBrightness = 0.08f;   // dim: only the pill needs to be seen
         try { wm.addView(v, lp); fxView = v; } catch (Throwable e) { return; }
-        if (!screenOn) {
-            try {
-                @SuppressWarnings("deprecation")
-                android.os.PowerManager.WakeLock wl = pm.newWakeLock(android.os.PowerManager.SCREEN_DIM_WAKE_LOCK
-                        | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "mayra:fx");
-                wl.acquire(dur + 1500L);
-                if (fxWl != null && fxWl.isHeld()) try { fxWl.release(); } catch (Throwable ignored) {}
-                fxWl = wl; woke = true;
-            } catch (Throwable ignored) {}
-        }
         final boolean wokeF = woke;
         fxEnd = () -> {
-            boolean lockNow = false;
+            try { if (fxView != null) wm.removeView(fxView); } catch (Throwable ignored) {}
+            fxView = null;
             if (wokeF) {
                 try { if (fxWl != null && fxWl.isHeld()) fxWl.release(); } catch (Throwable ignored) {}
-                // the screen was off: if nobody unlocked the phone meanwhile, turn it off again while the black layer is still up
-                try { if (km != null && km.isKeyguardLocked() && Build.VERSION.SDK_INT >= 28) lockNow = performGlobalAction(8); } catch (Throwable ignored) {}
+                // the screen was off: if nobody unlocked the phone meanwhile, turn it off again
+                try { if (km != null && km.isKeyguardLocked() && Build.VERSION.SDK_INT >= 28) performGlobalAction(8); } catch (Throwable ignored) {}
             }
-            final android.view.View gone = fxView;
-            Runnable rm = () -> { try { if (gone != null) wm.removeView(gone); } catch (Throwable ignored) {} if (fxView == gone) fxView = null; };
-            if (lockNow) FXH.postDelayed(rm, 700); else rm.run();
         };
         FXH.postDelayed(fxEnd, dur);
     }
 
     static class FxView extends android.view.View {
         final int[] cols; final String style; final int speed; final float w, radius, d; final long dur, t0; final boolean dark; final String label;
-        boolean edgeInDark = true;
         final android.graphics.Paint line = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         final android.graphics.Paint glow = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         final android.graphics.Paint pill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -1336,7 +1130,7 @@ public class MayraAccessService extends AccessibilityService {
             if (W == 0 || H == 0) return;
             long t = android.os.SystemClock.uptimeMillis() - t0;
             float env = Math.min(1f, t / 300f) * Math.min(1f, Math.max(0f, (dur - t) / 500f));
-            if (dark) c.drawColor(android.graphics.Color.BLACK);
+            if (dark) c.drawColor(android.graphics.Color.argb((int) (255 * Math.min(1f, t / 200f)), 0, 0, 0));
             if (sh == null || shW != W || shH != H) { sh = makeShader(W / 2f, H / 2f); shW = W; shH = H; }
             float deg = (t / 1000f) * (40f + speed * 45f);
             m.setRotate(deg % 360f, W / 2f, H / 2f); sh.setLocalMatrix(m);
@@ -1347,7 +1141,8 @@ public class MayraAccessService extends AccessibilityService {
             float in = w / 2f;
             r.set(in, in, W - in, H - in);
             float rad = Math.max(0, radius - in);
-            if (!dark || edgeInDark) { c.drawRoundRect(r, rad, rad, glow); c.drawRoundRect(r, rad, rad, line); }
+            c.drawRoundRect(r, rad, rad, glow);
+            c.drawRoundRect(r, rad, rad, line);
             if (label != null && !label.isEmpty()) {
                 String s = label.length() > 34 ? label.substring(0, 33) + "…" : label;
                 float tw = txt.measureText(s) + 28 * d, ph = 30 * d, top = 34 * d;
@@ -1355,13 +1150,6 @@ public class MayraAccessService extends AccessibilityService {
                 float y = top - (1 - slide) * (ph + top);
                 pill.setAlpha((int) (242 * slide)); txt.setAlpha((int) (255 * slide));
                 r.set(W / 2f - tw / 2, y, W / 2f + tw / 2, y + ph);
-                if (dark && !edgeInDark) {   // screen was off, pill only: a thin ring of the chosen colours around the pill, nothing else on screen
-                    android.graphics.RectF g = new android.graphics.RectF(r.left - 2.5f * d, r.top - 2.5f * d, r.right + 2.5f * d, r.bottom + 2.5f * d);
-                    line.setStrokeWidth(2.2f * d); line.setAlpha((int) (255 * slide));
-                    m.setRotate(deg % 360f, g.centerX(), g.centerY());
-                    android.graphics.Shader ps = makeShader(g.centerX(), g.centerY()); ps.setLocalMatrix(m); line.setShader(ps);
-                    c.drawRoundRect(g, g.height() / 2, g.height() / 2, line); line.setStrokeWidth(w);
-                }
                 c.drawRoundRect(r, ph / 2, ph / 2, pill);
                 c.drawText(s, W / 2f, y + ph / 2 - (txt.descent() + txt.ascent()) / 2, txt);
             }

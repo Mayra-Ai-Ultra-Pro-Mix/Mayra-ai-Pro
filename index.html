@@ -732,7 +732,16 @@ const TOOLS=[{functionDeclarations:[
 {name:'youtube',description:'Open YouTube, or search YouTube when a query is given',parameters:{type:O,properties:{query:{type:S}}}},{name:'open_google',description:'Open a Google search results page for a query',parameters:{type:O,properties:{query:{type:S}},required:['query']}},{name:'open_gallery',description:'Open the phone gallery picker for photos, videos, music (MP3) or files',parameters:{type:O,properties:{kind:{type:S,description:'photos, videos, music or files'}},required:['kind']}},{name:'set_alarm',description:'Set an alarm or reminder at a clock time (24h) or after some minutes',parameters:{type:O,properties:{hour:{type:N},minute:{type:N},in_minutes:{type:N},label:{type:S},repeat:{type:S,description:'daily or weekly to repeat; omit for one time'}}}},{name:'open_app',description:'Open ANY app on the phone by the name he says (any language): tiktok, instagram, snapchat, facebook, messenger, youtube, whatsapp, chrome, maps, dialer, or any other installed app (games, shopping, food, rides, editing, settings…). Never bank / payment / wallet apps. Optional query to search (TikTok, Facebook, YouTube) or username (Instagram)',parameters:{type:O,properties:{app:{type:S,description:'tiktok, instagram, snapchat, facebook, messenger, youtube, whatsapp, mxplayer, chrome, maps or dialer'},query:{type:S},username:{type:S}},required:['app']}},{name:'send_sms',description:'Send a normal SMS text message to a saved contact or number. Confirm the text with the user first. sim is 1 or 2',parameters:{type:O,properties:{contact:{type:S},number:{type:S},message:{type:S},sim:{type:N}},required:['message']}},{name:'open_maps',description:'Open Google Maps: search a place, or start navigation to it',parameters:{type:O,properties:{query:{type:S},navigate:{type:B}},required:['query']}},{name:'ui_read',description:'Read the visible texts and buttons on the phone screen (any app) so you can decide what to tap'},{name:'ui_click',description:'Tap a button or item on the phone screen by its visible text or description, for example Like, Comment, Post, Send, Updates, Status',parameters:{type:O,properties:{label:{type:S}},required:['label']}},{name:'ui_swipe',description:'Swipe on the phone screen. dir is left, right, up or down (for example next status or next video)',parameters:{type:O,properties:{dir:{type:S}},required:['dir']}},{name:'ui_type',description:'Type text into the text field that is currently focused on the phone screen (for example a comment)',parameters:{type:O,properties:{text:{type:S}},required:['text']}},{name:'ui_global',description:'Press a system button: back, home, recents, notifications, quick_settings, screenshot, lock (screen off), power (the power menu: restart / power off), split_screen, close_panel',parameters:{type:O,properties:{action:{type:S}},required:['action']}},{name:'generate_image',description:'Create a picture from a detailed English prompt and show it in the chat with a Save button',parameters:{type:O,properties:{prompt:{type:S,description:'Detailed English description of the picture'},use_last_image:{type:B,description:'true if the user wants a picture like the last image they showed or shared'}},required:['prompt']}}]}];
 function contacts(){const m=$('contacts').value.split('\n').map(l=>l.split('=')).filter(a=>a.length>=2&&a[0].trim()&&norm(a[1])).map(a=>({n:a[0].trim(),p:norm(a[1])}));return m.concat(phonebook())}
 const U2L={'ا':'a','آ':'a','ب':'b','پ':'p','ت':'t','ٹ':'t','ث':'s','ج':'j','چ':'ch','ح':'h','خ':'kh','د':'d','ڈ':'d','ذ':'z','ر':'r','ڑ':'r','ز':'z','ژ':'z','س':'s','ش':'sh','ص':'s','ض':'z','ط':'t','ظ':'z','ع':'a','غ':'gh','ف':'f','ق':'k','ک':'k','گ':'g','ل':'l','م':'m','ن':'n','ں':'n','و':'o','ہ':'h','ھ':'h','ء':'','ی':'i','ے':'e','ئ':'i','ؤ':'o','ۓ':'e','أ':'a','ك':'k','ي':'i','ه':'h'};
-function sk(s){s=String(s||'').toLowerCase().replace(/(^|\s)(dr\.?|ڈاکٹر)(?=\s)/g,'$1doctor').replace(/[\u064b-\u065f\u0670]/g,'').replace(/(^|\s)(بھائی|بھیا|بھائ|انکل|باجی|آپی|چاچا|ماموں|خالہ|صاحب|سر|جی)(?=\s|$)/g,' ').replace(/[\u0600-\u06ff]/g,c=>(c in U2L)?U2L[c]:'');
+/* ---- (2026-12-16) names written in Hindi/Nepali (Devanagari) or Bangla letters -> Latin sound, so a contact saved as "अहमद" or "আহমেদ"
+   is found from "Ahmed" / "احمد" the same way Urdu and Roman names already were. Only these two scripts are touched. ---- */
+const IND_C={'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'n','च':'ch','छ':'ch','ज':'j','झ':'jh','ञ':'n','ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n','प':'p','फ':'f','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'w','श':'sh','ष':'sh','स':'s','ह':'h','ळ':'l',
+ 'ক':'k','খ':'kh','গ':'g','ঘ':'gh','ঙ':'n','চ':'ch','ছ':'ch','জ':'j','ঝ':'jh','ঞ':'n','ট':'t','ঠ':'th','ড':'d','ঢ':'dh','ণ':'n','ত':'t','থ':'th','দ':'d','ধ':'dh','ন':'n','প':'p','ফ':'f','ব':'b','ভ':'bh','ম':'m','য':'j','র':'r','ল':'l','শ':'sh','ষ':'sh','স':'s','হ':'h','ৎ':'t','য়':'y','ড়':'r','ঢ়':'r'};
+const IND_V={'अ':'a','आ':'a','इ':'i','ई':'i','उ':'u','ऊ':'u','ए':'e','ऐ':'ai','ओ':'o','औ':'au','ऑ':'o','ा':'a','ि':'i','ी':'i','ु':'u','ू':'u','े':'e','ै':'ai','ो':'o','ौ':'au','ॉ':'o','ं':'n','ँ':'','ः':'h','्':'','़':'',
+ 'অ':'a','আ':'a','ই':'i','ঈ':'i','উ':'u','ঊ':'u','এ':'e','ঐ':'oi','ও':'o','ঔ':'ou','া':'a','ি':'i','ী':'i','ু':'u','ূ':'u','ে':'e','ৈ':'oi','ো':'o','ৌ':'ou','ং':'n','ঁ':'','ঃ':'h','্':''};
+function indic2l(s){s=String(s||'');if(!/[ऀ-ॿঀ-৿]/.test(s))return s;
+  s=s.replace(/ज़|ज़/g,'z').replace(/फ़|फ़/g,'f').replace(/क़|क़/g,'q').replace(/ख़|ख़/g,'kh').replace(/ग़|ग़/g,'g').replace(/ड़|ड़/g,'r').replace(/ढ़|ढ़/g,'rh').replace(/য়|য়/g,'y').replace(/ড়|ড়/g,'r').replace(/ঢ়|ঢ়/g,'rh');
+  return s.replace(/[ऀ-ॿঀ-৿]/g,c=>(c in IND_C)?IND_C[c]:((c in IND_V)?IND_V[c]:''))}
+function sk(s){s=indic2l(String(s||'')).toLowerCase().replace(/(^|\s)(dr\.?|ڈاکٹر)(?=\s)/g,'$1doctor').replace(/[\u064b-\u065f\u0670]/g,'').replace(/(^|\s)(بھائی|بھیا|بھائ|انکل|باجی|آپی|چاچا|ماموں|خالہ|صاحب|سر|جی)(?=\s|$)/g,' ').replace(/[\u0600-\u06ff]/g,c=>(c in U2L)?U2L[c]:'');
   return s.replace(/\b(bhai|bhaiya|bhaijan|bhaijaan|bhi|uncle|sir|ji|jee|jaan|bro|baji|api|apa|chacha|mama|khala|phupho|dada|nana|saab|sahab|saheb|mr|dr)\b/g,' ').replace(/[^a-z\s]/g,' ').split(/\s+/).map(w=>{w=w.replace(/ph/g,'f').replace(/kh/g,'x').replace(/gh/g,'g').replace(/sh/g,'s').replace(/ch/g,'c').replace(/[qk]/g,'k').replace(/[zs]/g,'s');if(!w)return'';return(/^[aeiouy]/.test(w)?'a':'')+w.replace(/[aeiouyhw]/g,'')}).join('')}
 function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=[...Array(n+1).keys()];for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
 function csc(q,x){const t=sk(x.n);if(!q||!t)return 0;if(t===q)return 1;if(Math.min(t.length,q.length)>=3&&Math.min(t.length,q.length)>=0.6*Math.max(t.length,q.length)&&(t.includes(q)||q.includes(t)))return .9;   /* (2026-12-04) a short part inside a long name is not a match */return 1-lev(q,t)/Math.max(q.length,t.length)}
@@ -6422,7 +6431,7 @@ async function vnSendLocked(MA){
   /* (2026-12-04) three tries: by label, then by the Send button's place on the screen; WhatsApp must be in front */
   for(let round=0;round<3;round++){
     let m=null;if(round>0){try{m=await getMap(MA)}catch(e){}}   /* (2026-12-04) first try taps Send at once — no screen read before it */
-    if(m&&m.app&&!/whatsapp/.test(m.app)){dbg('voice note: WhatsApp is not in front ('+m.app+') — cannot press Send');VN.sendGone=m.app;return false}
+    if(m&&m.app&&!/whatsapp|telegram/.test(m.app)){dbg('voice note: WhatsApp/Telegram is not in front ('+m.app+') — cannot press Send');VN.sendGone=m.app;return false}
     if(round===0){try{await MA.uiClick({label:'Send'})}catch(e){}}
     else{const it=(m&&m.items)||[];const b=it.filter(x=>/^(send|بھیجیں|ارسال)$/i.test(String(x.desc||x.text||'').trim())).pop();
       if(b&&b.x!=null){dbg('voice note: Send by its place on the screen (try '+(round+1)+')');try{await MA.uiTapAt({x:b.x,y:b.y})}catch(e){}}
@@ -6540,6 +6549,12 @@ async function vnTTS(text){
       return{b64:d.data,rate:rate}}catch(e){last=m+' '+(e&&e.name==='AbortError'?'timeout':e)}}
   if(VNT.q429){VNT.coolUntil=Date.now()+10*60000;VNT.q429=0}   // free speech quota used up: do not lose seconds on it for 10 minutes
   throw new Error(last||'no speech model')}
+/* ---- voice timing probe (2026-12-16): only writes lines in the log, changes nothing ---- */
+const _vnTTSm=vnTTS;
+vnTTS=async function(text){const t0=Date.now();try{const r=await _vnTTSm.apply(this,arguments);
+  const secs=(r&&r.b64&&r.rate)?Math.round(r.b64.length*0.75/2/r.rate*10)/10:0;
+  dbg('VOICE TIMING: speech made in '+(Date.now()-t0)+' ms for '+String(text||'').length+' letters = '+secs+' s of voice');return r}
+  catch(e){dbg('VOICE TIMING: speech failed after '+(Date.now()-t0)+' ms: '+(e&&e.message||e));throw e}};
 function vnPlayPcm(t){return new Promise(function(done){
   try{const bin=atob(t.b64),n=bin.length>>1,buf=ctx.createBuffer(1,n,t.rate),ch=buf.getChannelData(0);
     let pk=0;for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>32767)v-=65536;ch[i]=v/32768;const q=Math.abs(ch[i]);if(q>pk)pk=q}
@@ -6568,7 +6583,7 @@ tool=async function(n,a){
   if(n==='whatsapp_voice'&&(VN.phase||VNT.active))return{status:'busy',message:'A voice note is being sent right now. Wait quietly for its result; do not call again.'};
   if(n!=='whatsapp_voice'||!a||!String(a.message||'').trim())return _toolVNT.apply(this,arguments);
   const msg=String(a.message).trim();
-  const ttsP=vnTTS(msg).then(x=>x,e=>({error:String(e&&e.message||e)}));
+  const _T0=Date.now();const ttsP=vnTTS(msg).then(x=>x,e=>({error:String(e&&e.message||e)}));
   VNT.active=true;
   // she watches the screen while she works in WhatsApp; sharing starts while her voice is being prepared (no extra wait),
   // and is finished before WhatsApp opens, so Android's sharing box can never cover the mic button
@@ -6580,15 +6595,18 @@ tool=async function(n,a){
   let r;try{r=await _toolVNT.apply(this,arguments)}catch(e){VNT.active=false;throw e}
   if(!r||r.status!=='recording is ready'){VNT.active=false;return r}
   clearTimeout(VN.timer);
+  const _Tr=Date.now()-_T0,_w0=Date.now();
   const t=await ttsP;
+  dbg('VOICE TIMING (to a contact): WhatsApp chat ready after '+_Tr+' ms; then waited '+(Date.now()-_w0)+' ms more for the voice before pressing the mic');
   if(!t||!t.b64){VNT.active=false;dbg('voice note: speech service not available ('+(t&&t.error)+'), using the live voice');return r}
   return await vnRecordPrepared(t,VN.name||a.contact||'')};
 async function vnRecordPrepared(t,who){
   VN.phase='tts';VNT.active=true;
   const MA=plug('MayraAccess');
-  const finish=function(res){VN.phase='';VN.locked=false;VNT.active=false;setTimeout(function(){vnMicRestore()},300);dbg('voice note: '+(res.ok?'sent to '+who:'not sent: '+(res.error||res.status)));return res};
-  let arm=null;try{arm=await vnArm(MA)}catch(e){}
-  if(!arm||!arm.ok)return finish({error:(arm&&arm.error)||'WhatsApp\'s mic button could not be pressed, so nothing was sent',message:'Tell him in one short line, in his language, exactly why it did not go (the reason above) and what he can do.'});
+  const finish=function(res){VN.phase='';VN.locked=false;VNT.active=false;VN.app='';setTimeout(function(){vnMicRestore()},300);dbg('voice note: '+(res.ok?'sent to '+who:'not sent: '+(res.error||res.status)));return res};
+  let arm=null;const _a0=Date.now();try{arm=await vnArm(MA)}catch(e){}
+  dbg('VOICE TIMING: pressing and locking the mic took '+(Date.now()-_a0)+' ms');
+  if(!arm||!arm.ok)return finish({error:(arm&&arm.error)||((VN.app||'WhatsApp')+'\'s mic button could not be pressed, so nothing was sent'),message:'Tell him in one short line, in his language, exactly why it did not go (the reason above) and what he can do.'});
   dbg('voice note: mic pressed'+(VN.locked?' and locked':'')+', playing the prepared voice');
   await zz(400);
   try{await vnPlayPcm(t)}catch(e){dbg('voice note: playing the prepared voice failed: '+e)}
@@ -6606,7 +6624,7 @@ async function vnRecordPrepared(t,who){
   }catch(e){}
   if(sent===true)return finish({ok:true,status:'voice note sent',to:who,message:'It went. Tell him in a few natural words that the voice note reached '+who+'. No other comment.'});
   if(sent==='maybe')return finish({ok:false,status:'unclear',error:'Android let go of the mic early; WhatsApp may have sent a shorter note',message:'Tell him in one line to check the chat; offer to send again.'});
-  return finish({error:'WhatsApp did not take the voice note, so nothing was sent',message:'Tell him in one short line it did not go and offer to try again.'})}
+  return finish({error:(VN.app||'WhatsApp')+' did not take the voice note, so nothing was sent',message:'Tell him in one short line it did not go and offer to try again.'})}
 const _sxVNT=sysExtra;
 sysExtra=function(){return _sxVNT.apply(this,arguments)+' VOICE NOTE FLOW: when you call whatsapp_voice the app itself makes the voice note in your voice and sends it; you do not speak the message. Before the call say at most a few words (or nothing); after the result, say only whether it went, in a few words. Never talk while it is being sent, never apologise at length, never guess what went wrong — say only what the result says.'};
 /* TRIAL (2026-12-02): free tries for the Voice Note key's features — unlocked once by following Mayra on TikTok
@@ -6734,6 +6752,7 @@ tool=async function(n,a){
     const acc=String(a.account||heSaidAccount()||'normal');const pkg=/bus/i.test(acc)?WA.B:WA.N;
     const got=await waSearchOpen(MA,pkg,nm);return got?{ok:true,status:'chat with "'+got+'" is open',account:/bus/i.test(acc)?'business':'normal'}:{error:'no chat called "'+nm+'" was found in WhatsApp search, so nothing was opened'}}
   const msg=String(a.message||'').trim();if(!msg)return{status:'ask_user',message:'Ask him in a few words what to send.'};
+  const _Tc=Date.now();let _pre=null;try{if(act==='send_voice'&&(vnUnlocked()||trLeft('voice')>0)&&!(VN.phase||VNT.active))_pre=vnTTS(msg).then(x=>x,e=>({error:String(e&&e.message||e)}))}catch(e){}   // (2026-12-16) the voice is made while the screen is being checked
   let w=await waOnScreen(MA);
   if((!w.isWA||!w.chat)&&String(a.name||'').trim()){   // (2026-12-03) he named the person: open the chat ourselves
     const acc=String(a.account||heSaidAccount()||'normal');const got=await waSearchOpen(MA,/bus/i.test(acc)?WA.B:WA.N,String(a.name).trim());
@@ -6744,7 +6763,8 @@ tool=async function(n,a){
     if(VN.phase||VNT.active)return{status:'busy',message:'A voice note is being sent right now. Wait.'};
     const trialUse=!vnUnlocked();
     VN.name='this chat';VN.pkg=/w4b/.test(w.app)?WA.B:WA.N;VN.msg=msg;VN.t0=Date.now();VN.q=[];VN.aud=0;VN.turnDone=false;
-    VNT.active=true;const t=await vnTTS(msg).then(x=>x,e=>({error:String(e&&e.message||e)}));
+    VNT.active=true;const _w1=Date.now();const t=await(_pre||vnTTS(msg).then(x=>x,e=>({error:String(e&&e.message||e)})));
+    dbg('VOICE TIMING (chat already open): chat checked after '+(_w1-_Tc)+' ms; then waited '+(Date.now()-_w1)+' ms more for the voice before pressing the mic');
     await vnMicRelease();
     let res;
     if(t&&t.b64)res=await vnRecordPrepared(t,'this chat');
@@ -7375,6 +7395,7 @@ tool=async function(n,a){
 // VERIFY right before recording: still a WhatsApp chat, and the right person (he may have pressed Back or opened another chat)
 const _vnArmAG=vnArm;
 vnArm=async function(MA){
+  if(VN.app==='Telegram')return _vnArmAG.apply(this,arguments);   // (2026-12-16) Telegram has its own checks in telegram_chat
   try{if(MA&&MA.uiMap){const m=await getMap(MA);
     if(!/whatsapp/.test(m.app||'')||!waChatOpen(m)){const w=(typeof eyesDesc==='function'?eyesDesc(m).where:m.app)||'another screen';
       taskStep('before recording: the chat is gone — the screen is now '+w);TASK.err='screen changed before recording';
@@ -7393,6 +7414,97 @@ vnArm=async function(MA){
 // a voice note's own end clears the expected name
 const _vnEndAG=vnEnd;
 vnEnd=function(ok,why){VN.strict=false;VN.expect=null;try{taskStep(ok?'voice note finished — now pressing Send':'not sent: '+why);if(!ok)TASK.err=String(why||'')}catch(e){}return _vnEndAG.apply(this,arguments)};
+/* ==== TELEGRAM (2026-12-16): text and voice notes in a Telegram chat, with the same engine as WhatsApp (mic press, lock, her voice, Send).
+   New tool telegram_chat: opens the chat by Telegram's own search when needed (names in Urdu, Roman, Hindi, Bangla), sends text or a voice note,
+   and when something is not found it writes what Telegram's screen really shows into the log (line "telegram screen"), so a failure can be fixed from the log. ==== */
+const TGPK='org.telegram.messenger,org.telegram.messenger.web';
+const tgLab=x=>String((x&&(x.text||x.desc))||'').replace(ZW,'').trim();
+async function tgScreen(MA){let m={app:'',items:[]};try{m=await getMap(MA)}catch(e){}
+  const isTG=/telegram/i.test(m.app||'');const box=msgBox(m);let mic=null;try{mic=await MA.waVoiceFind()}catch(e){}
+  const t=(m.items||[]).filter(x=>x.y!=null&&x.y>=0&&x.y<=12&&x.text&&!x.box&&!/^(back|search|more options|call|video call|go back)$/i.test(String(x.text).trim()));
+  const head=t.length?String(t[0].text).replace(ZW,'').trim():'';
+  const msgOk=!!(box&&/message|پیغام|संदेश|বার্তা/i.test(String(box.hint||box.desc||box.text||'')));   // Telegram's search field is a box too: only the "Message" box counts
+  return{isTG:isTG,chat:isTG&&!!(msgOk||(mic&&mic.ok)),app:m.app||'',head:head,m:m}}
+function tgDump(m,why){try{const L=((m&&m.items)||[]).slice(0,40).map(x=>'['+String(x.id||'').replace(/^.*:id\//,'')+'|'+String(x.text||'').slice(0,18)+'|'+String(x.desc||'').slice(0,22)+'|'+x.x+','+x.y+(x.box?'|box':'')+']');dbg('telegram screen ('+why+'): '+L.join(' '))}catch(e){}}
+function tgNameOk(head,name){try{return !!head&&(agSame(head,name,0.7)||vnScore(name,head)>=0.7||vnScore(String(name).split(/\s+/)[0],String(head).split(/\s+/)[0])>=0.85)}catch(e){return false}}
+async function tgSearchOpen(MA,name){
+  let ok=false;try{const r=await MA.openApp({pkg:TGPK});ok=!!(r&&r.ok)}catch(e){}
+  if(!ok)return{error:'Telegram is not installed on this phone',message:'Tell him Telegram does not seem to be installed.'};
+  await zz(1700);
+  const rd=async()=>{try{const r=await MA.uiRead();return(r&&r.items)||[]}catch(e){return[]}};
+  let items=await rd();
+  for(let i=0;i<3&&!items.some(x=>/^search$/i.test(tgLab(x)));i++){try{await MA.uiGlobal({action:'back'})}catch(e){}await zz(700);items=await rd()}
+  if(!items.some(x=>/^search$/i.test(tgLab(x)))){try{await MA.openApp({pkg:TGPK})}catch(e){}await zz(1200);items=await rd()}
+  try{await MA.uiClick({label:'Search'})}catch(e){}
+  await zz(800);
+  const HON=/^(bhai|bahi|bhaijan|bhaijaan|jan|jaan|sahab|sahib|saab|sir|uncle|baji|appi|api|bhabhi|chacha|mamu|khala|ji|بھائی|بھائ|جان|صاحب|سر|انکل|باجی|آپی|بھابھی|چاچا|ماموں|خالہ|جی)$/i;
+  const core=String(name).split(/\s+/).filter(w=>w&&!HON.test(w)).join(' ')||String(name);
+  try{await MA.uiType({text:core})}catch(e){}
+  await zz(1300);
+  try{items=(await getMap(MA)).items||[]}catch(e){items=await rd()}   // with places (x,y) so the result can be tapped where it is
+  let best=null,bs=0;
+  for(const x of items){if(x.editable||x.box)continue;const t=tgLab(x);if(!t||t.length<2||/^(search|back|cancel|clear|global search|messages|chats|contacts|people)$/i.test(t))continue;
+    const first=t.split(/[\n|]|\.\s|,\s/)[0].replace(/\s*\([^)]*\)\s*$/,'').trim();if(!first)continue;
+    let sc=0;try{sc=Math.max(vnScore(name,first),vnScore(core,first)*0.97)}catch(e){sc=first.toLowerCase().includes(core.toLowerCase())?0.9:0}
+    if(x.y!=null&&x.y<=12)sc-=0.5;   // the title bar / the search box itself is never a result
+    if(sc>bs+0.0001||(Math.abs(sc-bs)<0.0001&&best&&x.y!=null&&best.y!=null&&x.y<best.y)){bs=sc;best=x}}
+  if(!best||bs<0.76){tgDump({items:items},'search found nothing for '+name);return{ok:false}}
+  dbg('telegram search: tapping "'+tgLab(best).slice(0,40)+'" (match '+Math.round(bs*100)+'%)');
+  let tapped=false;try{if(best.x!=null&&MA.uiTapAt){await MA.uiTapAt({x:best.x,y:best.y});tapped=true}}catch(e){}
+  if(!tapped){try{await MA.uiClick({label:tgLab(best)})}catch(e){}}
+  await zz(1300);try{if(MA.hideKeyboard)await MA.hideKeyboard()}catch(e){}
+  let s=null;for(let i=0;i<8;i++){s=await tgScreen(MA);if(s.chat)break;await zz(450)}
+  if(!s||!s.chat){tgDump(s&&s.m,'chat did not open');return{ok:false}}
+  return{ok:true,name:s.head||tgLab(best)}}
+// Telegram's round button flips between voice and video when tapped: make sure it is on "voice"
+async function tgVoiceMode(MA){try{
+  let f=await MA.waVoiceFind();if(f&&f.ok)return true;
+  const m=await getMap(MA);const vb=(m.items||[]).find(x=>/video message/i.test(String(x.desc||x.text||''))&&!/\d/.test(String(x.desc||x.text||'')));
+  if(vb){dbg('telegram: the round button is on "video message"; one tap to switch it to voice');try{await MA.uiClick({label:String(vb.desc||vb.text)})}catch(e){}await zz(600);f=await MA.waVoiceFind();if(f&&f.ok)return true}
+  tgDump(m,'voice mic not found');return false}catch(e){return false}}
+try{TOOLS[0].functionDeclarations.push({name:'telegram_chat',description:'Act in TELEGRAM. If the right chat is open on the screen it is used; otherwise give name and it is opened by Telegram search (any language of the name: Urdu, Roman, Hindi, Bangla). action=send_text types the message and presses Send; action=send_voice sends it as a Telegram voice note in your voice (same voice-note key as WhatsApp); action=open_by_search only opens the chat; action=diag only reads the Telegram screen. Say it went only if the result says so; on an error tell him the reason honestly.',parameters:{type:'OBJECT',properties:{action:{type:'STRING',description:'send_text, send_voice, open_by_search or diag'},message:{type:'STRING',description:'the exact words to send'},name:{type:'STRING',description:'the person or group as saved on Telegram; empty when the chat is already open'}},required:['action']}})}catch(e){}
+const _toolTG=tool;
+tool=async function(n,a){
+  if(n==='whatsapp_chat'&&NATIVE){try{const MA0=plug('MayraAccess');if(MA0&&MA0.frontApp){const f=String((await MA0.frontApp()).app||'');if(/telegram/i.test(f)){dbg('telegram: Telegram is in front, so whatsapp_chat goes to telegram_chat');n='telegram_chat'}}}catch(e){}}
+  if(n!=='telegram_chat')return _toolTG.apply(this,arguments);
+  a=a||{};const act=String(a.action||'').toLowerCase();const MA=plug('MayraAccess');
+  if(!(NATIVE&&MA))return{error:'this works only in the Android app with Accessibility on'};
+  try{const en=await MA.isEnabled();if(!en.enabled)return{error:'Accessibility is off',message:'Tell him to turn on Mayra in Accessibility (side menu → App and Background).'}}catch(e){}
+  const name=String(a.name||'').trim(),msg=String(a.message||'').trim();
+  if(act==='diag'){const d=await tgScreen(MA);tgDump(d.m,'diag');return{ok:true,telegram_in_front:d.isTG,chat_open:d.chat,header:d.head}}
+  let ttsP=null;try{if(act==='send_voice'&&msg&&(vnUnlocked()||trLeft('voice')>0)&&!(VN.phase||VNT.active))ttsP=vnTTS(msg).then(x=>x,e=>({error:String(e&&e.message||e)}))}catch(e){}   // the voice is made while the chat is being found
+  let s=await tgScreen(MA);
+  if(act==='open_by_search'||(name&&(!s.chat||!tgNameOk(s.head,name)))){
+    if(!name)return{error:'no name',message:'Ask him whose Telegram chat to open.'};
+    const got=await tgSearchOpen(MA,name);
+    if(got&&got.error)return got;
+    if(!got||!got.ok)return{error:'no Telegram chat called "'+name+'" could be opened',message:'Tell him plainly that you could not find or open that chat on Telegram; ask him to open it himself or say the name as it is saved there.'};
+    s=await tgScreen(MA);
+    if(name&&s.head&&!tgNameOk(s.head,name)){dbg('telegram: opened "'+s.head+'" but he said "'+name+'"');return{error:'the chat that opened is "'+s.head+'", not "'+name+'", so nothing was sent',message:'Tell him which chat opened and ask if that is the right one.'}}
+    if(act==='open_by_search')return{ok:true,status:'chat "'+(s.head||name)+'" is open in Telegram'}}
+  if(!msg)return{status:'ask_user',message:'Ask him in a few words what to send.'};
+  if(!s.chat){tgDump(s.m,'no chat open');return{error:'no Telegram chat is open on the screen',message:'Tell him; ask him to open the chat or say the name so you can open it.'}}
+  if(act==='send_voice'){
+    if(!vnUnlocked()&&!(trLeft('voice')>0))return trLocked('voice');
+    if(VN.phase||VNT.active)return{status:'busy',message:'A voice note is being sent right now. Wait.'};
+    const trialUse=!vnUnlocked();
+    VN.name=s.head||name||'this chat';VN.app='Telegram';VN.msg=msg;VN.t0=Date.now();VN.q=[];VN.aud=0;VN.turnDone=false;
+    VNT.active=true;const t=await(ttsP||vnTTS(msg).then(x=>x,e=>({error:String(e&&e.message||e)})));
+    if(!t||!t.b64){VNT.active=false;VN.app='';return{error:'her voice could not be made right now ('+(t&&t.error)+'), so nothing was sent',message:'Tell him in one short line and offer to send it as text.'}}
+    if(!(await tgVoiceMode(MA))){VNT.active=false;VN.app='';return{error:'Telegram\'s voice mic button was not found on the screen, so nothing was sent',message:'Tell him in one line; the exact screen was written to the log for the developer.'}}
+    await vnMicRelease();
+    const res=await vnRecordPrepared(t,VN.name);
+    if(trialUse&&res&&res.ok){trUse('voice',1)}
+    return res}
+  // text: type into the box, then Send
+  let r1=null;try{r1=await tool('type_here',{text:msg,mode:'replace'})}catch(e){}
+  if(!r1||r1.error){try{const m2=await getMap(MA);const b=msgBox(m2);if(b)await MA.uiClick({label:String(b.hint||b.text||'Message')});await zz(300)}catch(e){}
+    try{r1=await tool('type_here',{text:msg,mode:'replace'})}catch(e){}}
+  if(!r1||r1.error){tgDump((await tgScreen(MA)).m,'could not type');return{error:'the message could not be typed into this Telegram chat'}}
+  const r2=await tool('ui_send',{});
+  return(r2&&!r2.error)?{ok:true,status:'sent in the Telegram chat',check:r2.status}:{error:'typed, but Send could not be pressed',detail:r2&&r2.error}};
+const _sxTG=sysExtra;
+sysExtra=function(){return _sxTG.apply(this,arguments)+' TELEGRAM: use telegram_chat for Telegram (send_text / send_voice; give name when the chat is not already open). If Telegram is the app in front, whatsapp_chat is not for it. Same rules as WhatsApp: no questions once the person and message are known; afterwards say honestly whether it went.'};
 /* A11M (2026-12-03): Game Buddy listens through the accessibility service's VOICE_RECOGNITION mic (native), not the
    WebView mic. Android lets an accessibility service listen at the same time as PUBG voice chat, and this mic never takes
    the microphone away from PUBG (the WebView mic is "voice communication" = private, so whichever started last won).
@@ -7435,7 +7547,7 @@ function a11mFrame(e){try{if(!A11M.on||!ctx||!e||!e.d)return;A11M.frames++;
       if(typeof EG!=='undefined'&&Date.now()<EG.open){onMic(f);try{if(typeof lsHear==='function')lsHear(f)}catch(z){}return}   /* (2026-12-08) Gemini is checking if he is talking; (2026-12-11) he keeps talking → she stops herself */
       let en=0;for(let i=0;i<f.length;i+=8)en+=f[i]*f[i];const lv=Math.min(1,Math.sqrt(en/(f.length/8))*7),sec=f.length/ctx.sampleRate;
       A11M.eAvg=A11M.eAvg==null?0.3:A11M.eAvg;const thr=Math.max(0.55,A11M.eAvg*3.4);   /* (2026-12-09 b) back to the earlier threshold: the stricter one kept him from stopping her */
-      if(lv>thr)A11M.hot=(A11M.hot||0)+sec;else{A11M.hot=Math.max(0,(A11M.hot||0)-sec);A11M.eAvg=A11M.eAvg*0.9+lv*0.1}
+      const ech=echoLikely();if(lv>thr&&!ech)A11M.hot=(A11M.hot||0)+sec;else{A11M.hot=Math.max(0,(A11M.hot||0)-sec);if(!ech)A11M.eAvg=A11M.eAvg*0.9+lv*0.1}   /* (2026-12-16) her own echo is not his voice */
       A11M.bb=(A11M.bb||[]);A11M.bb.push(f);if(A11M.bb.length>12)A11M.bb.shift();
       if(A11M.hot>=0.35&&Date.now()<(window.__psGreetGuard||0)){A11M.hot=0;if(!A11M.gq||Date.now()-A11M.gq>5000){A11M.gq=Date.now();dbg('barge-in: skipped during the new character\'s entrance line (it was his own voice from the speaker)')}}   /* (2026-12-11) */
       if(A11M.hot>=0.35&&Date.now()-(BG.last||0)>2500){BG.last=Date.now();A11M.hot=0;dbg('barge-in: a sound over Mayra (accessibility mic) — she lowers her voice, Gemini checks if he is talking');
@@ -8361,7 +8473,7 @@ function scnAttach(){const o=document.getElementById('scnOv');if(!o)return;const
 function scnSig(){try{if(!pv||!pv.videoWidth)return null;const c=scnSig.c||(scnSig.c=document.createElement('canvas'));c.width=16;c.height=16;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(pv,0,0,16,16);
   const d=g.getImageData(0,0,16,16).data,a=new Array(256);for(let i=0;i<256;i++)a[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;return a}catch(e){return null}}
 function scnDiff(a,b){if(!a||!b)return 255;let t=0;for(let i=0;i<a.length;i++)t+=Math.abs(a[i]-b[i]);return t/a.length}
-const SCN_RULE='[App note: SCANNER MODE is ON. The back camera is live in front of you like a smart scanner. Whenever something new is in front of the camera, say at once what it is (name, brand/model if visible) and then the useful details: what it is for, any writing or numbers on it (read them exactly), ingredients / expiry / price range if it is a product, species if it is a plant or animal, the answer if it is a question on paper. Several things in view: name each one briefly. If you are not sure what it is, use Google Search (when available) before answering, or say honestly you are not sure and ask him to bring it closer. Keep each answer 2–4 sentences, then wait; go deeper when he asks. Do not repeat a thing you already described unless he asks. Speak in his language. The scanner stays on until he says scanner off.]';
+const SCN_RULE='[App note: SCANNER MODE is ON. The back camera is live in front of you like a smart scanner. Whenever something new is in front of the camera, say at once what it is (name, brand/model if visible) and then the useful details: what it is for, any writing or numbers on it (read them exactly), ingredients / expiry / price range if it is a product, species if it is a plant or animal, the answer if it is a question on paper. Several things in view: name each one briefly. If you are not sure what it is, use Google Search (when available) before answering, or say honestly you are not sure and ask him to bring it closer. Keep each answer 2–4 sentences, then wait; go deeper when he asks. Do not repeat a thing you already described unless he asks. Always finish the sentence you are saying; if the view changes meanwhile, wait for your turn and only then name the new thing. A small camera shake or the same object seen again is not new: stay quiet. Speak in his language. The scanner stays on until he says scanner off.]';
 async function scnOn(why){if(!live){toast('Pehle Call Shuru Karein, Phir “Scanner On Karo” Kahein');return{error:'chat is not live'}}
   if(SCN.on){scnPulse('again',true);return{status:'scanner is already on'}}
   SCN.starting=true;try{if(!camStream||facing!=='environment'){facing='environment';await startVideo('cam')}}catch(e){}SCN.starting=false;
@@ -8377,9 +8489,9 @@ function scnOff(why){if(!SCN.on&&!document.getElementById('scnOv'))return{status
   if(why==='x'||why==='voice'){try{if(live)send({realtimeInput:{text:'[App note: the scanner is now OFF (camera closed). Do not describe the camera any more; just carry on talking normally.]'}})}catch(e){}}
   return{status:'scanner off, camera closed'}}
 function scnPulse(kind,force){if(!SCN.on||!live)return;const now=Date.now();
-  if(!force&&(now-SCN.pulseAt<7000||now-lastModelAudio<2500||now-SCN.userAt<3000))return;
+  if(!force&&(now-SCN.pulseAt<12000||now-lastModelAudio<2500||now-SCN.userAt<3000))return;
   if(force&&now-SCN.pulseAt<1500)return;
-  const sg=scnSig();if(!force&&scnDiff(sg,SCN.sig)<20)return;SCN.sig=sg;SCN.pulseAt=now;SCN.pulses++;
+  const sg=scnSig();if(!force&&scnDiff(sg,SCN.sig)<32)return;SCN.sig=sg;SCN.pulseAt=now;SCN.pulses++;
   const o=document.getElementById('scnOv');if(o){o.classList.remove('hit');void o.offsetWidth;o.classList.add('hit');setTimeout(function(){o.classList.remove('hit')},900)}SCN.anaAt=now;
   try{if(navigator.vibrate)navigator.vibrate(25)}catch(e){}
   try{sendFrame()}catch(e){}
@@ -9049,6 +9161,10 @@ sendFrame=function(){
   const w=Math.min(768,Math.round(cw*1.5)),h=Math.round(w*ch/cw);fc.width=w;fc.height=h;
   fc.getContext('2d').drawImage(pv,sx,sy,cw,ch,0,0,w,h);const d=fc.toDataURL('image/jpeg',.75).split(',')[1];lastImg=d;
   send({realtimeInput:{video:{data:d,mimeType:'image/jpeg'}}})};
+/* SCANNER 2026-12-16: while the scanner is on, camera pictures are not streamed while she is speaking: each new picture made Gemini stop her
+   sentence on its side (log: "Gemini stopped her, but no words from him yet") so she jumped from topic to topic. Pictures go again once she is quiet. */
+const _sendFrameSCNq=sendFrame;
+sendFrame=function(){try{if(SCN.on){const n=Date.now();if(n-lastModelAudio<2500&&n-(SCN.userAt||0)>3000)return}}catch(e){}return _sendFrameSCNq.apply(this,arguments)};
 const _stopVideoZ=stopVideo;
 stopVideo=function(){ZM.f=1;ZM.hw=null;const r=_stopVideoZ.apply(this,arguments);zmPaint();return r};
 async function camZoom(a){
@@ -12108,7 +12224,7 @@ egDuck=function(){try{BG.duck=true;LS.hot2=0;LS.deep=false;EG.open=Math.max(EG.o
 function lsHear(f){try{if(!f||!f.length||!ctx||LS.drop)return;if(!(nodes.length>0&&next>ctx.currentTime+0.15))return;
   let en=0;for(let i=0;i<f.length;i+=8)en+=f[i]*f[i];const lv=Math.min(1,Math.sqrt(en/(f.length/8))*7),sec=f.length/ctx.sampleRate;
   const thr2=LS.deep?Math.max(0.4,(A11M.eAvg==null?0.3:A11M.eAvg)*2.2):Math.max(0.5,(A11M.eAvg==null?0.3:A11M.eAvg)*3);
-  if(lv>thr2)LS.hot2+=sec;else LS.hot2=Math.max(0,LS.hot2-sec*0.5);
+  if(lv>thr2&&!echoLikely())LS.hot2+=sec;else LS.hot2=Math.max(0,LS.hot2-sec*0.5);   /* (2026-12-16) echo of her own voice never stops her */
   if(!LS.deep&&LS.hot2>=0.45){LS.deep=true;EG.open=Math.max(EG.open,Date.now()+2000);clearTimeout(BG.dt);BG.dt=setTimeout(function(){EG.open=0;bgUnduck()},2000);
     try{outG.gain.setTargetAtTime(+$('vol').value*0.35,ctx.currentTime,0.06)}catch(e){}dbg('barge: he is still talking — her voice goes low so Gemini hears him')}
   if(LS.hot2>=1.0){LS.hot2=0;LS.drop=true;LS.dropAt=Date.now();LS.n++;
@@ -12309,6 +12425,15 @@ function adgCompare(){const now=performance.now(),M=ADG.mic.filter(x=>x.t>now-30
     const r=sab/Math.sqrt(saa*sbb+1e-12);if(r>best){best=r;bl=L}}
   if(best<-1)return o;
   o.corr=Math.round(best*100)/100;o.lagMs=bl;return o}
+/* ==== ECHO GATE (2026-12-16, from his Telegram logs 09:10-09:16) ====
+   In other apps both speakers play and her own voice comes back into the accessibility mic loud (-12 to -19 dB). The old test only asked
+   "is the mic loud?", so she took her own echo for him, lowered her voice and then stopped herself every few seconds (and once even tried to
+   act on it). Now the mic is also compared with her own sound of the last 3 s (the same measure the diag lines use): if the mic follows HER
+   sound (correlation 0.6 or more, while she has been playing steadily) it is her echo and does not count as him. His real voice is another
+   sound, so the correlation falls and he can still stop her. Computed at most 4 times a second. */
+const EGT={at:0,v:false};
+function echoLikely(){try{const n=Date.now();if(n-EGT.at<250)return EGT.v;EGT.at=n;EGT.v=false;
+  const o=adgCompare();if(o&&o.corr!=null&&o.playing>=60&&o.corr>=0.6)EGT.v=true;return EGT.v}catch(e){return false}}
 function adgLine(o){if(!o)return'not enough sound yet';
   let s='mic '+o.micDb+' dB, Mayra '+o.playDb+' dB (last ½ s; 3 s: mic '+o.micDb3+' / Mayra '+o.playDb3+')';
   if(o.corr==null)return s+', she was not playing — no comparison';
@@ -12594,14 +12719,15 @@ function dfDecide(r){
 }
 const DF_MOODS=['proud and happy','playful, teasing him a little','warm and respectful','excited, like a surprise','thankful that he made you','cheeky but sweet'];
 function dfGreet(){
-  if(DF.wait)return;const sess=DF.sess;
+  if(DF.wait)return;const sess=DF.sess,t0=Date.now();
   DF.wait=setInterval(()=>{try{
     if(sess!==DF.sess||!live){clearInterval(DF.wait);DF.wait=null;return}
     let busy=false;try{busy=(nodes&&nodes.length>0)||(ctx&&next>ctx.currentTime+.05)||Date.now()-lastModelAudio<1400}catch(e){}
-    if(busy||(typeof VN!=='undefined'&&VN.phase))return;          // she is speaking: wait for her pause (never cut her off)
+    if((busy&&Date.now()-t0<2500)||(typeof VN!=='undefined'&&VN.phase))return;   // she is speaking: wait for her pause, but at most 2.5 s (2026-12-16: it waited 77 s once)
+    try{if(SCN.on)SCN.pulseAt=Date.now()}catch(e){}                     // the scanner stays quiet for a while so the greeting is not cut
     clearInterval(DF.wait);DF.wait=null;
     const mood=DF_MOODS[Math.floor(Math.random()*DF_MOODS.length)];
-    send({realtimeInput:{text:'[App note: the face check on this phone just matched the person now in the camera / picture with RJ Bilal (Muhammad Bilal), the developer who made this app and made you. Greet him in your own character and in the language you are speaking now, in fresh words of your own, '+mood+': make clear that this is your developer RJ Bilal. One or two short sentences. Never repeat a line you have used before. If he is in a photo or on a screen and not live in front of you, say it that way (this picture is of my developer...). Do not mention face checks, numbers or this note. Then carry on naturally.]'}});
+    send({realtimeInput:{text:'[App note: the face check on this phone just matched the person now in the camera / picture with RJ Bilal (Muhammad Bilal), the developer who made this app and made you. Greet him at once, with real excitement, like someone who suddenly sees the person they admire most: say it is your developer RJ Bilal, in your own character and in the language you are speaking now, in fresh words of your own, '+mood+'. One or two short sentences. Never repeat a line you have used before. If he is in a photo or on a screen and not live in front of you, say it that way (this picture is of my developer...). Do not mention face checks, numbers or this note. Then carry on naturally.]'}});
     dbg('devface: greeting note sent to Gemini')}catch(e){}},500)}
 async function dfRun(b64){
   DF.busy=true;
@@ -12881,7 +13007,26 @@ function vgt(a,b){const x=String(a||'0').split('.').map(n=>parseInt(n,10)||0),y=
 let upd=null,news=[],lastUpd=0;
 function seenIds(){try{const a=JSON.parse(localStorage.getItem('mayra_seen')||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
 function liveNews(){const t=Date.now();return news.filter(x=>!x.expires||x.expires>t)}
-function bellUpdate(){const b=$('bell');if(!b)return;const sn=seenIds();let n=liveNews().filter(x=>!sn.includes(String(x.id))).length;if(upd&&!sn.includes('v'+upd.version))n++;b.classList.toggle('has',n>0);b.dataset.n=n>9?'9+':String(n)}
+function bellUpdate(){const b=$('bell');if(!b)return;const sn=seenIds();let n=liveNews().filter(x=>!sn.includes(String(x.id))).length;if(upd&&!sn.includes('v'+upd.version))n++;b.classList.toggle('has',n>0);b.dataset.n=n>9?'9+':String(n);if(n>0)bellChimeCheck()}
+/* ==== bell chime: ONE soft "ting-ling" for each NEW message. Never repeats, never while Mayra is talking / a live chat is on. ==== */
+let _bcx=null,_bTry=0,_bBusy=false,_bTap=false;
+function bellChimeIds(){try{const sn=seenIds();const a=liveNews().map(x=>String(x.id));if(upd)a.push('v'+upd.version);return a.filter(i=>!sn.includes(i))}catch(e){return[]}}
+function bellChimePlay(){return new Promise(res=>{try{
+  if(!_bcx)_bcx=new(window.AudioContext||window.webkitAudioContext)();
+  const c=_bcx;const go=()=>{try{if(c.state!=='running'){res(false);return}
+    const P=[[1,1,1],[2.76,.55,.6],[5.4,.3,.35],[8.93,.15,.2]];
+    const ting=(f,t0,len,g)=>P.forEach(p=>{const o=c.createOscillator(),a=c.createGain();o.type='sine';o.frequency.value=f*p[0];o.connect(a);a.connect(c.destination);
+      const d=len*p[2],pk=g*p[1]*0.4;a.gain.setValueAtTime(0.0001,t0);a.gain.exponentialRampToValueAtTime(pk,t0+0.002);a.gain.exponentialRampToValueAtTime(0.0001,t0+d);o.start(t0);o.stop(t0+d+0.05)});
+    const t=c.currentTime+0.02;ting(1568,t,0.7,0.6);ting(2349,t+0.14,1.5,0.6);res(true)}catch(e){res(false)}};
+  if(c.state==='running')go();else c.resume().then(go).catch(()=>res(false))}catch(e){res(false)}})}
+async function bellChimeCheck(){if(_bBusy)return;_bBusy=true;try{
+  const fresh=bellChimeIds();let done=[];try{done=JSON.parse(localStorage.getItem('mayra_chimed')||'[]')}catch(e){}
+  const nw=fresh.filter(i=>!done.includes(i));if(!nw.length)return;
+  if(live||Date.now()-lastModelAudio<4000||document.hidden){if(_bTry++<12)setTimeout(bellUpdate,15000);return}
+  _bTry=0;
+  if(await bellChimePlay()){try{localStorage.setItem('mayra_chimed',JSON.stringify(done.concat(nw).slice(-100)))}catch(e){}}
+  else if(!_bTap){_bTap=true;document.addEventListener('pointerdown',function f(){document.removeEventListener('pointerdown',f);_bTap=false;setTimeout(bellUpdate,50)},{once:true})}
+}catch(e){}finally{_bBusy=false}}
 async function notifyUpd(){if(!upd||!NATIVE)return;let d='';try{d=localStorage.getItem('mayra_upd_notified')||''}catch(e){}if(d===upd.version)return;const LN=plug('LocalNotifications');if(!LN)return;
   try{await LN.requestPermissions();await LN.schedule({notifications:[{id:920001,title:'🆕 Mayra AI — Naya Version '+upd.version,body:'Update Ke Liye App Khol Kar 🔔 Dabayein.',schedule:{at:new Date(Date.now()+1500),allowWhileIdle:true}}]});localStorage.setItem('mayra_upd_notified',upd.version)}catch(e){}}
 function fixUrl(u){return(u&&/^https:\/\//.test(u.url||''))?u:(u?Object.assign({},u,{url:DL_DEFAULT}):u)}
