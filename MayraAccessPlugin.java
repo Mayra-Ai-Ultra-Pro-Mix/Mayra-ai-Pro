@@ -452,6 +452,36 @@ public class MayraAccessPlugin extends Plugin {
         call.resolve(o);
     }
 
+    // (2026-12-17) Sultan's system scan: the real icons of the given apps, as small PNG pictures (base64), so they can circle on screen
+    @PluginMethod
+    public void appIcons(PluginCall call) {
+        JSObject o = new JSObject();
+        JSObject map = new JSObject();
+        try {
+            PackageManager pm = getContext().getPackageManager();
+            int sz = Math.max(24, Math.min(144, call.getInt("size", 72)));
+            JSArray arr = call.getArray("pkgs");
+            if (arr != null) {
+                for (int i = 0; i < arr.length() && i < 60; i++) {
+                    try {
+                        String p = arr.getString(i);
+                        android.graphics.drawable.Drawable d = pm.getApplicationIcon(p);
+                        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(sz, sz, android.graphics.Bitmap.Config.ARGB_8888);
+                        android.graphics.Canvas c = new android.graphics.Canvas(b);
+                        d.setBounds(0, 0, sz, sz);
+                        d.draw(c);
+                        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                        b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bo);
+                        map.put(p, Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP));
+                        b.recycle();
+                    } catch (Exception ignored) {}
+                }
+            }
+        } catch (Exception ignored) {}
+        o.put("icons", map);
+        call.resolve(o);
+    }
+
     @PluginMethod
     public void openApp(PluginCall call) {
         JSObject o = new JSObject();
