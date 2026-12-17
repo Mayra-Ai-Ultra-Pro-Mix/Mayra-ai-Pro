@@ -1,6 +1,17 @@
 name: Build Mayra APK
 on:
   workflow_dispatch:
+    inputs:
+      publish_update:
+        description: "Send this APK to all users as an in-app update (Software Update)"
+        type: boolean
+        default: false
+      notes:
+        description: "What is new (shown in the app's update screen)"
+        type: string
+        default: ""
+permissions:
+  contents: write
 env:
   APP_VERSION: "1.7"
 jobs:
@@ -26,6 +37,27 @@ jobs:
           cp index.html www/index.html
           if [ -d themes ]; then cp -r themes www/themes; fi
           if [ -d guide ]; then cp -r guide www/guide; fi
+          # (2026-12-17) Software Update: what this APK carries, so the app can compare it with the repo later
+          python3 - <<'PYEOF'
+          import hashlib, json, os
+          def blob(p):
+              d = open(p, 'rb').read()
+              return hashlib.sha1(b'blob %d\0' % len(d) + d).hexdigest()
+          files = {}
+          for top in ['index.html', 'themes', 'guide']:
+              if os.path.isfile(top):
+                  files[top] = blob(top)
+              elif os.path.isdir(top):
+                  for r, ds, fs in os.walk(top):
+                      for f in fs:
+                          p = os.path.join(r, f).replace(os.sep, '/')
+                          files[p] = blob(p)
+          info = {'repo': os.environ.get('GITHUB_REPOSITORY', ''), 'branch': os.environ.get('GITHUB_REF_NAME', 'main'),
+                  'apkCode': int(os.environ.get('GITHUB_RUN_NUMBER', '0')) + 100, 'apkName': os.environ.get('APP_VERSION', ''),
+                  'files': files}
+          json.dump(info, open('www/mayra-build.json', 'w'))
+          print('mayra-build.json written:', len(files), 'files, repo', info['repo'], 'branch', info['branch'])
+          PYEOF
       - name: Install Capacitor
         run: npm install --legacy-peer-deps
       - name: Install plugins (each one optional)
@@ -124,8 +156,9 @@ jobs:
             (cd android && chmod +x gradlew && gradle_build)
           }
           built=0
-          for mode in native access plain; do
-            if attempt $mode; then built=1; echo "BUILT with mode=$mode"; break; fi
+          # native-noupd = native without the Software Update part (only if that part ever fails to build)
+          for mode in native native-noupd access plain; do
+            if attempt $mode; then built=1; echo "BUILT with mode=$mode"; echo "$mode" > built-mode.txt; break; fi
           done
           if [ $built = 0 ]; then
             # the "Hi Mayra" speech add-on must never cost the whole build: try once more without it
@@ -135,6 +168,7 @@ jobs:
             done
           fi
           if [ $built = 0 ]; then
+            echo "speech-skipped" > built-mode.txt
             for p in capacitor-call-number @capacitor-community/contacts @anuradev/capacitor-background-mode; do
               npm uninstall "$p" --legacy-peer-deps || true
               for mode in native access plain; do
@@ -186,3 +220,34 @@ jobs:
         with:
           name: Mayra-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish as in-app update (only when "publish_update" was ticked)
+        if: ${{ inputs.publish_update }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          MODE=$(cat built-mode.txt 2>/dev/null || echo unknown)
+          if [ "$MODE" != "native" ]; then
+            echo "NOT PUBLISHED: this APK was built with mode=$MODE (not the full native build), so it is not sent to users."
+            exit 0
+          fi
+          CODE=$((GITHUB_RUN_NUMBER+100))
+          TAG="v${APP_VERSION}-b${CODE}"
+          cp android/app/build/outputs/apk/debug/app-debug.apk Mayra-AI.apk
+          python3 - <<'PYEOF'
+          import hashlib, json, os
+          d = open('Mayra-AI.apk', 'rb').read()
+          code = int(os.environ['GITHUB_RUN_NUMBER']) + 100
+          tag = 'v%s-b%d' % (os.environ['APP_VERSION'], code)
+          info = {'code': code, 'name': os.environ['APP_VERSION'], 'sha256': hashlib.sha256(d).hexdigest(), 'size': len(d),
+                  'notes': os.environ.get('NOTES', ''),
+                  'url': 'https://github.com/%s/releases/download/%s/Mayra-AI.apk' % (os.environ['GITHUB_REPOSITORY'], tag)}
+          json.dump(info, open('apk.json', 'w'))
+          print(info)
+          PYEOF
+          gh release create "$TAG" Mayra-AI.apk apk.json --repo "$GITHUB_REPOSITORY" --title "Mayra AI $APP_VERSION (build $CODE)" --notes "${NOTES:-Mayra AI update}" --latest
+          echo "PUBLISHED $TAG - users now see it in Software Update"
+          # keep only the 3 newest releases
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 50 --json tagName --jq '.[].tagName' | tail -n +4 | while read t; do
+            gh release delete "$t" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          done
