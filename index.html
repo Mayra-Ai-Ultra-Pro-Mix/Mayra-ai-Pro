@@ -7546,7 +7546,7 @@ function a11mFrame(e){try{if(!A11M.on||!ctx||!e||!e.d)return;A11M.frames++;
     const sn=src?src.length:n,R=ctx.sampleRate/16000,m=Math.floor(sn*R),f=new Float32Array(m);
     if(src){for(let j=0;j<m;j++){const x=j/R,k=Math.floor(x),t=x-k,a=src[k]||0,b=src[Math.min(sn-1,k+1)]||0;f[j]=a+(b-a)*t}f.__aec=true}
     else for(let j=0;j<m;j++){const x=j/R,k=Math.floor(x),t=x-k,a=i16[k]||0,b=i16[Math.min(n-1,k+1)]||0;f[j]=(a+(b-a)*t)/32768}
-    try{if(e.s!=null&&!src){f.__s=+e.s;const a16=new Float32Array(n);for(let i=0;i<n;i++)a16[i]=i16[i]/32768;f.__a16=a16}}catch(z){}   /* (2026-12-16) sample number from Android, for the echo shield */
+    try{if(e.s!=null&&!src){f.__s=+e.s;if(e.t)f.__t=+e.t;const a16=new Float32Array(n);for(let i=0;i<n;i++)a16[i]=i16[i]/32768;f.__a16=a16}}catch(z){}   /* (2026-12-16) sample number from Android, for the echo shield */
     // (2026-12-06) BOTH SPEAKERS: the phone is out of call mode, so its echo cancel is weak and her own voice comes back loud
     // into the mic. Then the mic is held while she speaks and for a short echo tail after; he stops her by tapping the screen.
     if(!A11M.hs&&next>ctx.currentTime+0.05&&!(typeof aeLocked==='function'&&aeLocked())){try{if(typeof aeLearn==='function')aeLearn(f)}catch(z){}   /* (2026-12-16) echo shield: once it works, no hold — he can stop her; until then it only learns from these */
@@ -13554,9 +13554,9 @@ function aeMsg(ev){const m=ev.data;try{
        reach Gemini (that is what made her stop and answer herself). So while she plays, a piece goes on only when it is
        clearly louder than that leftover (his real voice); otherwise Gemini gets silence. The 0.25 s before he starts is
        kept and sent with it, so his first word is not cut. When she is quiet everything goes through as normal. */
-    try{const playing=ctx&&next>ctx.currentTime+0.03,dur=d.length/16000;let e=0;for(let k=0;k<d.length;k++)e+=d[k]*d[k];e=e/d.length+1e-10;
+    try{const he=aeHerEcho(m.i,d.length),playing=he!=null?he:(ctx&&next>ctx.currentTime+0.03),dur=d.length/16000;   /* with a lock: is HER voice due in this very piece (she spoke D earlier)? */let e=0;for(let k=0;k<d.length;k++)e+=d[k]*d[k];e=e/d.length+1e-10;
       AE.pb=AE.pb||[];
-      if(playing||Date.now()<(AE.tail||0)){if(playing)AE.tail=Date.now()+350;
+      if(playing||(he==null&&Date.now()<(AE.tail||0))){if(playing)AE.tail=Date.now()+350;
         if(AE.res==null)AE.res=e;const loud=e>AE.res*7&&e>2e-5;
         AE.hot=loud?(AE.hot||0)+dur:Math.max(0,(AE.hot||0)-dur*0.5);if(!loud)AE.res=AE.res*0.93+e*0.07;
         if(AE.open&&Date.now()>AE.open){AE.open=0}
@@ -13572,6 +13572,7 @@ function aeCtx(){if(!ctx||!AE.w)return false;if(AE.ctx!==ctx){AE.ctx=ctx;AE.mi=-
 /* (2026-12-16 e) her voice is taken from the REAL sound that goes to the speaker (after every effect, volume and compressor),
    not from what Gemini sent: his recording showed the two were not the same (the app shapes, delays or drops pieces on the
    way). A tiny listener sits after the last node before the speaker and gives every sample with its exact clock number. */
+function aeHerEcho(i,len){try{if(!AE.rE||!AE.locked)return null;const a=Math.floor((i-AE.D-3200)/320),b=Math.floor((i+len-AE.D+3200)/320);for(let k=a;k<=b;k++){if((AE.rE.get(k)||0)>3e-5)return true}return false}catch(e){return null}}
 const AE_TAP=`class T extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(2048);this.n=0;this.f0=-1}
 process(i){const c=i[0]&&i[0][0];if(!c)return true;if(this.n===0)this.f0=currentFrame;this.b.set(c,this.n);this.n+=c.length;
 if(this.n>=2048){this.port.postMessage({f:this.f0,d:this.b.slice(0,this.n)});this.n=0}return true}}registerProcessor('ae-tap',T)`;
@@ -13586,6 +13587,8 @@ async function aeTap(){try{if(!ctx||!window.__aeOut||AE.tapCtx===ctx)return;AE.t
     const out=[];let pp=AE.tapR.dp;while(pp+R<=xx.length){const k0=Math.floor(pp),k1=Math.floor(pp+R);let a=0;for(let k=k0;k<k1;k++)a+=xx[k];out.push(k1>k0?a/(k1-k0):xx[k0]);pp+=R}
     const used=Math.floor(pp);AE.tapR.left=xx.slice(used);AE.tapR.dp=pp-used;AE.tapR.f=m.f+d.length;
     const x=Float32Array.from(out),i0=AE.tapR.i;AE.tapR.i+=x.length;if(!x.length)return;
+    try{AE.rE=AE.rE||new Map();for(let k=0;k<x.length;k+=320){let e=0;const L=Math.min(320,x.length-k);for(let q=0;q<L;q++)e+=x[k+q]*x[k+q];const b=Math.floor((i0+k)/320);AE.rE.set(b,Math.max(AE.rE.get(b)||0,e/L))}
+      if(AE.rE.size>3000){const lim=Math.floor(i0/320)-2500;for(const kk of AE.rE.keys()){if(kk<lim)AE.rE.delete(kk)}}}catch(z){}
     aerAdd(AER.ref,i0,x);AE.w.postMessage({cmd:'ref',i:i0,d:x},[x.buffer])}catch(e){}};
   dbg('echo shield: listening to the real sound that goes to the speaker')}catch(e){AE.tapCtx=null;dbg('echo shield: speaker listener could not start ('+e+')')}}
 setInterval(function(){try{if(AE.st==='ready'&&live&&ctx&&window.__aeOut&&AE.tapCtx!==ctx)aeTap()}catch(e){}},700);
@@ -13595,7 +13598,12 @@ function aePost(f,drop,skip){
   /* (2026-12-16 c) exact timing: the newest APK numbers every mic sample (e.s). Then no guessing at all: sample number →
      place on the clock, so lost or bunched pieces can never move the delay. */
   if(f.__a16&&f.__s!=null){const d=f.__a16,now=Math.round(ctx.currentTime*16000);
-    if(AE.sA==null||f.__s<(AE.sLast||0)||Math.abs(now-(AE.sA+f.__s+d.length))>48000){if(AE.sA!=null)AE.w.postMessage({cmd:'jump'});AE.sA=now-d.length-f.__s;if(!AE.exact){AE.exact=true;dbg('echo shield: exact mic timing from Android (sample numbers) — no guessing')}}
+    /* (2026-12-17) the place on the clock comes from Android's own capture time (e.t), not from when the piece reached the
+       page (that can be 1-2 s later and differs each time the mic restarts, e.g. after opening WhatsApp). */
+    let cand=now-d.length-f.__s;if(f.__t){const st=Math.round(((+f.__t-Date.now())/1000+ctx.currentTime)*16000)-d.length;cand=st-f.__s}
+    const restart=AE.sA==null||f.__s<(AE.sLast||0);
+    if(restart){if(AE.sA!=null)AE.w.postMessage({cmd:'jump'});AE.sA=cand;AE.sAt=Date.now();if(!AE.exact){AE.exact=true;dbg('echo shield: exact mic timing from Android (sample numbers'+(f.__t?' + capture time':'')+') — no guessing')}}
+    else if(Date.now()-AE.sAt<2500&&cand<AE.sA)AE.sA=cand;   /* the first 2.5 s: the earliest one is the true one (later ones only waited longer) */
     AE.sLast=f.__s;const i=AE.sA+f.__s;AE.mi=i+d.length;aerAdd(AER.mic,i,d);if(skip)return;const c=Float32Array.from(d);
     AE.w.postMessage({cmd:'mic',i:i,d:c,drop:!!drop},[c.buffer]);
     if(Date.now()-AE.logAt>30000){AE.logAt=Date.now();AE.w.postMessage({cmd:'stat'})}
