@@ -1,6 +1,6 @@
 // Adds the permissions and app-visibility entries Mayra needs to AndroidManifest.xml
 const fs = require('fs');
-const mode = process.argv[2] || 'native';
+let mode = process.argv[2] || 'native';
 const f = 'android/app/src/main/AndroidManifest.xml';
 let x = fs.readFileSync(f, 'utf8');
 const perms = [
@@ -56,6 +56,9 @@ const dir = 'android/app/src/main/java/' + pkg.replace(/\./g, '/');
 fs.mkdirSync(dir, { recursive: true });
 const javaFiles = ['MayraContactsPlugin.java'];
 let reg = '        registerPlugin(MayraContactsPlugin.class);\n';
+// (2026-12-17) native-noupd = the full native build without the Software Update part
+const noUpd = mode === 'native-noupd';
+if (noUpd) mode = 'native';
 if (mode === 'native' || mode === 'access') {
   const withMedia = mode === 'native';
   let svc = '    <service android:name=".MayraAccessService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true"><intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/mayra_access_config" /></service>\n';
@@ -94,6 +97,12 @@ x = x.replace('</application>', '    <service android:name=".MayraNotifyService"
 javaFiles.push('MayraSpeech.java', 'MayraWakeService.java');
 reg += '        registerPlugin(MayraSpeech.class);\n';
 x = x.replace('</application>', '    <service android:name=".MayraWakeService" android:process=":wake" android:exported="false" android:foregroundServiceType="microphone" />\n</application>');
+// (2026-12-17) Software Update inside the app (downloads the new page files / the new APK from this repo)
+if (!noUpd && mode !== 'plain') {
+  javaFiles.push('MayraUpdate.java');
+  reg += '        registerPlugin(MayraUpdate.class);\n';
+  if (!x.includes('android.permission.REQUEST_INSTALL_PACKAGES')) add += '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n';
+}
 // Guide voice (phone's own text-to-speech)
 javaFiles.push('MayraTTS.java');
 reg += '        registerPlugin(MayraTTS.class);\n';
