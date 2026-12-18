@@ -52,6 +52,7 @@ public class MayraAccessService extends AccessibilityService {
         try { ttWatchEvent(event); } catch (Exception ignored) {}
         try { learnEvent(event); } catch (Exception ignored) {}
         try { watchEvent(event); } catch (Exception ignored) {}
+        try { toastNote(event); } catch (Exception ignored) {}
         String t = task;
         if (t == null) return;
         long now = System.currentTimeMillis();
@@ -509,6 +510,57 @@ public class MayraAccessService extends AccessibilityService {
 
     // ---------- full screen map: every visible box, button and list with its hint, id and place ----------
     // lets Mayra reason about any phone (any language, layout, browser or app version) instead of fixed labels
+    // (2026-12-18) the last toast on the screen ("Image saved" …) — so Mayra knows a picture was really saved
+    static volatile String lastToast = "";
+    static volatile String lastToastPkg = "";
+    static volatile long lastToastAt = 0;
+    private void toastNote(AccessibilityEvent e) {
+        if (e == null || e.getEventType() != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) return;
+        if (e.getParcelableData() instanceof android.app.Notification) return;
+        StringBuilder b = new StringBuilder();
+        for (CharSequence c : e.getText()) if (c != null) b.append(c).append(' ');
+        String t = b.toString().trim();
+        if (t.isEmpty()) return;
+        lastToast = t.length() > 200 ? t.substring(0, 200) : t;
+        lastToastPkg = e.getPackageName() == null ? "" : e.getPackageName().toString();
+        lastToastAt = System.currentTimeMillis();
+    }
+
+    // (2026-12-18) things you can tap that have no words at all (ChatGPT's picture, its Download arrow): where and how big
+    static JSONObject screenIcons() {
+        MayraAccessService s = instance;
+        if (s == null) return null;
+        JSONObject res = new JSONObject();
+        AccessibilityNodeInfo root = s.getRootInActiveWindow();
+        if (root == null) return res;
+        DisplayMetrics dm = realMetrics(s);
+        float W = Math.max(1, dm.widthPixels), H = Math.max(1, dm.heightPixels);
+        JSONArray out = new JSONArray();
+        try {
+            res.put("app", root.getPackageName() == null ? "" : root.getPackageName().toString());
+            for (AccessibilityNodeInfo n : screenNodes()) {
+                if (n == null || !n.isVisibleToUser() || !n.isClickable() || out.length() >= 80) continue;
+                CharSequence t = n.getText(), d = n.getContentDescription();
+                if ((t != null && t.length() > 0) || (d != null && d.length() > 0)) continue;
+                Rect r = new Rect();
+                n.getBoundsInScreen(r);
+                if (r.width() <= 0 || r.height() <= 0) continue;
+                JSONObject o = new JSONObject();
+                String id = n.getViewIdResourceName();
+                if (id != null) o.put("id", id.substring(id.indexOf('/') + 1));
+                CharSequence c = n.getClassName();
+                if (c != null) { String cs = c.toString(); o.put("cls", cs.substring(cs.lastIndexOf('.') + 1)); }
+                o.put("x", Math.round(r.centerX() * 100 / W));
+                o.put("y", Math.round(r.centerY() * 100 / H));
+                o.put("w", Math.round(r.width() * 100 / W));
+                o.put("h", Math.round(r.height() * 100 / H));
+                out.put(o);
+            }
+            res.put("items", out);
+        } catch (Exception ignored) {}
+        return res;
+    }
+
     static JSONObject screenMap() {
         MayraAccessService s = instance;
         if (s == null) return null;

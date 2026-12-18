@@ -452,6 +452,25 @@ public class MayraAccessPlugin extends Plugin {
         call.resolve(o);
     }
 
+    // (2026-12-18) icons and pictures with no words (ChatGPT's picture and its Download arrow)
+    @PluginMethod
+    public void uiIcons(PluginCall call) {
+        org.json.JSONObject m = MayraAccessService.screenIcons();
+        if (m == null) { call.reject("not enabled"); return; }
+        try { call.resolve(JSObject.fromJSONObject(m)); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+    }
+
+    // (2026-12-18) the last toast ("Image saved" …) and how long ago it showed
+    @PluginMethod
+    public void lastToast(PluginCall call) {
+        JSObject o = new JSObject();
+        long at = MayraAccessService.lastToastAt;
+        o.put("text", MayraAccessService.lastToast);
+        o.put("pkg", MayraAccessService.lastToastPkg);
+        o.put("ago", (Object) Long.valueOf(at == 0 ? -1 : System.currentTimeMillis() - at));
+        call.resolve(o);
+    }
+
     // (2026-12-17) Sultan's system scan: the real icons of the given apps, as small PNG pictures (base64), so they can circle on screen
     @PluginMethod
     public void appIcons(PluginCall call) {
