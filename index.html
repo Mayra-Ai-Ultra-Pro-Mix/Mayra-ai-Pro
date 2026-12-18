@@ -4679,6 +4679,7 @@ tool=async function(n,a){
    or her own echo used to make Google stop her mid-sentence). Then the held-back sound is sent at once,
    so the user's first words are not lost and he can still stop her by talking. ---- */
 const MG={avg:0.05,hot:0,buf:[],open:false,lastLog:0,held:0};
+const SBG={k:1,n:0,env:[],log:0};
 // is this sound a human voice? A voice repeats itself 80-400 times a second (its pitch); a door, a click,
 // a snap or most machine noise does not. Checked on a lighter copy of the sound (every 4th sample).
 function mgVoiced(f,sr){try{   // only a sudden knock / click / snap is noise; a laugh, a cough, a sigh or his voice always counts
@@ -4697,8 +4698,25 @@ onMic=function(f){
         MG.open=false;MG.hot=0;
       }else if(!MG.open){
         let e=0;for(let i=0;i<f.length;i+=8)e+=f[i]*f[i];
-        const lv=Math.min(1,Math.sqrt(e/(f.length/8))*7),thr=Math.max((typeof window.__mgFloor==='function'?window.__mgFloor():0.3),MG.avg*2.6);
-        const loud=lv>thr,steady=loud&&mgVoiced(f,ctx.sampleRate),tnow=Date.now();
+        const lv=Math.min(1,Math.sqrt(e/(f.length/8))*7);let thr=Math.max((typeof window.__mgFloor==='function'?window.__mgFloor():0.3),MG.avg*2.6);
+        /* SOFTBARGE (2026-12-18, he asked: a normal, soft voice must stop her too — not a horn, a door, a ringtone or a
+           notification). Only with Both Speakers OFF (one speaker + the phone's echo cancel). The app learns how much of HER
+           voice still comes back into the mic; a human voice clearly above that echo counts, even when soft, if it is voiced
+           (pitch), rises and falls like words (a horn or a ringtone stays flat) and lasts 0.4 s. Gemini then still checks that
+           real words came (IHOLD) before she stops. */
+        let soft=false;
+        try{if(!(typeof strOn==='function'&&strOn())&&typeof outNow==='function'){const o=outNow(),tn=Date.now();
+          SBG.env.push(lv);if(SBG.env.length>10)SBG.env.shift();
+          const t2=Math.max(0.09,SBG.k*o*7*2.2+0.05);
+          if(SBG.n>40&&lv>t2)SBG.up=tn;
+          if(o>0.01&&lv<Math.min(thr*0.8,SBG.n>40?t2:1)&&tn-(MG.lastLoud||0)>600&&tn-(SBG.up||0)>900){const r=lv/(o*7);SBG.k=Math.max(0.03,Math.min(4,SBG.k*0.96+r*0.04));SBG.n++}
+          if(SBG.n>40&&t2<thr&&SBG.env.length>=10){const E=SBG.env,av=E.reduce((x,y)=>x+y,0)/E.length;let cr=0;
+            for(let i=1;i<E.length;i++)if((E[i]-av)*(E[i-1]-av)<0)cr++;
+            const mx=Math.max(...E),mn=Math.min(...E);
+            /* words over the last ~0.4 s: well above her echo at the peaks, rising and falling (a flat horn / ringtone never does) */
+            if(mx>t2&&av>t2*0.55&&cr>=2&&(mx-mn)>av*0.5){thr=t2*0.5;soft=true}}}}catch(x){}
+        const loud=lv>thr,steady=loud&&mgVoiced(f,ctx.sampleRate),tnow=Date.now();if(window.__sbDbg)window.__sbDbg.push([+lv.toFixed(3),+thr.toFixed(3),soft,+MG.hot.toFixed(2)]);
+        if(soft&&steady&&tnow-SBG.log>20000){SBG.log=tnow;dbg('barge: a soft voice over her (above her echo, rising and falling like words) — counts')}
         // a laugh comes in short bursts ("ha-ha-ha"), each looking like a knock: three or more loud bursts within
         // 0.6 s are a laugh (or speech), while a single knock, click or snap stays alone and is ignored
         const burst=loud&&!steady&&mgBurst(f);
@@ -4708,7 +4726,7 @@ onMic=function(f){
         else if(loud){MG.noise=(MG.noise||0)+1}                                  // a lone knock: neither counts nor cancels
         else{if(tnow-(MG.lastLoud||0)>250)MG.hot=Math.max(0,MG.hot-sec*0.6);MG.avg=MG.avg*0.96+lv*0.04}   // the short gaps inside a laugh do not cancel it
         MG.buf.push(f);if(MG.buf.length>14)MG.buf.shift();
-        if(MG.hot>=((window.__singing&&window.__singing())?1.0:0.34)){
+        if(MG.hot>=((window.__singing&&window.__singing())?1.0:(soft?0.4:0.34))){
           MG.open=true;MG.hot=0;MG.held=0;dbg('mic: the user is talking over her, passing it on');
           const b=MG.buf.splice(0);b.forEach(x=>{try{_onMicG(x)}catch(e){}});return;
         }
@@ -8128,6 +8146,8 @@ const STR={K:'mayra_stereo',said:0};
 /* (2026-12-06) back to OFF by default: during a talk her voice comes from the call (bottom) speaker with the normal mic and its
    echo cancel. Both speakers out of call mode let her hear her own voice. Voice notes keep their own full-volume playback. */
 try{if(!localStorage.getItem('mayra_stereo_mig6')){localStorage.setItem('mayra_stereo_mig6','1');localStorage.setItem(STR.K,'0')}}catch(e){}
+/* (2026-12-18) he asked: OFF on every phone by default (also after an update or a restored backup); whoever wants it turns it on in Voice and Volume */
+try{if(!localStorage.getItem('mayra_stereo_mig7')){localStorage.setItem('mayra_stereo_mig7','1');localStorage.setItem(STR.K,'0')}}catch(e){}
 function strOn(){try{return localStorage.getItem(STR.K)==='1'}catch(e){return false}}
 (function(){try{const host=$('vsBox');if(!host)return;const w=document.createElement('label');w.style.cssText='display:block;margin:4px 0 2px;font-size:13px';
   w.innerHTML='<input type="checkbox" id="strOn"> 🔊 Both speakers (top + bottom) · دونوں سپیکر';host.appendChild(w);
@@ -10084,6 +10104,8 @@ const MODE_LBL={"gf": ["💞", "Girlfriend"], "fr": ["🤝", "Friend"], "te": ["
    Download / Save, then (if he wants) opens WhatsApp Status with the newest photo. The last Send on Status only after
    he says yes. Works through Accessibility; app screens change, so she reads the screen and adapts. ==== */
 const AIP={pk:{chatgpt:'com.openai.chatgpt',gemini:'com.google.android.apps.bard'},last:'',sentAt:0};
+/* (2026-12-18) on his phone Gemini opens inside the Google app ("Gemini Helium", com.google.android.googlequicksearchbox) */
+const AIP_FRONT={chatgpt:/^com\.openai\.chatgpt$/,gemini:/^com\.google\.android\.(apps\.bard|googlequicksearchbox)$/};
 function aipLab(x){return String(x.desc||x.text||'').trim()}
 async function aipFindSave(MA){const m=await getMap(MA);const it=m.items||[];
   const btn=it.find(x=>/^(download|download image|save|save image|save photo|save picture|save to (gallery|photos|device|phone)|ڈاؤن لوڈ|ڈاؤنلوڈ|محفوظ کریں)$/i.test(aipLab(x)))
@@ -10128,6 +10150,14 @@ tool=async function(n,a){if(n!=='ai_photo')return _toolAIP.apply(this,arguments)
       if(f.btn){const at=Date.now();try{await MA.nodeAct({id:'',text:f.btn.text||'',desc:f.btn.desc||'',long:false})}catch(e){}return await didTap('"'+aipLab(f.btn)+'"',at)}
       if(/limit|upgrade|try again later|too many/i.test((f.m.items||[]).map(aipLab).join(' ')))return{error:'the app says a limit was reached',message:'Tell him honestly that '+(AIP.last||'the app')+' says its free picture limit is used up for now; offer the other app or later.'};
       const ic=await icons();
+      /* (2026-12-18, his 21:56 log) "Making the first draft" + Stop on screen = the picture is NOT ready: tapping then opened a
+         New chat in ChatGPT. Wait while it is being made. */
+      const labs=(f.m.items||[]).map(aipLab).join(' | ');
+      if(/making the first draft|creating image|creating your image|generating|getting started|working on it|almost done|adding details|finishing up|^stop$|\| stop( generating| responding)?( \||$)|stop response/i.test(labs)){
+        if(Date.now()-(AIP.busyLog||0)>20000){AIP.busyLog=Date.now();dbg('ai photo: the picture is still being made — waiting, nothing tapped')}
+        step=0;await zz(3000);continue}
+      const chatOpen=(f.m.items||[]).some(x=>x.editable||/^(message|ask chatgpt|ask gemini|reply to chatgpt|enter a prompt here)$/i.test(aipLab(x)));
+      if(step===1&&chatOpen){dbg('ai photo: the picture did not open (the chat is still on screen) — not tapping the top buttons');step=0;await zz(3000);continue}
       if(step===0){ /* 1) tap the picture once (the newest = the lowest big one) */
         let done=false;
         if(f.img){try{await MA.nodeAct({id:'',text:f.img.text||'',desc:f.img.desc||'',long:false})}catch(e){}done=true;dbg('ai photo: tapped the picture ("'+aipLab(f.img)+'") to open it')}
@@ -10137,7 +10167,7 @@ tool=async function(n,a){if(n!=='ai_photo')return _toolAIP.apply(this,arguments)
         await zz(3500);continue}
       /* 2) the picture is open: the Download arrow at the top (no words) — never the close button on the left */
       const top=ic.filter(x=>x.y<=14&&x.w<=22&&x.h<=12&&x.x>=22&&!tried.some(t=>Math.abs(t.x-x.x)<4&&Math.abs(t.y-x.y)<4)).sort((a,b)=>a.x-b.x);
-      if(top.length&&MA.uiTapAt){const c=top[0];tried.push(c);const at=Date.now();try{await MA.uiTapAt({x:c.x,y:c.y})}catch(e){}await zz(1200);
+      if(top.length&&MA.uiTapAt&&!chatOpen){const c=top[0];tried.push(c);const at=Date.now();try{await MA.uiTapAt({x:c.x,y:c.y})}catch(e){}await zz(1200);
         const g=await getMap(MA);
         if((g.items||[]).filter(x=>sheetRx.test(aipLab(x))).length>=2){dbg('ai photo: the icon at '+c.x+','+c.y+' opened a menu, not Download — going back');try{await MA.uiGlobal({action:'back'})}catch(e){}await zz(900);continue}
         return await didTap('the Download arrow (top, at '+c.x+','+c.y+')',at)}
@@ -10807,19 +10837,31 @@ setInterval(function(){try{if(!AEC.a||!live||!aecOn())return;if(Date.now()-AEC.l
    then she watches quietly in the background until the picture is ready, saves it, and tells him in her own fresh
    words — she keeps talking with him meanwhile (no long silent wait). ==== */
 const AIPW={run:false,done:0};
-async function aipwSendCheck(MA){try{await zz(1800);const m=await getMap(MA);const box=(m.items||[]).find(x=>x.editable);
-    if(box&&String(box.text||'').trim().length>20){const b=(m.items||[]).find(x=>/^(send|send prompt|send message|submit|ارسال|بھیجیں)$/i.test(String(x.desc||x.text||'').trim()));
-      if(b){try{await MA.nodeAct({id:'',text:b.text||'',desc:b.desc||'',long:false})}catch(e){}dbg('ai photo: the prompt was still in the box — tapped the Send arrow')}
-      else if(box.x!=null&&MA.uiTapAt){try{await MA.uiTapAt({x:Math.min(95,(box.x||50)+40),y:box.y})}catch(e){}dbg('ai photo: tapped where the Send arrow sits')}}
-    else dbg('ai photo: prompt went (the box is empty)')}catch(e){}}
+async function aipwSendCheck(MA){   /* (2026-12-18) returns true only when the prompt really left the box */
+  const pre=String(AIP.text||'').slice(0,28).toLowerCase();
+  const still=m=>{const it=m.items||[];const box=it.find(x=>x.editable);
+    if(box)return String(box.text||'').trim().length>20&&!/^(ask gemini|message|ask chatgpt)$/i.test(String(box.text).trim())?box:null;
+    /* no editable box seen (the Gemini sheet): the prompt text still sitting in the lower half = not sent; the sent prompt moves up into the chat */
+    return pre?it.find(x=>String(x.text||x.desc||'').toLowerCase().indexOf(pre)===0&&(x.y==null||x.y>=45))||null:null};
+  try{for(let k=0;k<3;k++){await zz(k?1500:1800);const m=await getMap(MA);const box=still(m);
+      if(!box){dbg('ai photo: prompt went (the box is empty)');return true}
+      const b=(m.items||[]).find(x=>/^(send|send prompt|send message|submit|ارسال|بھیجیں)$/i.test(String(x.desc||x.text||'').trim()));
+      if(b){try{await MA.nodeAct({id:'',text:b.text||'',desc:b.desc||'',long:false})}catch(e){}dbg('ai photo: the prompt was still in the box — tapped "'+aipLab(b)+'"');continue}
+      let ic=[];try{if(MA.uiIcons){const r=await MA.uiIcons();ic=(r&&r.items)||[]}}catch(e){}
+      /* the round arrow has no name: the right-most small button at or just below the box */
+      const by=box.y!=null?box.y:70;const arrows=ic.filter(x=>x.x>=70&&x.w<=22&&x.h<=12&&x.y>=by-6&&x.y<=by+30).sort((a,b)=>(b.x-a.x)||(a.y-b.y));
+      if(arrows[0]&&MA.uiTapAt){try{await MA.uiTapAt({x:arrows[0].x,y:arrows[0].y})}catch(e){}dbg('ai photo: the prompt was still in the box — tapped the arrow (no name, at '+arrows[0].x+','+arrows[0].y+')');continue}
+      try{await MA.uiGlobal({action:'enter'})}catch(e){}dbg('ai photo: the prompt was still in the box — no Send arrow found, tried Enter')}
+    const m=await getMap(MA);if(!still(m)){dbg('ai photo: prompt went (the box is empty)');return true}
+    dbg('ai photo: the prompt is STILL in the box — it was NOT sent');return false}catch(e){return null}}
 async function aipwTell(txt){for(let i=0;i<40;i++){try{if(!live)return;const speaking=ctx&&next>ctx.currentTime+0.05;const heTalks=Date.now()-(lastVoice||0)<1500;
     if(!speaking&&!heTalks){send({realtimeInput:{text:'[App note: '+txt+' Say it in your own fresh words — never a line you used before; one or two short sentences.]'}});return}}catch(e){}await zz(500)}}
 async function aipwWatch(){if(AIPW.run)return;AIPW.run=true;AIPW.done=0;const t0=Date.now();const MA=plug('MayraAccess');
   const app=AIP.last||'chatgpt',pk=AIP.pk[app]||'',nm=app==='gemini'?'Gemini':'ChatGPT';let away=0,awayAll=0;
-  try{await aipwSendCheck(MA);await zz(8000);
+  try{if(AIPW.sent===undefined)await aipwSendCheck(MA);AIPW.sent=undefined;await zz(8000);
     while(Date.now()-t0<(AIPW.max||180000)&&live){
       /* (2026-12-18) the picture can only be saved while ChatGPT / Gemini is on the screen: if he (or she) went to another app, wait — never pretend */
-      if(pk&&FRONT.app&&FRONT.app!==pk){if(!away){away=Date.now();dbg('ai photo: '+nm+' is not on the screen now ('+FRONT.app+') — waiting; NOTHING is saved yet')}await zz(2000);continue}
+      if(pk&&FRONT.app&&!(AIP_FRONT[app]||{test:x=>x===pk}).test(FRONT.app)){if(!away){away=Date.now();dbg('ai photo: '+nm+' is not on the screen now ('+FRONT.app+') — waiting; NOTHING is saved yet')}await zz(2000);continue}
       if(away){awayAll+=Date.now()-away;away=0;dbg('ai photo: '+nm+' is back on the screen — watching for the picture again')}
       let r=null;try{r=await _toolAIPW_inner('ai_photo',{action:'save'})}catch(e){}
       if(r&&/^tapped/.test(String(r.status||''))){AIPW.done=Date.now();dbg('ai photo: picture ready, '+r.status+' ('+Math.round((Date.now()-t0)/1000)+' s)');
@@ -10834,8 +10876,11 @@ async function aipwWatch(){if(AIPW.run)return;AIPW.run=true;AIPW.done=0;const t0
 const _toolAIPW_inner=tool;
 tool=async function(n,a){if(n==='ai_photo'){a=a||{};const act=String(a.action||'make');
     if(act==='make'){try{if(live&&NATIVE&&!(typeof scrIsOn==='function'&&scrIsOn())&&plug('MayraMedia')){await Promise.race([shareScreen(true,'open'),zz(6000)]);dbg('ai photo: screen sharing on, so she can see')}}catch(e){}
-      AIPW.done=0;AIPW.fail=0;const r=await _toolAIPW_inner.apply(this,arguments);
-      if(r&&!r.error){setTimeout(aipwWatch,200);return Object.assign({},r,{next:'Tell him in your own fresh words (never a line you used before) that the prompt went and the picture is being made — it is NOT saved yet; you will save it when it is ready and an app note will tell you if it really was saved. Then keep talking with him normally. Do NOT call ai_photo save yourself, and do not open the gallery or another app meanwhile (the picture can only be saved while the app is on screen).'})}
+      AIPW.done=0;AIPW.fail=0;AIP.text=((String(a.app||'').toLowerCase().indexOf('gem')>=0)?'Generate an image: ':'Create an image: ')+String(a.prompt||'').trim();const r=await _toolAIPW_inner.apply(this,arguments);
+      if(r&&!r.error){const MA=plug('MayraAccess');const went=MA?await aipwSendCheck(MA):null;
+        if(went===false){AIPW.sent=false;setTimeout(aipwWatch,200);
+          return{error:'the prompt is typed but NOT sent',app:AIP.last,message:'Tell him the truth in one short line: the prompt is written in the box but did not go — ask him to tap the round arrow (Send) once. Never say the picture is being made until it went. You will be told when the picture is ready.'}}
+        AIPW.sent=true;setTimeout(aipwWatch,200);return Object.assign({},r,{next:'Tell him in your own fresh words (never a line you used before) that the prompt went and the picture is being made — it is NOT saved yet; you will save it when it is ready and an app note will tell you if it really was saved. Then keep talking with him normally. Do NOT call ai_photo save yourself, and do not open the gallery or another app meanwhile (the picture can only be saved while the app is on screen).'})}
       return r}
     if(act==='save'&&(AIPW.run||Date.now()-AIPW.done<120000))return AIPW.done?{status:'the Download button was already tapped',message:'Just tell him briefly; do not call it again.'}:{status:'NOT saved yet — still waiting for the picture',message:'Do NOT tell him it is saved or in the gallery. Say it is still being made; an app note will tell you when it is really saved (or if it could not be). Keep '+(AIP.last==='gemini'?'Gemini':'ChatGPT')+' on the screen — do not open the gallery or another app meanwhile.'}}
   return _toolAIPW_inner.apply(this,arguments)};
@@ -11027,6 +11072,25 @@ start=async function(){const r=await _startVF.apply(this,arguments);
   return r};
 const _sxVF=sysExtra;
 sysExtra=function(){return _sxVF.apply(this,arguments)+'\nVOLUME: never turn the phone volume down by yourself. Only change it when he clearly asks (and "full / pura / tez" means 100).'};
+/* ==== NAMECHECK (2026-12-18, his 21:57 log): he said Arham Bhai, the phone sent it to "Arif Shah" (Gemini heard "Arf").
+   Before a message, voice note, SMS or call goes to a saved contact, the contact's name must be in HIS words of the last
+   minute. If it is not, she asks once: "Arif Shah ko bhejun?" — his next words decide. ==== */
+const NCK={pend:null};
+function ncHeard(name,said){try{const stop=/^(bhai|bahi|bhaiya|bhi|ji|jee|sir|uncle|bro|baji|api|sahab|saab|you)$/i;
+  const tg=cplain(name).replace(/\(.*?\)/g,' ').split(' ').filter(w=>w&&!stop.test(w)).map(w=>sk(w)).filter(t=>t.length>=2);if(!tg.length)return true;
+  const ws=cplain(said).split(/[\s،,.!?؟۔]+/).filter(Boolean),tk=[];for(let i=0;i<ws.length;i++){tk.push(sk(ws[i]));if(i+1<ws.length)tk.push(sk(ws[i]+' '+ws[i+1]))}
+  if(cplain(said).indexOf(cplain(name))>=0)return true;
+  return tg.some(t=>tk.some(k=>k&&(t.length<=2?k===t:1-lev(t,k)/Math.max(t.length,k.length)>=0.75)))}catch(e){return true}}
+const _toolNC=tool;
+tool=async function(n,a){a=a||{};
+  try{if(/^(open_whatsapp|whatsapp_voice|send_sms|call_contact)$/.test(n)&&a.contact&&!a.number&&!HEARD.inner&&!(typeof VN!=='undefined'&&VN.phase)&&!(typeof TASK!=='undefined'&&TASK.inner)&&!(n==='open_whatsapp'&&!a.message)){
+    const c=find(a.contact);const said=heardRecent(60000);
+    if(c&&said.trim()&&!ncHeard(c.n,said)){
+      const p=NCK.pend;
+      if(p&&p.name===c.n&&Date.now()-p.at<120000&&HEARD.l.some(e=>e.t>p.at)){dbg('name check: he answered after "'+c.n+'?" — going on');NCK.pend=null}
+      else{NCK.pend={name:c.n,at:Date.now()};dbg('name check: "'+c.n+'" is not in his words («'+said.slice(-70)+'») — asking him first');
+        return{status:'ask_user',sent:false,message:'NOTHING was sent. His words did not clearly have the name "'+c.n+'" (the phone heard: «'+said.slice(-90)+'»). Ask him in one short line: "'+c.n+' ko bhejun?"'+(n==='call_contact'?'':' and whether he wants a voice message or a typed message')+'. Call again only after he says yes; if he names someone else, use that name.'}}}}}catch(e){dbg('name check: '+e)}
+  return _toolNC.apply(this,arguments)};
 /* every tool call is logged here, as the outermost layer */
 const _logT=tool;
 tool=async function(n,a){
@@ -13782,8 +13846,7 @@ async function aerStop(){if(!AER.on)return;AER.on=false;try{const u=aerWav();let
     if(NATIVE&&SV&&SV.saveBase64){const r=await SV.saveBase64({name:name,data:btoa(b),mime:'audio/wav'});dbg('echo recording: saved '+((r&&r.where)||name)+' · delay '+Math.round(AE.D/16)+' ms, locked '+AE.locked);toast('✅ Recording Downloads Mein Save Ho Gayi: '+name)}
     else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([u],{type:'audio/wav'}));a.download=name;a.click();dbg('echo recording: downloaded '+name)}
   }catch(e){dbg('echo recording: could not save ('+e+')');toast('Recording Save Nahi Ho Saki')}}
-(function(){try{const host=$('vsBox');if(!host)return;const b=document.createElement('button');b.type='button';b.className='btn';b.style.cssText='display:block;width:100%;margin:6px 0 8px';
-  b.textContent='🎙️ Echo Recording (20 Second) · Developer Test';b.onclick=function(){aerStart()};host.appendChild(b)}catch(e){}})();
+/* (2026-12-18) the 20 second echo recording button was a developer test — removed from the menu (he asked) */
 
 const _sendAD=send;
 send=function(o){try{if(AD.paused&&o&&(o.realtimeInput||o.clientContent))return}catch(e){}return _sendAD.apply(this,arguments)};
