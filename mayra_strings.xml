@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mayra_access_desc">Lets Mayra tap, swipe and type in other apps (for example press Send, like a video or scroll) only when you ask her to.</string>
+    <string name="mayra_wp_desc">Mayra AI theme as a live wallpaper. It plays only while your Home or Lock screen is showing, without sound.</string>
 </resources>

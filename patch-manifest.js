@@ -103,6 +103,14 @@ if (!noUpd && mode !== 'plain') {
   reg += '        registerPlugin(MayraUpdate.class);\n';
   if (!x.includes('android.permission.REQUEST_INSTALL_PACKAGES')) add += '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n';
 }
+// (2026-12-19) Theme on the phone itself: still wallpaper (Home / Lock) and a Live Wallpaper service
+javaFiles.push('MayraWallpaper.java', 'MayraWallpaperService.java');
+reg += '        registerPlugin(MayraWallpaper.class);\n';
+if (!x.includes('android.permission.SET_WALLPAPER"')) add += '    <uses-permission android:name="android.permission.SET_WALLPAPER" />\n';
+fs.mkdirSync('android/app/src/main/res/xml', { recursive: true });
+fs.copyFileSync('mayra_wallpaper.xml', 'android/app/src/main/res/xml/mayra_wallpaper.xml');
+if (!fs.existsSync('android/app/src/main/res/values/mayra_strings.xml')) { fs.mkdirSync('android/app/src/main/res/values', { recursive: true }); fs.copyFileSync('mayra_strings.xml', 'android/app/src/main/res/values/mayra_strings.xml'); }
+x = x.replace('</application>', '    <service android:name=".MayraWallpaperService" android:label="Mayra AI Theme" android:permission="android.permission.BIND_WALLPAPER" android:exported="true"><intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter><meta-data android:name="android.service.wallpaper" android:resource="@xml/mayra_wallpaper" /></service>\n</application>');
 // Guide voice (phone's own text-to-speech)
 javaFiles.push('MayraTTS.java');
 reg += '        registerPlugin(MayraTTS.class);\n';
