@@ -103,6 +103,15 @@ if (!noUpd && mode !== 'plain') {
   reg += '        registerPlugin(MayraUpdate.class);\n';
   if (!x.includes('android.permission.REQUEST_INSTALL_PACKAGES')) add += '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n';
 }
+// (2026-12-20) Mayra Remote (developer only): his own phone from a friend's WhatsApp / SMS
+// (it needs MayraAccessService, so only in the builds that have it; other builds get a do-nothing MayraRemote)
+if (mode === 'native' || mode === 'access') {
+  javaFiles.push('RemoteCore.java', 'MayraRemote.java', 'MayraRemotePlugin.java');
+  reg += '        registerPlugin(MayraRemotePlugin.class);\n';
+  if (!x.includes('android.permission.MANAGE_EXTERNAL_STORAGE"')) add += '    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n';
+} else {
+  fs.writeFileSync(dir + '/MayraRemote.java', 'package ' + pkg + ';\nfinal class MayraRemote { static boolean onPosted(android.content.Context c, android.service.notification.StatusBarNotification s) { return false; } }\n');
+}
 // (2026-12-19) Theme on the phone itself: still wallpaper (Home / Lock) and a Live Wallpaper service
 javaFiles.push('MayraWallpaper.java', 'MayraWallpaperService.java');
 reg += '        registerPlugin(MayraWallpaper.class);\n';

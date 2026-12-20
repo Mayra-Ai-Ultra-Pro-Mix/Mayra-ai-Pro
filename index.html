@@ -11187,6 +11187,146 @@ tool=async function(n,a){if(n!=='set_wallpaper')return _toolWP.apply(this,argume
   if(!c.src)return{error:'the theme now on screen is not a LIVE (video) theme',say:'Tell him only ▶ LIVE themes can go on the phone; ask which LIVE theme he wants.'};
   const w=/^(home|lock|both|live)$/.test(a.where)?a.where:'both';const r=await wpDo(w,c.src);
   return r&&r.ok?{ok:true,where:w,theme:c.name,status:wpMsg(w,r)}:{ok:false,error:r&&r.error,say:'Tell him honestly it did not work: '+wpMsg(w,r)}};
+/* ==== SELFNAV + AUTOSEND + LOOPSTOP (2026-12-19, his 10:47 log + chat screenshot) ====
+   1) "Slide menu kholo" inside Mayra: she tapped her own screen 10 times by guess (taps cannot work on her own page) and said
+      "main menu kholne ki koshish kar rahi hoon" 8 times. Now her own screen has its own tool (mayra_screen) and taps on her own
+      app are stopped with that hint.
+   2) Gemini / ChatGPT: she typed the picture prompt and never pressed the arrow. Now, typing a prompt there sends it at once
+      (the Send arrow is tapped and checked) and the picture watcher starts, which also saves the picture when it is ready.
+   3) The same sentence 3 times in one answer, or 3 guessed taps that did nothing: she is stopped and must tell him the truth. ==== */
+try{TOOLS[0].functionDeclarations.push({name:'mayra_screen',description:'Your OWN app screen (Mayra). action: open_menu (the slide / side menu), close_menu, open_themes (the Themes list in the menu), home (close everything). Use this — never ui_click / ui_tap_at — for anything on your own screen.',parameters:{type:'OBJECT',properties:{action:{type:'STRING',enum:['open_menu','close_menu','open_themes','home']}},required:['action']}})}catch(e){}
+const SNV={fail:[]};
+async function snvOwn(){let fa=FRONT.app||'';try{const MA=plug('MayraAccess');if(MA&&MA.frontApp){const f=await MA.frontApp();fa=f&&f.app||fa}}catch(e){}return fa==='com.rjbilal.mayraai'||(!document.hidden&&!fa)}
+async function snvOwnTap(n,a){const said=heardRecent(30000);
+  if(/(slide|side|سلائیڈ|سائیڈ).{0,12}(menu|مینو)|^\s*(menu|مینو)/i.test(said)){dbg('own screen: he asked for the menu — opened it directly (no guessed tap)');return tool('mayra_screen',{action:'open_menu'})}
+  if(/theme|تھیم/i.test(said)&&!/wallpaper|وال ?پیپر|home screen|ہوم سکرین|lock/i.test(said)){dbg('own screen: he asked for themes — opened the Themes list');return tool('mayra_screen',{action:'open_themes'})}
+  dbg('own screen: a guessed tap on her own page was stopped');
+  return{error:'This is YOUR OWN app screen: taps here do not work.',hint:'Use mayra_screen (open_menu / open_themes / close_menu / home), set_wallpaper for themes on the phone, or the matching tool. If he wanted another app, open it first (open_app). Tell him in one short honest line.'}}
+const _toolSNV=tool;
+tool=async function(n,a){a=a||{};
+  if(n==='mayra_screen'){const x=String(a.action||'open_menu');try{
+      if(x==='close_menu'||x==='home'){closeSide();try{document.querySelectorAll('#side details[open]').forEach(d=>d.open=false)}catch(e){}}
+      else{openSide();if(x==='open_themes'){const f=$('thFolder');if(f){f.open=true;setTimeout(()=>f.scrollIntoView({block:'start'}),250)}}}
+      dbg('own screen: '+x);await new Promise(z=>setTimeout(z,400));
+      const op=$('side').classList.contains('open');
+      return{ok:true,done:x,menu_open:op,say:x==='open_themes'?'The Themes list is open on his screen.':op?'The side menu is open now.':'The menu is closed.'}}catch(e){return{error:String(e)}}}
+  if(/^(ui_click|ui_tap_at|ui_tap|ui_double_tap|ui_long_press)$/.test(n)&&!window.__aipInner&&await snvOwn())return snvOwnTap(n,a);
+  let r;
+  try{r=await _toolSNV.apply(this,arguments)}catch(e){throw e}
+  try{/* guessed taps that changed nothing */
+    if(/^(ui_tap_at|ui_click|ui_tap)$/.test(n)){const bad=r&&(r.error||r.verified===false||/no change|not found/i.test(String(r.status||'')));
+      SNV.fail=SNV.fail.filter(t=>Date.now()-t<60000);if(bad)SNV.fail.push(Date.now());else SNV.fail=[];
+      if(SNV.fail.length>=3){dbg('stuck: 3 taps in a row did nothing — she must stop and tell him');SNV.fail=[];
+        r=Object.assign({},r,{STOP:'3 taps in a row did nothing. Stop tapping by guess. Look at the newest screen picture, then tell him honestly in ONE short line what you see and what you cannot do. Do not repeat "I am trying".'})}}
+    /* a picture prompt typed in Gemini / ChatGPT is sent at once */
+    if(/^(ui_type|type_here|ui_fill|tap_and_type)$/.test(n)&&r&&!r.error&&!window.__aipInner&&String(a.text||'').trim().length>25){
+      let fa=FRONT.app||'';try{const MA=plug('MayraAccess');const f=MA&&MA.frontApp?await MA.frontApp():null;fa=f&&f.app||fa}catch(e){}
+      const app=/^com\.openai\.chatgpt$/.test(fa)?'chatgpt':/^com\.google\.android\.(apps\.bard|googlequicksearchbox)$/.test(fa)?'gemini':'';
+      if(app){const MA=plug('MayraAccess');AIP.last=app;AIP.text=String(a.text).trim();AIP.sentAt=Date.now();
+        const went=MA?await aipwSendCheck(MA):null;
+        if(went){dbg('ai photo: the typed prompt was sent at once ('+app+') — the picture watcher started');AIPW.done=0;AIPW.fail=0;AIPW.sent=true;setTimeout(aipwWatch,200);
+          r=Object.assign({},r,{sent:true,status:'typed AND sent (the Send arrow was tapped and checked)',note:'The prompt went to '+app+'. The picture is being made now; you will be told when it is ready and when it is saved to the gallery. Do not type it again.'})}
+        else r=Object.assign({},r,{sent:false,warning:'The prompt is in the box but did NOT go. Tell him honestly; do not say the picture is being made.'})}}}catch(e){dbg('selfnav: '+e)}
+  return r};
+/* the same sentence again and again in one answer */
+const LPS={last:0};
+const _capLPS=cap;
+cap=function(role,text){const r=_capLPS.apply(this,arguments);
+  try{if(role==='Mayra'&&live&&ws&&ws.readyState===1&&Date.now()-LPS.last>30000){
+      const parts=String(CLM.buf||'').split(/[۔.!?؟\n]+/).map(x=>x.replace(/[^\p{L}\p{N} ]/gu,'').trim().split(/\s+/).slice(0,4).join(' ')).filter(x=>x.split(' ').length>=3);
+      const c={};let rep='';for(const x of parts){c[x]=(c[x]||0)+1;if(c[x]>=3){rep=x;break}}
+      if(rep){LPS.last=Date.now();dbg('loop stop: she said «'+rep+'…» 3 times in one answer — stopped');try{flush()}catch(e){}
+        send({clientContent:{turns:[{role:'user',parts:[{text:'(App check, not from the user: you are repeating the same sentence «'+rep+'…» again and again. STOP. Look at the newest screen picture and say ONE short honest line: what is done, what is not, or what you need from him. For your own screen use mayra_screen.)'}]}],turnComplete:true}})}}}catch(e){}
+  return r};
+/* ==== MAYRA REMOTE — golden developer card (2026-12-20). Only for the developer RJ Bilal: 10 taps on the name "RJ Bilal"
+   on the Developer page open it; the developer password (only its SHA-256 is here) is asked once per phone. Nothing about it
+   is shown anywhere else. The work itself runs natively (MayraRemote.java), even while the app is closed. ==== */
+(function(){
+  const DEV_HASH='da69c322394ac5dd6797ebfed0127e52ca7ec6f1263f8b92bc954128f4f5dd3d';
+  const RP=()=>{try{return plug('MayraRemote')}catch(e){return null}};
+  async function sha(t){const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+  const css=document.createElement('style');css.textContent=`
+  #rmC{position:fixed;inset:0;z-index:2147483600;background:#000000c8;backdrop-filter:blur(3px);display:none;overflow:auto;padding:24px 14px 40px;direction:ltr;text-align:left}
+  #rmC.on{display:block}
+  #rmC .g{max-width:440px;margin:0 auto;border-radius:26px;padding:3px;background:linear-gradient(135deg,#fff2b0,#e0a422 30%,#fff0a0 55%,#b87a10 80%,#ffe38a);box-shadow:0 0 40px #ffbf3a88,0 20px 60px #000c;position:relative}
+  #rmC .in{border-radius:23px;background:radial-gradient(circle at 50% 0,#3a2a08,#120c02 60%,#080500);padding:18px;color:#fff;font:600 15px/1.5 system-ui,sans-serif}
+  #rmC .top{display:flex;align-items:center;gap:12px}
+  #rmC .top img{width:62px;height:62px;border-radius:50%;border:2.5px solid #ffd77a;box-shadow:0 0 14px #ffbf3a;object-fit:cover}
+  #rmC .top b{display:block;font:900 23px system-ui;background:linear-gradient(90deg,#fff3b0,#ffcf4a,#fff3b0);-webkit-background-clip:text;color:transparent}
+  #rmC .top i{font:800 11px system-ui;letter-spacing:2.5px;color:#ffcf4a;font-style:normal}
+  #rmC .x{position:absolute;right:14px;top:12px;width:36px;height:36px;border-radius:50%;border:1px solid #ffcf4a66;background:#000;color:#ffd77a;font:800 18px system-ui}
+  #rmC .crown{position:absolute;right:58px;top:12px;font-size:24px}
+  #rmC .ln{height:1px;background:linear-gradient(90deg,transparent,#ffcf4a,transparent);margin:14px 0}
+  #rmC h4{margin:14px 0 6px;font:800 15px system-ui;color:#ffcf4a}
+  #rmC input,#rmC select{width:100%;box-sizing:border-box;height:46px;border-radius:12px;background:#000;border:1px solid #ffcf4a66;color:#ffe9a6;font:700 17px system-ui;padding:0 12px}
+  #rmC .b{margin-top:10px;width:100%;height:46px;border-radius:12px;border:0;background:linear-gradient(90deg,#ffe38a,#e0a422);color:#2a1a00;font:900 15px system-ui}
+  #rmC .b2{margin-top:8px;padding:9px 12px;border-radius:10px;border:1px solid #ffcf4a55;background:#ffffff10;color:#ffe9a6;font:700 13px system-ui}
+  #rmC .row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}
+  #rmC .sw{flex:0 0 auto;width:50px;height:28px;border-radius:15px;background:#555;position:relative;border:0}
+  #rmC .sw:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s}
+  #rmC .sw.on{background:#3ddc84}#rmC .sw.on:after{left:25px}
+  #rmC .ok{color:#7dffb0}#rmC .no{color:#ff9aa8}#rmC .mut{color:#ffffffa0;font-weight:500;font-size:13px}
+  #rmC .pr{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:14px}
+  #rmC .lg{max-height:200px;overflow:auto;background:#000;border-radius:12px;padding:8px 10px;font:500 12.5px/1.5 system-ui;color:#ffffffc8}
+  #rmC .msg{min-height:20px;margin-top:6px;font-size:13.5px}
+  #rmC .grid{display:grid;grid-template-columns:repeat(3,34px);gap:6px;margin:8px 0}
+  #rmC .grid span{width:34px;height:34px;border-radius:50%;border:1.5px solid #ffcf4a88;display:flex;align-items:center;justify-content:center;font:800 14px system-ui;color:#ffd77a}`;
+  document.head.appendChild(css);
+  const C=document.createElement('div');C.id='rmC';C.setAttribute('data-noi18n','');document.body.appendChild(C);
+  let tries=0,blockUntil=0;
+  const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  function devImg(){const i=document.querySelector('#pgM .pg-dev .avw img');return i?i.src:''}
+  function shell(body){C.innerHTML=`<div class="g"><div class="in"><button class="x" data-a="x">✕</button><div class="crown">👑</div>
+    <div class="top"><img src="${devImg()}" alt=""><div><i>ONLY FOR DEVELOPER</i><b>RJ Bilal</b></div></div><div class="ln"></div>${body}</div></div>`;
+    C.querySelector('[data-a=x]').onclick=()=>{C.classList.remove('on');C.innerHTML=''}}
+  function pwScreen(){shell(`<div>🔐 Developer Password</div><input id="rmPw" type="password" autocomplete="off"><button class="b" id="rmGo">Kholein</button><div class="msg no" id="rmM"></div>`);
+    const go=async()=>{const m=$('rmM');if(Date.now()<blockUntil){m.textContent='Thori Dair Baad';return}
+      const pw=$('rmPw').value;if((await sha('mayra-dev-v1:'+pw))!==DEV_HASH){tries++;m.textContent='Ghalat';if(tries>=3){blockUntil=Date.now()+60000;tries=0;setTimeout(()=>{C.classList.remove('on');C.innerHTML=''},600)}return}
+      const R=RP();if(!(NATIVE&&R&&R.devCheck)){shell('<div class="no">Naya APK Chahiye — Is Version Mein Mayra Remote Nahi.</div>');return}
+      try{const r=await R.devCheck({pw});if(!r||!r.ok){m.textContent='Ghalat';return}}catch(e){m.textContent=String(e&&e.message||e);return}
+      try{localStorage.setItem('mayra_rm_dev','1')}catch(e){}main()};
+    $('rmGo').onclick=go;$('rmPw').onkeydown=e=>{if(e.key==='Enter')go()};setTimeout(()=>{try{$('rmPw').focus()}catch(e){}},100)}
+  async function main(){const R=RP();let st=null;try{st=await R.status()}catch(e){}
+    if(!st){shell('<div class="no">Naya APK Chahiye — Is Version Mein Mayra Remote Nahi.</div>');return}
+    if(!st.dev){try{localStorage.removeItem('mayra_rm_dev')}catch(e){}pwScreen();return}
+    try{if(typeof ntSync==='function')ntSync()}catch(e){}
+    const P=(ok,lab,btn,a)=>`<div class="pr"><span>${ok?'<span class="ok">✓</span>':'<span class="no">✕</span>'} ${lab}</span>${ok?'':`<button class="b2" data-a="${a}">${btn}</button>`}</div>`;
+    const lg=(st.log||[]).slice(0,15).map(o=>`<div>${new Date(o.t).toLocaleString()} · <b>${esc(o.chat)}</b> — ${esc(o.what)}</div>`).join('')||'<div class="mut">Abhi Kuch Nahi</div>';
+    shell(`<div style="color:#ffcf4a;font-weight:800">🛰️ Mayra Remote</div>
+      <div class="row"><span>Remote ON</span><button class="sw ${st.on?'on':''}" data-a="on"></button></div>
+      <div class="mut">WhatsApp · WhatsApp Business · SMS — Sirf "#M + Aapka Code" Par Jawab. Session 10 Minute.</div>
+      ${st.hard||st.lockUntil>Date.now()?`<div class="row no">🔒 Ghalat Code Ki Wajah Se Band <button class="b2" data-a="unl">Dobara Chalu Karo</button></div>`:''}
+      <h4>🔑 Aapka Khufia Code</h4><div class="mut">${st.hasCode?'<span class="ok">✓ Code Rakha Hua Hai</span> — Badalna Ho To Naya Likhein':'Apni Marzi Ka Code (Kam Az Kam 6, Huroof + Number)'}</div>
+      <input id="rmCode" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Apna Code Likhein"><button class="b" data-a="code">Save Code</button><div class="msg" id="rmCM"></div>
+      <h4>🎤 Voice Mein Jawab</h4><div class="row"><span class="mut">WhatsApp Par Mayra Ki Awaaz Mein Audio File (Lock Ho To Neeche Wala PIN / Pattern Chahiye)</span><button class="sw ${st.voice?'on':''}" data-a="voice"></button></div>
+      <h4>📱 Phone Ka Lock (Voice Ke Liye)</h4><div class="mut">Abhi: ${st.lockKind==='pin'?'PIN Rakha Hai ✓':st.lockKind==='pattern'?'Pattern Rakha Hai ✓':'Kuch Nahi'} — Android Keystore Mein Taale Mein, Kahin Nahi Jata</div>
+      <select id="rmLk"><option value="none">Koi Nahi (Lock Par Sirf Likha Jawab)</option><option value="pin">PIN</option><option value="pattern">Pattern</option></select>
+      <div id="rmPg" style="display:none"><div class="mut">Pattern Ke Dots Ka Number Order Mein Likhein:</div><div class="grid">${[1,2,3,4,5,6,7,8,9].map(n=>`<span>${n}</span>`).join('')}</div></div>
+      <input id="rmLs" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN / Pattern (misaal 14789)" style="margin-top:8px"><button class="b" data-a="lock">Save Lock</button><div class="msg" id="rmLM"></div>
+      <h4>✅ Zaroori Ijazatein</h4>
+      ${P(st.notif,'Notification Access','Kholo','pn')}${P(st.access,'Accessibility','Kholo','pa')}${P(st.sms&&st.contacts,'SMS + Contacts','Ijazat Do','ps')}${P(st.files,'All Files Access (Voice Sunne Ke Liye)','Kholo','pf')}
+      <div class="pr"><span class="mut">Battery: Mayra Ko "Unrestricted" Rakhein</span><button class="b2" data-a="pb">Kholo</button></div>
+      <h4>📜 Remote Log</h4><div class="lg">${lg}</div>
+      <button class="b2" data-a="rst" style="margin-top:14px;color:#ff9aa8">🗑 Sab Mitao (Code, Lock, Log)</button>`);
+    const q=a=>C.querySelector(`[data-a=${a}]`);
+    const lk=$('rmLk');lk.value=st.lockKind||'none';const shp=()=>{$('rmPg').style.display=lk.value==='pattern'?'block':'none';$('rmLs').style.display=lk.value==='none'?'none':'block'};lk.onchange=shp;shp();
+    q('on').onclick=async()=>{if(!st.hasCode&&!st.on){$('rmCM').innerHTML='<span class="no">Pehle Code Rakhein</span>';return}try{await R.setOptions({on:!st.on})}catch(e){}main()};
+    q('voice').onclick=async()=>{try{await R.setOptions({voice:!st.voice})}catch(e){}main()};
+    const u=q('unl');if(u)u.onclick=async()=>{try{await R.setOptions({unlock:true})}catch(e){}main()};
+    q('code').onclick=async()=>{const v=$('rmCode').value.trim();let r=null;try{r=await R.setCode({code:v})}catch(e){r={ok:false,error:String(e&&e.message||e)}}
+      if(r&&r.ok){$('rmCode').value='';$('rmCM').innerHTML='<span class="ok">✓ Code Mehfooz — Sirf Is Phone Mein</span>';setTimeout(main,900)}else $('rmCM').innerHTML='<span class="no">'+esc(r&&r.error||'Nahi Hua')+'</span>'};
+    q('lock').onclick=async()=>{let r=null;try{r=await R.setLock({kind:lk.value,secret:$('rmLs').value.trim()})}catch(e){r={ok:false,error:String(e&&e.message||e)}}
+      if(r&&r.ok){$('rmLs').value='';$('rmLM').innerHTML='<span class="ok">✓ Mehfooz</span>';setTimeout(main,900)}else $('rmLM').innerHTML='<span class="no">'+esc(r&&r.error||'Nahi Hua')+'</span>'};
+    const N=()=>plug('MayraNotify'),A=()=>plug('MayraAccess');
+    const on=(a,f)=>{const b=q(a);if(b)b.onclick=async()=>{try{await f()}catch(e){}setTimeout(main,1500)}};
+    on('pn',()=>N().openListenerSettings());on('pa',()=>A().openSettings());on('ps',()=>R.askPerms());on('pf',()=>R.openFiles());on('pb',()=>N().openBattery());
+    q('rst').onclick=async()=>{if(!confirm('Mayra Remote Ka Sab Kuch Mitayein?'))return;try{await R.reset()}catch(e){}try{localStorage.removeItem('mayra_rm_dev')}catch(e){}C.classList.remove('on');C.innerHTML=''}}
+  function open(){C.classList.add('on');let d=false;try{d=localStorage.getItem('mayra_rm_dev')==='1'}catch(e){}if(d)main();else pwScreen()}
+  /* 10 taps on the name only (each within 1.2 s of the last) */
+  let n=0,last=0;
+  document.addEventListener('click',e=>{const h=e.target&&e.target.closest&&e.target.closest('#pgM .pg-dev h1');if(!h)return;
+    const t=Date.now();n=t-last<1200?n+1:1;last=t;if(n>=10){n=0;open()}},true);
+})();
 /* every tool call is logged here, as the outermost layer */
 const _logT=tool;
 tool=async function(n,a){
@@ -12363,7 +12503,7 @@ tool=async function(n,a){a=a||{};
   if((n==='ui_tap_at'||n==='tap_and_type')&&a.x!=null&&a.y!=null&&(+a.x>100||+a.y>100)&&+a.x<=1000&&+a.y<=1000){
     a=Object.assign({},a,{x:Math.round(+a.x)/10,y:Math.round(+a.y)/10});dbg('ui_tap_at: the place came on the 0-1000 scale — tapped at '+a.x+'%, '+a.y+'%')}
   if((n==='ui_click'||n==='ui_tap_at')&&NATIVE&&typeof ownInFront==='function'&&ownInFront()&&await fxOwnNow())
-    return{error:'Mayra\'s own app is in front right now, not the app you were working in, so its buttons are not here. Open that app again first (open_app, or phone_more action=app_updates for Play Store updates), then look at the screen. Tell him in one short line.'};
+    return snvOwnTap(n,a);   /* (2026-12-19) her own screen: menu / themes by mayra_screen, never guessed taps */
   return _fxTool.call(this,n,a)};
 
 /* ==== JINNI EYES (2026-12-11): his eyes video, faint behind JINNI's core (no sound). Only on JINNI's screen, follows the BG FX switch ==== */

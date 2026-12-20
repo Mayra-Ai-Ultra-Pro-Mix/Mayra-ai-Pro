@@ -107,6 +107,8 @@ public class MayraNotifyService extends NotificationListenerService {
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         try { ping(sbn); } catch (Throwable ignored) {}
+        // (2026-12-20) Mayra Remote first: its messages are never spoken aloud or listed
+        try { if (MayraRemote.onPosted(this, sbn)) return; } catch (Throwable ignored) {}
         try { handle(sbn); } catch (Throwable ignored) {}
     }
 
