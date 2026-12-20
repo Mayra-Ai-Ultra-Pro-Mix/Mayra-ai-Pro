@@ -18,7 +18,7 @@ WANT = [
     "implementation 'com.unity3d.ads:unity-ads:4.21.0'",
     "implementation 'com.google.ads.mediation:unity:4.21.0.0'",
     "implementation 'com.google.ads.mediation:inmobi:11.5.1.0'",
-    "implementation 'com.google.ads.mediation:chartboost:9.14.1.0'",
+    # (2026-12-20) Chartboost removed for now (its account is not approved yet and its SDK stopped the build)
 ]
 try:
     src = open(path, encoding='utf-8').read()
