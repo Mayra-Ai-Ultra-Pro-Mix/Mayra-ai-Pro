@@ -13,7 +13,7 @@ import java.util.Map;
      again on the phone itself;
    - a session lasts 10 minutes in that one chat only, then it closes by itself; "#M Band" closes it at once. */
 public final class RemoteCore {
-    public static final String DEV_HASH = "da69c322394ac5dd6797ebfed0127e52ca7ec6f1263f8b92bc954128f4f5dd3d";
+    public static final String DEV_HASH = "f4a550d89caaf386d0d5e6a04ce8d0ff7207c6a7db1b5f21cc0685b81c900954";
     public static final long SESSION_MS = 10 * 60000L;
 
     public interface Store {

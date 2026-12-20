@@ -11242,7 +11242,7 @@ cap=function(role,text){const r=_capLPS.apply(this,arguments);
    on the Developer page open it; the developer password (only its SHA-256 is here) is asked once per phone. Nothing about it
    is shown anywhere else. The work itself runs natively (MayraRemote.java), even while the app is closed. ==== */
 (function(){
-  const DEV_HASH='da69c322394ac5dd6797ebfed0127e52ca7ec6f1263f8b92bc954128f4f5dd3d';
+  const DEV_HASH='f4a550d89caaf386d0d5e6a04ce8d0ff7207c6a7db1b5f21cc0685b81c900954';
   const RP=()=>{try{return plug('MayraRemote')}catch(e){return null}};
   async function sha(t){const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('')}
   const css=document.createElement('style');css.textContent=`
