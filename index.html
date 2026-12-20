@@ -6600,6 +6600,31 @@ vnTTS=async function(text){const t0=Date.now();try{const r=await _vnTTSm.apply(t
   const secs=(r&&r.b64&&r.rate)?Math.round(r.b64.length*0.75/2/r.rate*10)/10:0;
   dbg('VOICE TIMING: speech made in '+(Date.now()-t0)+' ms for '+String(text||'').length+' letters = '+secs+' s of voice');return r}
   catch(e){dbg('VOICE TIMING: speech failed after '+(Date.now()-t0)+' ms: '+(e&&e.message||e));throw e}};
+/* (2026-12-20) his voice note (PTT-20261220-WA0044) had 4 sudden loud "tak" bursts, each about 0.02 s, 3-5x louder than the
+   words around them, at the start of a word after a pause: the small speaker rattles on them and WhatsApp's mic, right beside it,
+   records them broken (old-film crackle). Here only those short jolts are lowered, with a few ms of look-ahead so the gain
+   is already down when a jolt comes; the loudness of the words stays the same (volume stays 72%). */
+function vnSoftPeaks(ch,rate){try{
+  const n=ch.length;if(n<rate*0.1)return null;
+  let e0=0;for(let i=0;i<n;i++)e0+=ch[i]*ch[i];const rms0=Math.sqrt(e0/n);if(rms0<1e-4)return null;
+  const W=Math.round(rate*0.15),L=Math.round(rate*0.006),cs=new Float64Array(n+1);
+  for(let i=0;i<n;i++)cs[i+1]=cs[i]+ch[i]*ch[i];
+  const B=Math.max(1,L),nb=Math.ceil(n/B),bm=new Float32Array(nb);                 // peak in 6 ms blocks
+  for(let b=0;b<nb;b++){let m=0;const e=Math.min(n,(b+1)*B);for(let i=b*B;i<e;i++){const a=Math.abs(ch[i]);if(a>m)m=a}bm[b]=m}
+  const g=new Float32Array(nb),C=2.6;
+  for(let b=0;b<nb;b++){const c=b*B+(B>>1),a=Math.max(0,c-W),z=Math.min(n,c+W);
+    const a2=Math.max(a,c-2*B),z2=Math.min(z,c+2*B),cnt=(z-a)-(z2-a2);                    // the words nearby, without the jolt itself
+    const loud=Math.max(cnt>0?Math.sqrt(Math.max(0,(cs[z]-cs[a])-(cs[z2]-cs[a2]))/cnt):0,rms0*0.5);
+    const pk=Math.max(bm[b],b>0?bm[b-1]:0,b<nb-1?bm[b+1]:0);                          // the block and its neighbours (look-ahead)
+    g[b]=pk>C*loud?C*loud/pk:1}
+  const gs=new Float32Array(n);                                                      // smooth gain, both directions (~3 ms)
+  {const k=Math.exp(-1/(rate*0.003));let v=1;for(let i=0;i<n;i++){const t=g[Math.floor(i/B)];v=t<v?t:t+(v-t)*k;gs[i]=v}
+   v=1;for(let i=n-1;i>=0;i--){v=gs[i]<v?gs[i]:gs[i]+(v-gs[i])*k;gs[i]=v}}
+  let low=0;for(let i=0;i<n;i++){ch[i]*=gs[i];if(gs[i]<0.8)low++}
+  let e1=0,pk=0;for(let i=0;i<n;i++){e1+=ch[i]*ch[i];const a=Math.abs(ch[i]);if(a>pk)pk=a}
+  let s=rms0/Math.sqrt(e1/n);if(pk*s>0.89)s=0.89/pk;                                 // same loudness as before, never above 0.89
+  for(let i=0;i<n;i++)ch[i]*=s;
+  return {lowMs:Math.round(low/rate*1000),gain:+s.toFixed(2)}}catch(e){return null}}
 function vnPlayPcm(t){return new Promise(function(done){
   try{const bin=atob(t.b64),n=bin.length>>1,buf=ctx.createBuffer(1,n,t.rate),ch=buf.getChannelData(0);
     let pk=0;for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>32767)v-=65536;ch[i]=v/32768;const q=Math.abs(ch[i]);if(q>pk)pk=q}
@@ -6610,17 +6635,30 @@ function vnPlayPcm(t){return new Promise(function(done){
     const playDur=(s1-s0)/t.rate;
     // made for a phone speaker heard by WhatsApp's mic: no boomy lows (a small speaker rattles on them), a little more
     // "presence" so the words stay clear, and a gentle compressor so soft syllables are not lost
-    const src=ctx.createBufferSource();src.buffer=buf;
-    const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=170;hp.Q.value=0.7;
-    const mud=ctx.createBiquadFilter();mud.type='peaking';mud.frequency.value=320;mud.Q.value=1;mud.gain.value=-3;
-    const pres=ctx.createBiquadFilter();pres.type='peaking';pres.frequency.value=2800;pres.Q.value=0.9;pres.gain.value=4;
-    const air=ctx.createBiquadFilter();air.type='highshelf';air.frequency.value=6500;air.gain.value=-2;
-    const comp=ctx.createDynamicsCompressor();comp.threshold.value=-22;comp.knee.value=8;comp.ratio.value=3.5;comp.attack.value=0.004;comp.release.value=0.18;
-    const out=ctx.createGain();out.gain.value=1.25;
-    const lim=ctx.createDynamicsCompressor();lim.threshold.value=-2;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=0.001;lim.release.value=0.05;
-    src.connect(hp);hp.connect(mud);mud.connect(pres);pres.connect(air);air.connect(comp);comp.connect(out);out.connect(lim);lim.connect(ctx.destination);
-    const go=()=>{src.start(ctx.currentTime+0.05,s0/t.rate,playDur);VN.aud=Date.now();setTimeout(done,playDur*1000+250)};
-    if(ctx.state!=='running')ctx.resume().then(go,go);else go()}catch(e){dbg('voice note: could not play the prepared voice '+e);done()}})}
+    const build=(c,dst)=>{const src=c.createBufferSource();src.buffer=buf;
+    const hp=c.createBiquadFilter();hp.type='highpass';hp.frequency.value=170;hp.Q.value=0.7;
+    const mud=c.createBiquadFilter();mud.type='peaking';mud.frequency.value=320;mud.Q.value=1;mud.gain.value=-3;
+    const pres=c.createBiquadFilter();pres.type='peaking';pres.frequency.value=2800;pres.Q.value=0.9;pres.gain.value=4;
+    const air=c.createBiquadFilter();air.type='highshelf';air.frequency.value=6500;air.gain.value=-2;
+    const comp=c.createDynamicsCompressor();comp.threshold.value=-22;comp.knee.value=8;comp.ratio.value=3.5;comp.attack.value=0.004;comp.release.value=0.18;
+    const out=c.createGain();out.gain.value=1.25;
+    const lim=c.createDynamicsCompressor();lim.threshold.value=-2;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=0.001;lim.release.value=0.05;
+    src.connect(hp);hp.connect(mud);mud.connect(pres);pres.connect(air);air.connect(comp);comp.connect(out);out.connect(lim);lim.connect(dst);return src};
+    let played=false;
+    const playNow=(b,dur,off)=>{if(played)return;played=true;
+      const go=()=>{let p;if(b){p=ctx.createBufferSource();p.buffer=b;p.connect(ctx.destination);p.start(ctx.currentTime+0.05)}else{p=build(ctx,ctx.destination);p.start(ctx.currentTime+0.05,off,dur)}
+        VN.aud=Date.now();setTimeout(done,dur*1000+250)};
+      if(ctx.state!=='running')ctx.resume().then(go,go);else go()};
+    /* (2026-12-20) the whole sound chain is first made ready (in a split second, before playing), then the sudden jolts are
+       softened on the finished sound, so nothing after it can bring them back; if that fails it plays as before */
+    try{const OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext,sr=ctx.sampleRate;
+      if(!OAC)throw 0;const oc=new OAC(1,Math.ceil((playDur+0.1)*sr),sr);const s=build(oc,oc.destination);s.start(0,s0/t.rate,playDur);
+      const fb=setTimeout(()=>{if(!played){dbg('voice note: sound preparation slow — playing as before');playNow(null,playDur,s0/t.rate)}},1500);
+      oc.startRendering().then(rb=>{clearTimeout(fb);if(played)return;const sp=vnSoftPeaks(rb.getChannelData(0),sr);
+        if(sp)dbg('voice note: sudden loud jolts softened ('+sp.lowMs+' ms lowered, words as loud as before)');playNow(rb,rb.duration,0)},
+        e=>{clearTimeout(fb);playNow(null,playDur,s0/t.rate)})
+    }catch(e){playNow(null,playDur,s0/t.rate)}
+  }catch(e){dbg('voice note: could not play the prepared voice '+e);done()}})}
 const _playVNT=play;
 play=function(u){if(VNT.active)return;return _playVNT.apply(this,arguments)};   // nothing from the live talk goes into the recording
 const _toolVNT=tool;
@@ -6648,6 +6686,7 @@ tool=async function(n,a){
 async function vnRecordPrepared(t,who){
   VN.phase='tts';VNT.active=true;
   const MA=plug('MayraAccess');
+  try{if(ctx&&ctx.state!=='running')ctx.resume().catch(function(){})}catch(e){}   /* (2026-12-20) wake the sound engine now, not after WhatsApp's mic is already recording */
   const finish=function(res){VN.phase='';VN.locked=false;VNT.active=false;VN.app='';setTimeout(function(){vnMicRestore()},300);dbg('voice note: '+(res.ok?'sent to '+who:'not sent: '+(res.error||res.status)));return res};
   let arm=null;const _a0=Date.now();try{arm=await vnArm(MA)}catch(e){}
   dbg('VOICE TIMING: pressing and locking the mic took '+(Date.now()-_a0)+' ms');
