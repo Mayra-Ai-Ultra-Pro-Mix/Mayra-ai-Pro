@@ -62,7 +62,7 @@ public final class RemoteCore {
         }
         return b.toString();
     }
-    static boolean hidden, digits;   // for the log only (what was cleaned in the last message)
+    static boolean hidden, digits, spaced;   // for the log only (what was cleaned in the last message)
     public static String why = "";   // for the log only: why the last "#M" message was not taken (never the code itself)
 
     static String norm(String code) {
@@ -129,7 +129,7 @@ public final class RemoteCore {
     /* the heart of it: what to do with one incoming message of one chat */
     public static Decision decide(Store st, String chat, String text, long now) {
         if (!"1".equals(st.get("rm_on", "")) || !hasCode(st) || text == null) return new Decision(Decision.IGNORE, null, 0);
-        hidden = false; digits = false; why = "";
+        hidden = false; digits = false; spaced = false; why = "";
         String t = clean(text).trim();
         boolean tagged = t.matches("(?is)^#\\s*m([\\s:;\\-–—.,=>].*|$)");
         long until = sessionUntil(chat, now);
@@ -143,6 +143,19 @@ public final class RemoteCore {
         String rest = t.replaceFirst("(?is)^#\\s*m\\s*", "").replaceFirst("^[:;\\-–—.,=>]+\\s*", "").trim();
         String first = rest.isEmpty() ? "" : rest.split("\\s+")[0];
         String after = rest.length() > first.length() ? rest.substring(first.length()).trim() : "";
+        /* (2026-12-21) the keyboard split his code with a space ("Mayra" + the rest, 5 letters of 17): the first 1..6 words are
+           also tried joined together; whatever follows is his question */
+        if (!codeOk(st, first)) {
+            String[] w = rest.split("\\s+"); StringBuilder j = new StringBuilder();
+            for (int k = 0; k < w.length && k < 6; k++) {
+                j.append(w[k]);
+                if (k > 0 && codeOk(st, j.toString())) {
+                    first = j.toString(); StringBuilder af = new StringBuilder();
+                    for (int q = k + 1; q < w.length; q++) af.append(af.length() > 0 ? " " : "").append(w[q]);
+                    after = af.toString(); spaced = true; break;
+                }
+            }
+        }
         if (until > 0) {
             if (isEnd(rest)) { endSession(chat); return new Decision(Decision.END, null, 0); }
             if (codeOk(st, first)) return after.isEmpty() ? new Decision(Decision.START, null, until) : new Decision(Decision.CMD, after, until);
@@ -162,7 +175,7 @@ public final class RemoteCore {
         }
         fail(st, now);
         String want = st.get("rm_len", "");
-        why = "wrong code (" + norm(first).length() + " letters" + (want.isEmpty() ? "" : ", the saved code has " + want) + (hidden ? "; hidden marks were removed" : "") + (digits ? "; Urdu/Hindi digits were changed to 0-9" : "") + ")";
+        why = "wrong code (" + norm(first).length() + " letters" + (rest.split("\\s+").length > 1 ? ", " + rest.split("\\s+").length + " words after #M" : "") + (want.isEmpty() ? "" : ", the saved code has " + want) + (hidden ? "; hidden marks were removed" : "") + (digits ? "; Urdu/Hindi digits were changed to 0-9" : "") + ")";
         return new Decision(Decision.IGNORE, null, 0);
     }
 
