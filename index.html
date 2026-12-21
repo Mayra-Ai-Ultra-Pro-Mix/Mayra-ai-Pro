@@ -11306,7 +11306,9 @@ cap=function(role,text){const r=_capLPS.apply(this,arguments);
   #rmC .sw.on{background:#3ddc84}#rmC .sw.on:after{left:25px}
   #rmC .ok{color:#7dffb0}#rmC .no{color:#ff9aa8}#rmC .mut{color:#ffffffa0;font-weight:500;font-size:13px}
   #rmC .pr{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:14px}
-  #rmC .lg{max-height:200px;overflow:auto;background:#000;border-radius:12px;padding:8px 10px;font:500 12.5px/1.5 system-ui;color:#ffffffc8}
+  #rmC .lg{max-height:200px;overflow:auto;background:#000;border-radius:12px;padding:8px 10px;font:500 12.5px/1.5 system-ui;color:#ffffffc8;-webkit-user-select:text;user-select:text}
+  #rmC .lg *{-webkit-user-select:text;user-select:text}
+  #rmC .lgb{display:flex;gap:8px}#rmC .lgb .b2{flex:1}
   #rmC .msg{min-height:20px;margin-top:6px;font-size:13.5px}
   #rmC .grid{display:grid;grid-template-columns:repeat(3,34px);gap:6px;margin:8px 0}
   #rmC .grid span{width:34px;height:34px;border-radius:50%;border:1.5px solid #ffcf4a88;display:flex;align-items:center;justify-content:center;font:800 14px system-ui;color:#ffd77a}`;
@@ -11346,6 +11348,7 @@ cap=function(role,text){const r=_capLPS.apply(this,arguments);
       ${P(st.notif,'Notification Access','Kholo','pn')}${P(st.access,'Accessibility','Kholo','pa')}${P(st.sms&&st.contacts,'SMS + Contacts','Ijazat Do','ps')}${P(st.files,'All Files Access (Voice Sunne Ke Liye)','Kholo','pf')}${P(st.locAlways,'Location — Hamesha (Location Bhejne Ke Liye)',st.location?'Hamesha Chunein':'Ijazat Do','pl')}
       <div class="pr"><span class="mut">Battery: Mayra Ko "Unrestricted" Rakhein</span><button class="b2" data-a="pb">Kholo</button></div>
       <h4>📜 Remote Log</h4><div class="lg">${lg}</div>
+      <div class="lgb"><button class="b2" data-a="lgc">📋 Copy Log</button><button class="b2" data-a="lgs">📤 Share Log</button></div>
       <button class="b2" data-a="rst" style="margin-top:14px;color:#ff9aa8">🗑 Sab Mitao (Code, Lock, Log)</button>`);
     const q=a=>C.querySelector(`[data-a=${a}]`);
     const lk=$('rmLk');lk.value=st.lockKind||'none';const shp=()=>{$('rmPg').style.display=lk.value==='pattern'?'block':'none';$('rmLs').style.display=lk.value==='none'?'none':'block'};lk.onchange=shp;shp();
@@ -11359,6 +11362,9 @@ cap=function(role,text){const r=_capLPS.apply(this,arguments);
     const N=()=>plug('MayraNotify'),A=()=>plug('MayraAccess');
     const on=(a,f)=>{const b=q(a);if(b)b.onclick=async()=>{try{await f()}catch(e){}setTimeout(main,1500)}};
     on('pn',()=>N().openListenerSettings());on('pa',()=>A().openSettings());on('ps',()=>R.askPerms());on('pf',()=>R.openFiles());on('pl',()=>R.askLocation());on('pb',()=>N().openBattery());
+    const lgTxt=()=>'Mayra Remote Log\n'+((st.log||[]).map(o=>new Date(o.t).toLocaleString()+' · '+(o.chat||'')+' — '+(o.what||'')).join('\n')||'(Khali)');   // (2026-12-21) the whole log, not only the 15 shown
+    q('lgc').onclick=()=>{try{copyText(lgTxt())}catch(e){}};
+    q('lgs').onclick=()=>{try{bldShare(lgTxt())}catch(e){}};
     q('rst').onclick=async()=>{if(!confirm('Mayra Remote Ka Sab Kuch Mitayein?'))return;try{await R.reset()}catch(e){}try{localStorage.removeItem('mayra_rm_dev')}catch(e){}C.classList.remove('on');C.innerHTML=''}}
   function open(){C.classList.add('on');let d=false;try{d=localStorage.getItem('mayra_rm_dev')==='1'}catch(e){}if(d)main();else pwScreen()}
   /* 10 taps on the name only (each within 1.2 s of the last) */

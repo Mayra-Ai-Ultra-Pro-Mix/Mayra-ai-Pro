@@ -145,6 +145,7 @@ public final class MayraRemote {
             if (r != null && r.length > 0) { rep = a.actionIntent; ris = r; break; }
         }
         if (rep != null) synchronized (REPLY) { REPLY.put(chat, new Object[]{rep, ris}); }
+        if (isWa(pkg)) try { String j = jidFrom(sbn, n, x); if (j != null) sp(ctx).edit().putString("rm_jid|" + chat, j).apply(); } catch (Throwable ignored) {}
 
         RemoteCore.Decision d = RemoteCore.decide(store(ctx), chat, text, now);
         if (d.kind == RemoteCore.Decision.IGNORE) {
@@ -220,13 +221,14 @@ public final class MayraRemote {
             if (full.trim().isEmpty()) full = "👍";
             boolean wantVoice = "1".equals(sp(c).getString("rm_voice", "")) && isWa(pkg) && (voiceIn || ans.optBoolean("voice", false));
             if (wantVoice) {
-                String err = sendVoice(c, pkg, who, text.isEmpty() ? full : text);
+                String err = sendVoice(c, pkg, chat, who, text.isEmpty() ? full : text);
                 if (err == null) {
-                    log(c, who, "asked: " + clip(d.command) + " → voice sent");
+                    log(c, who, "asked: " + clip(d.command) + " → voice sent (" + VSTEP + ")");
                     if (extra.length() > 0) reply(c, chat, extra.toString());
                     return;
                 }
                 full = full + "\n(🎤 Voice Nahi Ja Saki: " + err + ")";
+                log(c, who, "voice not sent: " + err + (VSTEP.isEmpty() ? "" : " (" + VSTEP + ")"));
             }
             reply(c, chat, full);
             log(c, who, "asked: " + clip(voiceIn ? "🎤 voice" : d.command) + " → " + clip(full));
@@ -293,6 +295,10 @@ public final class MayraRemote {
             String sys = "You are Mayra, the AI on the phone of your developer and owner RJ Bilal" + (uname.isEmpty() ? "" : " (" + uname + ")") + ". " +
                 "His phone is at home. He is away and writes to you from a friend's WhatsApp / SMS, inside a private session he opened with his secret code. " +
                 "Answer him briefly (at most 6 short lines), warmly, in the SAME language and script he uses (Roman Urdu if he writes Roman Urdu). " +
+                "Always address him with respect as \"Bilal Sir\" or \"Sir\" (for example \"Ji Bilal Sir\", \"Ji Sir\", \"Sir, ...\"); never call him bhai, yaar or boss. " +
+                "You CAN answer in your own voice: when he asks for a voice / voice note / audio / awaaz mein, set voice true and write reply as the exact words you will say aloud " +
+                "(plain spoken words, no emojis, no links, no lists); the app sends it as a voice message to him in this same chat. Never say you cannot send a voice. " +
+                "Everything you answer goes back ONLY to him, in this same chat; the actions reply and sms are only for other people, and only when he clearly asks for that. " +
                 "You can only: tell him what is below (calls, messages, battery, internet, time), send an SMS for him, reply to someone's WhatsApp/SMS notification for him, look up a contact's number, " +
                 "send the phone's location, ring the phone loudly (to find it, even on silent), lock the screen, switch Do Not Disturb on/off (calls and messages stay silent; internet stays on), " +
                 "power the phone off (ALWAYS needs his yes first — the app asks him itself), and look up fresh news / weather / scores / prices on the internet (action search). " +
@@ -302,7 +308,7 @@ public final class MayraRemote {
                 "PHONE NOW: " + phoneState(c) + "\nRECENT NOTIFICATIONS (newest first):\n" + recentList(chat) +
                 "\nReply ONLY as JSON: {\"reply\":\"text for him\",\"voice\":false,\"actions\":[{\"do\":\"sms\",\"to\":\"name or number\",\"text\":\"...\"},{\"do\":\"reply\",\"to\":\"person name as in the notifications\",\"text\":\"...\"},{\"do\":\"contact\",\"name\":\"...\"},{\"do\":\"location\"},{\"do\":\"ring\"},{\"do\":\"ring_stop\"},{\"do\":\"lock\"},{\"do\":\"dnd_on\"},{\"do\":\"dnd_off\"},{\"do\":\"power_off\"},{\"do\":\"search\",\"q\":\"what to look up, in English\"}]} " +
                 "(for search, power_off, location, ring: keep reply short like \"Dekh Rahi Hoon\" — the app adds the result). " +
-                "(actions may be empty; set voice true only if he asks for a voice answer).";
+                "(actions may be empty; set voice true when he asks for a voice answer, false otherwise).";
             JSONObject body = new JSONObject();
             JSONObject si = new JSONObject(); JSONArray sp0 = new JSONArray(); JSONObject st = new JSONObject(); st.put("text", sys); sp0.put(st); si.put("parts", sp0); body.put("systemInstruction", si);
             JSONArray contents = new JSONArray(); JSONObject u = new JSONObject(); u.put("role", "user"); JSONArray parts = new JSONArray();
@@ -559,20 +565,24 @@ public final class MayraRemote {
     }
 
     /* ---------------- her answer as a voice (an audio file in her own voice) ---------------- */
-    static String sendVoice(Context c, String pkg, String who, String text) {
+    static volatile String VSTEP = "";   // (2026-12-21) how the voice went, for the log
+
+    static String sendVoice(Context c, String pkg, String chat, String who, String text) {
+        VSTEP = "";
+        String jid = waJid(c, chat, who);
+        if (jid == null) return "Is Chat Ka Pakka Number Nahi Mila — Ghalat Jagah Bhejne Ke Bajaye Likh Kar Jawab Diya";
+        VSTEP = "number from " + JSRC;
         byte[] pcm = tts(c, text);
         if (pcm == null) return "Mayra Ki Awaaz Nahi Ban Saki (" + lastCode + ")";
         File f = new File(c.getCacheDir(), "mayra_remote_" + System.currentTimeMillis() + ".m4a");
         if (!toM4a(pcm, 24000, f)) return "Awaaz Ki File Nahi Bani";
-        String jid = jid(c, who);
-        if (jid == null) return "Is Chat Ka Number Nahi Mila";
         KeyguardManager km = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
         boolean wasLocked = km != null && km.isKeyguardLocked();
         PowerManager.WakeLock wl = null;
         try {
             PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
             wl = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "mayra:remote");
-            wl.acquire(40000);
+            wl.acquire(45000);
             if (MayraAccessService.instance == null) return "Accessibility Band Hai";
             if (wasLocked) {
                 String u = unlock(c);
@@ -585,23 +595,188 @@ public final class MayraRemote {
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             c.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             c.startActivity(i);
-            boolean sent = false;
-            for (int k = 0; k < 24 && !sent; k++) { Thread.sleep(500); sent = clickSend(pkg); }
+            String err = shareFlow(new LiveScreen(pkg), who, jid);
             Thread.sleep(1500);
             MayraAccessService.global("home");
             if (wasLocked) { Thread.sleep(400); MayraAccessService.global("lock"); }
-            return sent ? null : "WhatsApp Ka Send Button Nahi Mila";
+            return err;
         } catch (Throwable e) {
+            try { MayraAccessService.global("home"); } catch (Throwable ignored) {}
             if (wasLocked) try { MayraAccessService.global("lock"); } catch (Throwable ignored) {}
             return "Ghalti: " + e.getMessage();
         } finally { try { if (wl != null && wl.isHeld()) wl.release(); } catch (Exception ignored) {} }
     }
 
-    static String jid(Context c, String who) {
+    /* (2026-12-21) the share screens, as a small interface so the steps can be tested off the phone */
+    interface Screen {
+        List<String[]> nodes();                  // {text, desc, viewId, editable "1"/"0", clickable "1"/"0"} of the active WhatsApp window; null = not WhatsApp
+        boolean click(String[] node);
+        boolean setText(String[] node, String t);
+        void back();
+        void sleep(long ms);
+    }
+
+    static String norm(String t) { return t == null ? "" : t.replaceAll("[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]", "").replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT); }
+    static boolean isMetaAi(String[] n) { return (n[0] + " " + n[1]).toLowerCase(Locale.ROOT).contains("meta ai"); }
+    static boolean isPicker(List<String[]> l) {
+        for (String[] n : l) { String t = norm(n[0]); if (t.matches("^send to( ?(…|\\.\\.\\.))?$") || t.equals("frequently contacted") || t.equals("recent chats")) return true;   // the list's title — not the "Send to Sim?" box
+            if (n[2].endsWith(":id/contact_picker") || n[2].contains("contactpicker")) return true; }
+        return false;
+    }
+    static boolean isSendButton(String[] n, String pkg) {
+        String t = norm(n[0]), d = norm(n[1]);
+        if (n[2].equals(pkg + ":id/send") || n[2].equals(pkg + ":id/send_btn")) return true;
+        if (n[2].equals("android:id/button1") && t.equals("send")) return true;   // the "Send to Sim?" box
+        return t.equals("send") || d.equals("send");                              // exactly "Send" — never "Send to…"
+    }
+    static boolean shows(List<String[]> l, String who) {
+        String w = norm(who); if (w.isEmpty()) return false;
+        for (String[] n : l) { if (n[3].equals("1")) continue; String t = norm(n[0]), d = norm(n[1]);
+            if (t.equals(w) || d.equals(w) || t.matches(".*\\b" + java.util.regex.Pattern.quote(w) + "\\b.*") && t.length() <= w.length() + 24) return true; }
+        return false;
+    }
+    static String header(List<String[]> l) {
+        for (String[] n : l) if (n[2].endsWith(":id/conversation_contact_name")) return n[0];
+        return null;
+    }
+
+    static String shareFlow(Screen sc, String who, String jid) {
+        boolean pickerSeen = false, picked = false;
+        for (int k = 0; k < 30; k++) {
+            sc.sleep(500);
+            List<String[]> l = sc.nodes(); if (l == null || l.isEmpty()) continue;
+            if (isPicker(l)) {
+                pickerSeen = true;
+                if (picked) continue;   // the choice is being made, wait
+                VSTEP += ", WhatsApp showed its 'Send to' list";
+                String r = pickRecipient(sc, who);
+                if (r != null) { backOut(sc); return r; }
+                picked = true; continue;
+            }
+            String[] send = null; for (String[] n : l) if (isSendButton(n, PKG_OF(l))) { send = n; break; }
+            if (send == null) continue;
+            for (String[] n : l) if (isMetaAi(n)) { backOut(sc); return "Meta AI Ki Screen Khul Gayi — Kuch Nahi Bheja"; }
+            String h = header(l);
+            if (h != null && !norm(h).equals(norm(who))) { backOut(sc); return "Ghalat Chat Khul Gayi (" + h + ") — Kuch Nahi Bheja"; }
+            if (pickerSeen && !shows(l, who)) { backOut(sc); return "Sahi Chat Ki Tasdeeq Nahi Hui — Kuch Nahi Bheja"; }
+            for (String[] n : l) if (n[2].matches(".*:id/(recipients?(_text|_name)?|contact_name_list)") && !norm(n[0]).isEmpty() && !shows(java.util.Collections.singletonList(n), who)) {
+                backOut(sc); return "WhatsApp Kisi Aur (" + n[0] + ") Ko Bhej Raha Tha — Kuch Nahi Bheja"; }
+            if (!sc.click(send)) continue;
+            VSTEP += pickerSeen ? ", chose \"" + who + "\" there and sent" : ", WhatsApp opened this chat itself and it was sent";
+            return null;
+        }
+        backOut(sc);
+        return pickerSeen ? "WhatsApp Ki 'Send To' List Se Sahi Chat Nahi Chun Saki — Kuch Nahi Bheja" : "WhatsApp Ka Send Button Nahi Mila — Kuch Nahi Bheja";
+    }
+    static String PKG = "com.whatsapp";
+    static String PKG_OF(List<String[]> l) { for (String[] n : l) { int i = n[2].indexOf(":id/"); if (i > 0 && !n[2].startsWith("android:")) return n[2].substring(0, i); } return PKG; }
+
+    /* WhatsApp's "Send to…" list: search the exact chat name, tap only that one row, then its Send */
+    static String pickRecipient(Screen sc, String who) {
+        String w = norm(who);
+        List<String[]> l = sc.nodes(); if (l == null) return "WhatsApp Band Ho Gaya";
+        String[] search = null;
+        for (String[] n : l) if (norm(n[1]).equals("search") || n[2].endsWith(":id/menuitem_search")) { search = n; break; }
+        if (search == null) return "'Send To' List Mein Search Nahi Mila — Kuch Nahi Bheja";
+        sc.click(search); sc.sleep(800);
+        l = sc.nodes(); if (l == null) return "WhatsApp Band Ho Gaya";
+        String[] box = null; for (String[] n : l) if (n[3].equals("1")) { box = n; break; }
+        if (box == null || !sc.setText(box, who)) return "'Send To' Search Mein Naam Nahi Likh Saki — Kuch Nahi Bheja";
+        String[] hit = null; int hits = 0;
+        for (int k = 0; k < 6 && hit == null; k++) {
+            sc.sleep(500); l = sc.nodes(); if (l == null) continue; hits = 0;
+            for (String[] n : l) { if (n[3].equals("1") || isMetaAi(n)) continue;
+                if (norm(n[0]).equals(w)) { hits++; if (hit == null) hit = n; } }
+            if (hits > 1) return "\"" + who + "\" Naam Ki " + hits + " Chats Hain — Ghalti Se Bachne Ke Liye Kuch Nahi Bheja";
+        }
+        if (hit == null) return "'Send To' List Mein \"" + who + "\" Nahi Mila — Kuch Nahi Bheja";
+        if (!sc.click(hit)) return "\"" + who + "\" Par Tap Nahi Hua — Kuch Nahi Bheja";
+        sc.sleep(700);
+        l = sc.nodes(); if (l == null) return "WhatsApp Band Ho Gaya";
+        String[] fab = null; for (String[] n : l) if (norm(n[1]).equals("send") || n[2].endsWith(":id/send")) { fab = n; break; }
+        if (fab == null) return "\"" + who + "\" Chuna, Magar Send Ka Teer Nahi Mila — Kuch Nahi Bheja";
+        if (!shows(l, who)) return "Chuni Hui Chat Ki Tasdeeq Nahi Hui — Kuch Nahi Bheja";
+        return sc.click(fab) ? null : "Send Ka Teer Dab Nahi Saka — Kuch Nahi Bheja";
+    }
+
+    static void backOut(Screen sc) { for (int k = 0; k < 3; k++) { sc.back(); sc.sleep(350); } }
+
+    /* the real screen, through Mayra's Accessibility service */
+    static final class LiveScreen implements Screen {
+        final String pkg; List<AccessibilityNodeInfo> live = new ArrayList<>(); List<String[]> out = new ArrayList<>();
+        LiveScreen(String pkg) { this.pkg = pkg; PKG = pkg; }
+        public List<String[]> nodes() {
+            live = new ArrayList<>(); out = new ArrayList<>();
+            MayraAccessService s = MayraAccessService.instance; if (s == null) return null;
+            AccessibilityNodeInfo root = s.getRootInActiveWindow(); if (root == null) return null;
+            CharSequence rp = root.getPackageName(); if (rp == null || !pkg.equals(rp.toString())) return null;
+            walk(root, 0); return out;
+        }
+        void walk(AccessibilityNodeInfo n, int depth) {
+            if (n == null || depth > 40 || out.size() > 600) return;
+            if (n.isVisibleToUser()) {
+                live.add(n);
+                out.add(new String[]{cs(n.getText()), cs(n.getContentDescription()), n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName(),
+                        n.isEditable() ? "1" : "0", n.isClickable() ? "1" : "0"});
+            }
+            for (int i = 0; i < n.getChildCount(); i++) walk(n.getChild(i), depth + 1);
+        }
+        AccessibilityNodeInfo at(String[] node) { for (int i = 0; i < out.size(); i++) if (out.get(i) == node) return live.get(i); return null; }
+        public boolean click(String[] node) {
+            AccessibilityNodeInfo t = at(node);
+            for (int k = 0; t != null && !t.isClickable() && k < 4; k++) t = t.getParent();
+            return t != null && t.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        public boolean setText(String[] node, String txt) {
+            AccessibilityNodeInfo t = at(node); if (t == null) return false;
+            t.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+            Bundle b = new Bundle(); b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, txt);
+            return t.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+        }
+        public void back() { MayraAccessService.global("back"); }
+        public void sleep(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) {} }
+    }
+
+    /* the WhatsApp number of THIS chat: the one WhatsApp put in its own notification, else one exact saved contact */
+    static volatile String JSRC = "";
+    static final java.util.regex.Pattern JID = java.util.regex.Pattern.compile("(\\d{8,15})@s\\.whatsapp\\.net");
+    static String jidIn(Object o) {
+        if (o == null) return null; java.util.regex.Matcher m = JID.matcher(o.toString());
+        return m.find() ? m.group(1) + "@s.whatsapp.net" : null;
+    }
+    static String jidFrom(StatusBarNotification sbn, Notification n, Bundle x) {
+        String j = jidIn(sbn.getTag()); if (j != null) return j;
+        if (Build.VERSION.SDK_INT >= 26) { j = jidIn(n.getShortcutId()); if (j != null) return j; }
+        try {
+            Parcelable[] msgs = x.getParcelableArray(Notification.EXTRA_MESSAGES);
+            if (msgs != null) for (int i = msgs.length - 1; i >= 0; i--) if (msgs[i] instanceof Bundle) {
+                Bundle m = (Bundle) msgs[i]; Object pe = m.get("sender_person");
+                if (pe instanceof android.app.Person) {
+                    android.app.Person p = (android.app.Person) pe;
+                    j = jidIn(p.getKey()); if (j == null) j = jidIn(p.getUri());
+                    if (j == null && p.getUri() != null && p.getUri().startsWith("tel:")) { String d = p.getUri().replaceAll("[^0-9]", ""); if (d.length() >= 8) j = d + "@s.whatsapp.net"; }
+                    if (j != null) return j;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return jidIn(sbn.getKey());
+    }
+    static String waJid(Context c, String chat, String who) {
+        String s = sp(c).getString("rm_jid|" + chat, "");
+        if (!s.isEmpty()) { JSRC = "WhatsApp's own notification"; return s; }
         String d = who.replaceAll("[^0-9]", "");
-        if (d.length() < 7) { List<String[]> l = contacts(c, who); if (l == null || l.isEmpty()) return null; d = l.get(0)[1].replaceAll("[^0-9+]", ""); }
-        d = d.replace("+", "");
-        if (d.startsWith("00")) d = d.substring(2);
+        if (d.length() < 7) {
+            List<String[]> l = contacts(c, who); if (l == null) return null;
+            java.util.HashSet<String> nums = new java.util.HashSet<>(); String one = null;
+            for (String[] e : l) if (norm(e[0]).equals(norm(who))) { String k = e[1].replaceAll("[^0-9+]", ""); if (nums.add(k.replaceAll("[^0-9]", ""))) one = k; }
+            if (nums.size() != 1) return null;        // none, or two numbers saved under this name: never guess
+            d = one; JSRC = "the one contact saved as \"" + who + "\"";
+        } else JSRC = "the chat's own number";
+        return jid(c, d);
+    }
+    static String jid(Context c, String num) {
+        String d = num.replace("+", "").replaceAll("[^0-9]", "");
+        if (num.trim().startsWith("00")) d = d.substring(2);
         else if (d.startsWith("0")) {
             String iso = "";
             try { TelephonyManager tm = (TelephonyManager) c.getSystemService(Context.TELEPHONY_SERVICE); iso = tm.getSimCountryIso().toLowerCase(Locale.ROOT); } catch (Exception ignored) {}
@@ -739,7 +914,7 @@ public final class MayraRemote {
             SharedPreferences n = MayraNotifyService.prefs(c);
             JSONObject body = new JSONObject();
             JSONArray contents = new JSONArray(); JSONObject cc = new JSONObject(); JSONArray parts = new JSONArray(); JSONObject p = new JSONObject();
-            p.put("text", "Say this in a sweet, warm, natural young woman's voice, like a caring friend: " + line);
+            p.put("text", line.replaceAll("https?://\\S+", "").replaceAll("[\\p{So}\\p{Cn}]", "").trim());   // (2026-12-21) only the words: a style line in front was read aloud in English
             parts.put(p); cc.put("parts", parts); contents.put(cc); body.put("contents", contents);
             JSONObject gc = new JSONObject(); JSONArray mod = new JSONArray(); mod.put("AUDIO"); gc.put("responseModalities", mod);
             JSONObject spc = new JSONObject(); JSONObject vc = new JSONObject(); JSONObject pv = new JSONObject();
