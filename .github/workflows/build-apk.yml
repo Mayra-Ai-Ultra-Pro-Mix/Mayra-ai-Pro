@@ -1,21 +1,32 @@
 name: Build Mayra APK
 on:
   workflow_dispatch:
+    inputs:
+      publish_update:
+        description: "Send this APK to all users as an in-app update (Software Update)"
+        type: boolean
+        default: false
+      notes:
+        description: "What is new (shown in the app's update screen)"
+        type: string
+        default: ""
+permissions:
+  contents: write
 env:
   APP_VERSION: "1.7"
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Install Pillow (for the app icon)
@@ -26,6 +37,27 @@ jobs:
           cp index.html www/index.html
           if [ -d themes ]; then cp -r themes www/themes; fi
           if [ -d guide ]; then cp -r guide www/guide; fi
+          # (2026-12-17) Software Update: what this APK carries, so the app can compare it with the repo later
+          python3 - <<'PYEOF'
+          import hashlib, json, os
+          def blob(p):
+              d = open(p, 'rb').read()
+              return hashlib.sha1(b'blob %d\0' % len(d) + d).hexdigest()
+          files = {}
+          for top in ['index.html', 'themes', 'guide']:
+              if os.path.isfile(top):
+                  files[top] = blob(top)
+              elif os.path.isdir(top):
+                  for r, ds, fs in os.walk(top):
+                      for f in fs:
+                          p = os.path.join(r, f).replace(os.sep, '/')
+                          files[p] = blob(p)
+          info = {'repo': os.environ.get('GITHUB_REPOSITORY', ''), 'branch': os.environ.get('GITHUB_REF_NAME', 'main'),
+                  'apkCode': int(os.environ.get('GITHUB_RUN_NUMBER', '0')) + 100, 'apkName': os.environ.get('APP_VERSION', ''),
+                  'files': files}
+          json.dump(info, open('www/mayra-build.json', 'w'))
+          print('mayra-build.json written:', len(files), 'files, repo', info['repo'], 'branch', info['branch'])
+          PYEOF
       - name: Install Capacitor
         run: npm install --legacy-peer-deps
       - name: Install plugins (each one optional)
@@ -54,10 +86,34 @@ jobs:
           # Gradle downloads its build libraries from Google and Maven Central. If a download fails, the build
           # waits and tries again (up to three times, with fresh downloads), and prints the first errors each time.
           gradle_build() {
+            # (2026-12-11) Maven Central answered "429 Too Many Requests" to GitHub's machines. Google's copy of Maven
+            # Central is put FIRST for every part of the build (also the plugins that list their own repositories),
+            # so the libraries come from Google and Maven Central is only the last resort.
+            mkdir -p ~/.gradle/init.d
+            printf '%s\n' \
+              "def gcs = 'https://maven-central.storage-download.googleapis.com/maven2/'" \
+              "allprojects {" \
+              "  buildscript { repositories { maven { url gcs } } }" \
+              "  repositories { maven { url gcs } }" \
+              "}" > ~/.gradle/init.d/mayra-mirror.gradle
             export GRADLE_OPTS="-Dorg.gradle.internal.http.connectionTimeout=180000 -Dorg.gradle.internal.http.socketTimeout=180000"
             ./gradlew assembleDebug --no-daemon > ../gradle-debug.log 2>&1 && return 0
             echo "GRADLE: try 1 failed. The first errors are:"
             grep -m 12 -i -B1 -A2 "could not\|failed\|error:" ../gradle-debug.log || true
+            # an ad network library that cannot be downloaded must not stop the whole app:
+            # drop only that network (the app and the other ads keep working) and build again at once
+            dropped=0
+            for net in chartboost inmobi unity; do
+              if grep -qi "could not find com\.$net\|could not find .*mediation:$net\|> com\.google\.ads\.mediation:$net\|library \[com\.google\.ads\.mediation:$net\|library \[com\.$net" ../gradle-debug.log; then
+                sed -i -E "/com\.$net|mediation:$net/Id" app/build.gradle; dropped=1
+                echo "AD NETWORK SKIPPED: $net (its library could not be downloaded)"
+              fi
+            done
+            if [ $dropped = 1 ]; then
+              ./gradlew assembleDebug --no-daemon > ../gradle-debug.log 2>&1 && return 0
+              echo "GRADLE: still failing after skipping the ad network. The first errors are:"
+              grep -m 12 -i -B1 -A2 "could not\|failed\|error:" ../gradle-debug.log || true
+            fi
             sleep 45
             ./gradlew assembleDebug --no-daemon --refresh-dependencies > ../gradle-debug2.log 2>&1 && return 0
             echo "GRADLE: try 2 failed. The first errors are:"
@@ -74,19 +130,21 @@ jobs:
             python3 - <<'PYEOF' &&
           import os
           MIRROR = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
+          CBOOST = "maven { url 'https://cboost.jfrog.io/artifactory/chartboost-ads/' }"
           for f in ['android/build.gradle', 'android/settings.gradle']:
               if not os.path.exists(f):
                   continue
               s = open(f, encoding='utf-8').read()
               if MIRROR in s:
                   continue
-              s = s.replace('google()', 'google()\n        ' + MIRROR)
+              s = s.replace('google()', 'google()\n        ' + MIRROR + '\n        ' + CBOOST)
               open(f, 'w', encoding='utf-8').write(s)
-              print('mirror repository added to ' + f)
+              print('mirror + Chartboost repositories added to ' + f)
           PYEOF
             (bash add_native_ad.sh || echo "NATIVE AD SKIPPED (build continues without it)") &&
-            sed -i -E "s/compileSdkVersion = [0-9]+/compileSdkVersion = 36/; s/targetSdkVersion = [0-9]+/targetSdkVersion = 36/" android/variables.gradle &&
-            grep -E "compileSdkVersion|targetSdkVersion" android/variables.gradle &&
+            ( ( [ "$SKIP_SPEECH" != "1" ] && bash add_speech.sh ) || echo "SPEECH ADD-ON SKIPPED (build continues; Hi Mayra wake stays off)" ) &&
+            sed -i -E "s/minSdkVersion = [0-9]+/minSdkVersion = 24/; s/compileSdkVersion = [0-9]+/compileSdkVersion = 36/; s/targetSdkVersion = [0-9]+/targetSdkVersion = 36/" android/variables.gradle &&
+            grep -E "minSdkVersion|compileSdkVersion|targetSdkVersion" android/variables.gradle &&
             sed -i "s/versionCode 1/versionCode $((GITHUB_RUN_NUMBER+100))/" android/app/build.gradle &&
             sed -i "s/versionName \"1.0\"/versionName \"${APP_VERSION}\"/" android/app/build.gradle &&
             node patch-manifest.js "$1" &&
@@ -98,10 +156,19 @@ jobs:
             (cd android && chmod +x gradlew && gradle_build)
           }
           built=0
-          for mode in native access plain; do
-            if attempt $mode; then built=1; echo "BUILT with mode=$mode"; break; fi
+          # native-noupd = native without the Software Update part (only if that part ever fails to build)
+          for mode in native native-noupd access plain; do
+            if attempt $mode; then built=1; echo "BUILT with mode=$mode"; echo "$mode" > built-mode.txt; break; fi
           done
           if [ $built = 0 ]; then
+            # the "Hi Mayra" speech add-on must never cost the whole build: try once more without it
+            export SKIP_SPEECH=1
+            for mode in native access plain; do
+              if attempt $mode; then built=1; echo "BUILT without the speech add-on, mode=$mode"; break; fi
+            done
+          fi
+          if [ $built = 0 ]; then
+            echo "speech-skipped" > built-mode.txt
             for p in capacitor-call-number @capacitor-community/contacts @anuradev/capacitor-background-mode; do
               npm uninstall "$p" --legacy-peer-deps || true
               for mode in native access plain; do
@@ -126,7 +193,7 @@ jobs:
           mkdir -p aab-out && cp "$AAB" aab-out/Mayra-AI-${APP_VERSION}.aab
           rm -f "$RUNNER_TEMP/mayra.p12"
       - name: Upload the AAB
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v4
         with:
           name: Mayra-AAB
           path: aab-out/
@@ -149,7 +216,38 @@ jobs:
           cp signed.apk $APK
           rm -f "$RUNNER_TEMP/mayra.p12"
           echo "SIGNED with the permanent Mayra key - the certificate fingerprint is printed above"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v4
         with:
           name: Mayra-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish as in-app update (only when "publish_update" was ticked)
+        if: ${{ inputs.publish_update }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          MODE=$(cat built-mode.txt 2>/dev/null || echo unknown)
+          if [ "$MODE" != "native" ]; then
+            echo "NOT PUBLISHED: this APK was built with mode=$MODE (not the full native build), so it is not sent to users."
+            exit 0
+          fi
+          CODE=$((GITHUB_RUN_NUMBER+100))
+          TAG="v${APP_VERSION}-b${CODE}"
+          cp android/app/build/outputs/apk/debug/app-debug.apk Mayra-AI.apk
+          python3 - <<'PYEOF'
+          import hashlib, json, os
+          d = open('Mayra-AI.apk', 'rb').read()
+          code = int(os.environ['GITHUB_RUN_NUMBER']) + 100
+          tag = 'v%s-b%d' % (os.environ['APP_VERSION'], code)
+          info = {'code': code, 'name': os.environ['APP_VERSION'], 'sha256': hashlib.sha256(d).hexdigest(), 'size': len(d),
+                  'notes': os.environ.get('NOTES', ''),
+                  'url': 'https://github.com/%s/releases/download/%s/Mayra-AI.apk' % (os.environ['GITHUB_REPOSITORY'], tag)}
+          json.dump(info, open('apk.json', 'w'))
+          print(info)
+          PYEOF
+          gh release create "$TAG" Mayra-AI.apk apk.json --repo "$GITHUB_REPOSITORY" --title "Mayra AI $APP_VERSION (build $CODE)" --notes "${NOTES:-Mayra AI update}" --latest
+          echo "PUBLISHED $TAG - users now see it in Software Update"
+          # keep only the 3 newest releases
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 50 --json tagName --jq '.[].tagName' | tail -n +4 | while read t; do
+            gh release delete "$t" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          done
