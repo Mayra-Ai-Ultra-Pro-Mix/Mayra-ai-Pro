@@ -13305,17 +13305,29 @@ const _capQT7=cap;cap=function(role,text){if(role==='Mayra'&&live&&qtOn())return
 const _stdQT7=scanTurnDone;scanTurnDone=function(){try{if(QT7.wait&&Date.now()-QT7.at>300){QT7.wait=false;QT7.mute=false}}catch(e){}return _stdQT7.apply(this,arguments)};
 
 /* C — her words appear in the chat when she SAYS them, not seconds before. If she is cut off, the words she never
-   said are not written. (The text comes from Gemini before its sound; the sound is played after what is queued.) */
-const SY7={q:[],turn:0,el:null,elTurn:-1};
-function syWrite(it){try{if(SY7.el&&SY7.elTurn===it.turn&&document.contains(SY7.el)){const tx=SY7.el.querySelector&&SY7.el.querySelector(':scope>.tx');if(tx)tx.textContent+=it.text;else SY7.el.textContent+=it.text;$('log').scrollTop=$('log').scrollHeight;saveChat();return}
-  _capSY7.call(window,'Mayra',it.text);if(cur&&cur.role==='Mayra'){SY7.el=cur.el;SY7.elTurn=it.turn}}catch(e){}}
+   said are not written. (The text comes from Gemini before its sound; the sound is played after what is queued.)
+   (2026-12-21 night, fixed: every piece still goes through the whole app AT ONCE — only its showing on the screen
+   waits. Before, only the first piece ("ٹھیک ہے،") reached the rest of the app, so the "sentence cut off?" check
+   thought she stopped there and asked her to finish — she repeated the whole answer 4–5 times.) */
+const SY7={q:[],due:0,tm:0};
+function sy7Box(el){return (el&&el.querySelector&&el.querySelector(':scope>.tx'))||el}
+function sy7Show(it){try{if(!document.contains(it.el))return;const tx=sy7Box(it.el);tx.textContent+=it.text;$('log').scrollTop=$('log').scrollHeight;saveChat()}catch(e){}}
+/* one queue, shown strictly in order (two timers due at the same moment could swap the pieces) */
+function sy7Tick(){clearTimeout(SY7.tm);SY7.tm=0;const now=Date.now();
+  while(SY7.q.length&&SY7.q[0].due<=now+5)sy7Show(SY7.q.shift());
+  if(SY7.q.length)SY7.tm=setTimeout(sy7Tick,Math.max(10,SY7.q[0].due-Date.now()))}
 const _capSY7=cap;
-cap=function(role,text,cls){try{if(role==='Mayra'&&live&&ctx&&!cls){const ahead=next-ctx.currentTime;
-    if(ahead>0.2||SY7.q.length){const it={text:String(text),turn:SY7.turn,id:0};it.id=setTimeout(function(){SY7.q=SY7.q.filter(x=>x!==it);syWrite(it)},Math.min(12000,Math.max(0,ahead)*1000));SY7.q.push(it);return}
-    const it={text:String(text),turn:SY7.turn};syWrite(it);return}}catch(e){}
-  return _capSY7.apply(this,arguments)};
-const _flushSY7=flush;flush=function(){try{if(SY7.q.length){SY7.q.forEach(x=>clearTimeout(x.id));SY7.q=[];syWrite({text:' …',turn:SY7.turn})}SY7.turn++}catch(e){}return _flushSY7.apply(this,arguments)};
-const _stdSY7=scanTurnDone;scanTurnDone=function(){try{const t=SY7.turn;setTimeout(function(){if(SY7.turn===t&&!SY7.q.length)SY7.turn++},Math.max(0,(ctx?next-ctx.currentTime:0)*1000)+400)}catch(e){}return _stdSY7.apply(this,arguments)};
+cap=function(role,text,cls){
+  if(!(role==='Mayra'&&live&&ctx&&!cls))return _capSY7.apply(this,arguments);
+  const ahead=Math.max(0,next-ctx.currentTime),now=Date.now();
+  const r=_capSY7.apply(this,arguments);          // the whole app sees it now (memory, checks, voice notes …)
+  try{const wait=Math.max(ahead>0.2?ahead*1000:0,SY7.q.length?SY7.due-now:0);
+    if(wait>30&&cur&&cur.role==='Mayra'&&cur.el){const s=String(text||''),tx=sy7Box(cur.el);
+      if(s&&tx.textContent.endsWith(s)){tx.textContent=tx.textContent.slice(0,tx.textContent.length-s.length);   // only the showing waits
+        const due=Math.max(now+Math.min(12000,wait),SY7.due+1);SY7.due=due;
+        SY7.q.push({el:cur.el,text:s,due:due});if(!SY7.tm)SY7.tm=setTimeout(sy7Tick,Math.max(10,SY7.q[0].due-now))}}}catch(e){}
+  return r};
+const _flushSY7=flush;flush=function(){try{clearTimeout(SY7.tm);SY7.tm=0;if(SY7.q.length){const last=SY7.q[SY7.q.length-1];SY7.q=[];sy7Show({el:last.el,text:' …'})}SY7.due=0}catch(e){}return _flushSY7.apply(this,arguments)};
 
 /* E — the app's own little asks (TikTok, Telegram, "train me") wait for a real quiet moment: not while she speaks,
    not while he speaks or waits for an answer. (At 20:54:28 the TikTok ask went in 2 s after he started talking,
