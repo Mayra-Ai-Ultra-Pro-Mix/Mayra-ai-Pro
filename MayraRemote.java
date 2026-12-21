@@ -129,13 +129,14 @@ public final class MayraRemote {
                 if (sender.isEmpty()) return isMine(text);              // his own (or Mayra's) message in the chat
             }
         } catch (Throwable ignored) {}
+        text = RemoteCore.clean(text);                                  // (2026-12-21) hidden marks / other digits out
         if (text.isEmpty() || title.isEmpty()) return false;
         if (isMine(text)) return true;
         long now = System.currentTimeMillis();
         if (msgTime > 0 && now - msgTime > 3 * 60000) return false;     // an old message shown again
         final String chat = (isWa(pkg) ? pkg : "sms") + "|" + title;
         String dk = chat + "|" + text + "|" + msgTime;
-        synchronized (SEEN) { if (SEEN.containsKey(dk)) return RemoteCore.sessionUntil(chat, now) > 0 || text.matches("(?is)^#\\s*m(\\s.*|$)"); SEEN.put(dk, now); if (SEEN.size() > 400) SEEN.clear(); }
+        synchronized (SEEN) { if (SEEN.containsKey(dk)) return RemoteCore.sessionUntil(chat, now) > 0 || text.matches("(?is)^#\\s*m([\\s:;\\-–—.,=>].*|$)"); SEEN.put(dk, now); if (SEEN.size() > 400) SEEN.clear(); }
 
         PendingIntent rep = null; RemoteInput[] ris = null;
         if (n.actions != null) for (Notification.Action a : n.actions) {
@@ -146,8 +147,8 @@ public final class MayraRemote {
 
         RemoteCore.Decision d = RemoteCore.decide(store(ctx), chat, text, now);
         if (d.kind == RemoteCore.Decision.IGNORE) {
-            boolean tagged = text.matches("(?is)^#\\s*m(\\s.*|$)");
-            if (tagged) log(ctx, title, "ignored: a #M message without the right code");
+            boolean tagged = text.matches("(?is)^#\\s*m([\\s:;\\-–—.,=>].*|$)");
+            if (tagged) log(ctx, title, "ignored: " + (RemoteCore.why.isEmpty() ? "a #M message without the right code" : RemoteCore.why));
             return tagged;                                              // a wrong "#M …" is hidden too, never spoken aloud
         }
         final String who = title, fpkg = pkg; final boolean voiceIn = isVoiceNote(text);

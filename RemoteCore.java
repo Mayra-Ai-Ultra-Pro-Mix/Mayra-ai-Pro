@@ -43,7 +43,33 @@ public final class RemoteCore {
 
     public static boolean devOk(String pw) { return pw != null && DEV_HASH.equals(sha("mayra-dev-v1:" + pw)); }
 
-    static String norm(String code) { return code == null ? "" : code.trim().toLowerCase(Locale.ROOT); }
+    /* (2026-12-21) his right code was refused: WhatsApp / the keyboard had added hidden marks or other digits. Now the text is
+       cleaned first: hidden direction marks and zero-width signs go, special spaces become normal spaces, Urdu / Arabic /
+       Hindi / Bangla digits become 0-9, and : - . " ' * around the code go. A code saved before this still works. */
+    static String clean(String t) {
+        if (t == null) return "";
+        StringBuilder b = new StringBuilder(t.length());
+        for (int i = 0; i < t.length(); i++) {
+            char ch = t.charAt(i);
+            if ((ch >= '\u200B' && ch <= '\u200F') || (ch >= '\u202A' && ch <= '\u202E') || (ch >= '\u2060' && ch <= '\u2069') || ch == '\uFEFF' || ch == '\u00AD' || ch == '\u061C') { hidden = true; continue; }
+            if (ch == '\u00A0' || ch == '\u2007' || ch == '\u202F' || ch == '\u3000' || (ch >= '\u2000' && ch <= '\u200A')) { b.append(' '); continue; }
+            if (ch >= '\u0660' && ch <= '\u0669') { b.append((char) ('0' + ch - '\u0660')); digits = true; continue; }
+            if (ch >= '\u06F0' && ch <= '\u06F9') { b.append((char) ('0' + ch - '\u06F0')); digits = true; continue; }
+            if (ch >= '\u0966' && ch <= '\u096F') { b.append((char) ('0' + ch - '\u0966')); digits = true; continue; }
+            if (ch >= '\u09E6' && ch <= '\u09EF') { b.append((char) ('0' + ch - '\u09E6')); digits = true; continue; }
+            if (ch == '\uFF03') { b.append('#'); continue; }
+            b.append(ch);
+        }
+        return b.toString();
+    }
+    static boolean hidden, digits;   // for the log only (what was cleaned in the last message)
+    public static String why = "";   // for the log only: why the last "#M" message was not taken (never the code itself)
+
+    static String norm(String code) {
+        String c = clean(code).trim().toLowerCase(Locale.ROOT);
+        c = c.replaceAll("^[\\s:;\\-–—.,'\"`*_~=>]+", "").replaceAll("[\\s:;\\-–—.,'\"`*_~!?]+$", "");
+        return c;
+    }
 
     /* a code he can remember: at least 6, letters and numbers */
     public static String codeProblem(String code) {
@@ -60,6 +86,7 @@ public final class RemoteCore {
         StringBuilder salt = new StringBuilder(); for (byte x : r) salt.append(String.format("%02x", x & 0xff));
         st.put("rm_salt", salt.toString());
         st.put("rm_hash", sha("mayra-rm-v1:" + salt + ":" + norm(code)));
+        st.put("rm_len", String.valueOf(norm(code).length()));
         unlockAll(st);
         synchronized (SESS) { SESS.clear(); }
     }
@@ -102,8 +129,9 @@ public final class RemoteCore {
     /* the heart of it: what to do with one incoming message of one chat */
     public static Decision decide(Store st, String chat, String text, long now) {
         if (!"1".equals(st.get("rm_on", "")) || !hasCode(st) || text == null) return new Decision(Decision.IGNORE, null, 0);
-        String t = text.trim();
-        boolean tagged = t.matches("(?is)^#\\s*m(\\s.*|$)");
+        hidden = false; digits = false; why = "";
+        String t = clean(text).trim();
+        boolean tagged = t.matches("(?is)^#\\s*m([\\s:;\\-–—.,=>].*|$)");
         long until = sessionUntil(chat, now);
         if (!tagged) {
             if (until > 0) {
@@ -112,7 +140,7 @@ public final class RemoteCore {
             }
             return new Decision(Decision.IGNORE, null, 0);
         }
-        String rest = t.replaceFirst("(?is)^#\\s*m\\s*", "").trim();
+        String rest = t.replaceFirst("(?is)^#\\s*m\\s*", "").replaceFirst("^[:;\\-–—.,=>]+\\s*", "").trim();
         String first = rest.isEmpty() ? "" : rest.split("\\s+")[0];
         String after = rest.length() > first.length() ? rest.substring(first.length()).trim() : "";
         if (until > 0) {
@@ -120,7 +148,12 @@ public final class RemoteCore {
             if (codeOk(st, first)) return after.isEmpty() ? new Decision(Decision.START, null, until) : new Decision(Decision.CMD, after, until);
             return new Decision(Decision.CMD, rest, until);
         }
-        if (locked(st, now)) { if (!codeOk(st, first)) fail(st, now); return new Decision(Decision.IGNORE, null, 0); }   // still counted, still silent
+        if (locked(st, now)) {
+            boolean ok = codeOk(st, first); if (!ok) fail(st, now);
+            why = !st.get("rm_hard", "").isEmpty() ? "remote is locked after 5 wrong codes today — open the golden card and tap Dobara Chalu Karo"
+                : "remote is locked for 1 hour after 3 wrong codes" + (ok ? " (this code was right)" : "") + " — or tap Dobara Chalu Karo in the golden card";
+            return new Decision(Decision.IGNORE, null, 0);
+        }   // still counted, still silent
         if (codeOk(st, first)) {
             long u = now + SESSION_MS;
             synchronized (SESS) { SESS.put(chat, u); }
@@ -128,6 +161,8 @@ public final class RemoteCore {
             return new Decision(Decision.START, after, u);
         }
         fail(st, now);
+        String want = st.get("rm_len", "");
+        why = "wrong code (" + norm(first).length() + " letters" + (want.isEmpty() ? "" : ", the saved code has " + want) + (hidden ? "; hidden marks were removed" : "") + (digits ? "; Urdu/Hindi digits were changed to 0-9" : "") + ")";
         return new Decision(Decision.IGNORE, null, 0);
     }
 
