@@ -109,6 +109,7 @@ if (mode === 'native' || mode === 'access') {
   javaFiles.push('RemoteCore.java', 'MayraRemote.java', 'MayraRemotePlugin.java');
   reg += '        registerPlugin(MayraRemotePlugin.class);\n';
   if (!x.includes('android.permission.MANAGE_EXTERNAL_STORAGE"')) add += '    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n';
+  if (!x.includes('android.permission.ACCESS_BACKGROUND_LOCATION"')) add += '    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />\n';   // (2026-12-20) "#M location" while the app is closed
 } else {
   fs.writeFileSync(dir + '/MayraRemote.java', 'package ' + pkg + ';\nfinal class MayraRemote { static boolean onPosted(android.content.Context c, android.service.notification.StatusBarNotification s) { return false; } }\n');
 }

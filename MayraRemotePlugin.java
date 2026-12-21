@@ -82,6 +82,9 @@ public class MayraRemotePlugin extends Plugin {
         o.put("contacts", getContext().checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED);
         o.put("access", MayraAccessService.instance != null);
         o.put("notif", MayraNotifyService.inst != null);
+        boolean loc = getContext().checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        o.put("location", loc);
+        o.put("locAlways", loc && (Build.VERSION.SDK_INT < 29 || getContext().checkSelfPermission(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED));
         try { o.put("log", new JSArray(p.getString("rm_log", "[]"))); } catch (Exception e) { o.put("log", new JSArray()); }
         call.resolve(o);
     }
@@ -92,6 +95,38 @@ public class MayraRemotePlugin extends Plugin {
             if (getActivity() != null) getActivity().requestPermissions(new String[]{android.Manifest.permission.SEND_SMS, android.Manifest.permission.READ_CONTACTS}, 7311);
         } catch (Exception ignored) {}
         call.resolve();
+    }
+
+    // (2026-12-20) location for "#M ... location bhejo": first the normal ask, then Android's own page for "Allow all the time"
+    @PluginMethod
+    public void askLocation(PluginCall call) {
+        try {
+            boolean fine = getContext().checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            if (!fine) { if (getActivity() != null) getActivity().requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION}, 7312); }
+            else {
+                Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS); i.setData(Uri.parse("package:" + getContext().getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(i);
+            }
+        } catch (Exception ignored) {}
+        call.resolve();
+    }
+
+    // (2026-12-20) the same phone actions for Mayra in the app (any user): location, ring, lock, dnd_on / dnd_off, power_off.
+    // power_off comes here only after he said yes by voice (the app asks first).
+    @PluginMethod
+    public void phoneAct(final PluginCall call) {
+        final String what = call.getString("do", "");
+        final android.content.Context c = getContext();
+        new Thread(new Runnable() { @Override public void run() {
+            JSObject o = new JSObject();
+            try {
+                String r;
+                if ("power_off".equals(what)) { String e = MayraRemote.powerOff(c); r = e == null ? "ok" : e; o.put("ok", e == null); }
+                else { r = MayraRemote.act2(c, what, new org.json.JSONObject(), ""); o.put("ok", r != null && !r.startsWith("❌") && !r.startsWith("📍 Location Ki") && !r.startsWith("📍 Phone Mein") && !r.startsWith("📍 Abhi") && !r.startsWith("📍 Location Nahi")); }
+                o.put("text", r == null ? "" : r);
+            } catch (Throwable e) { o.put("ok", false); o.put("text", String.valueOf(e.getMessage())); }
+            call.resolve(o);
+        }}).start();
     }
 
     @PluginMethod

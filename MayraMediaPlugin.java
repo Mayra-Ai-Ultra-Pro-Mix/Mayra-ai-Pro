@@ -138,6 +138,10 @@ public class MayraMediaPlugin extends Plugin {
         String m = call.getMethodName();
         if ("callNumber".equals(m)) doCall(call);
         else if ("sendSms".equals(m)) doSms(call);
+        else if ("simInfo".equals(m)) doSimInfo(call);
+        else if ("ussd".equals(m)) doUssd(call);
+        else if ("dialUssd".equals(m)) doCall(call);
+        else if ("showCall".equals(m)) doShowCall(call);
         else doSimCount(call);
     }
 
@@ -288,5 +292,143 @@ public class MayraMediaPlugin extends Plugin {
         } catch (Exception e) {
             call.reject(String.valueOf(e.getMessage()));
         }
+    }
+
+    // ===== (2026-12-20) SIM balance / data: which SIM has which network, and USSD codes (*111# ...) on the SIM he names.
+    // sendUssdRequest gets the network's answer as text (no dialer screen); if a network answers only with a menu, the code
+    // is dialed the normal way on that SIM (dialUssd) and she reads the pop-up from the screen. =====
+    private android.telephony.SubscriptionInfo subForSlot(int sim) {
+        try {
+            SubscriptionManager sm = (SubscriptionManager) getContext().getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
+            List<SubscriptionInfo> l = sm.getActiveSubscriptionInfoList();
+            if (l == null || l.isEmpty()) return null;
+            for (SubscriptionInfo s : l) if (s.getSimSlotIndex() + 1 == sim) return s;
+            if (sim <= 0) return l.get(0);
+            return l.size() >= sim ? l.get(sim - 1) : null;
+        } catch (Exception e) { return null; }
+    }
+
+    @PluginMethod
+    public void simInfo(PluginCall call) {
+        if (needPhonePermission(call)) return;
+        doSimInfo(call);
+    }
+
+    private void doSimInfo(PluginCall call) {
+        JSObject o = new JSObject();
+        JSArray a = new JSArray();
+        try {
+            SubscriptionManager sm = (SubscriptionManager) getContext().getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
+            List<SubscriptionInfo> l = sm.getActiveSubscriptionInfoList();
+            int dataSub = -1;
+            try { if (Build.VERSION.SDK_INT >= 24) dataSub = SubscriptionManager.getDefaultDataSubscriptionId(); } catch (Exception ignored) {}
+            if (l != null) for (SubscriptionInfo s : l) {
+                JSObject x = new JSObject();
+                x.put("sim", s.getSimSlotIndex() + 1);
+                x.put("carrier", String.valueOf(s.getCarrierName()));
+                x.put("name", String.valueOf(s.getDisplayName()));
+                x.put("country", String.valueOf(s.getCountryIso()));
+                try { if (Build.VERSION.SDK_INT >= 29) { x.put("mcc", s.getMccString()); x.put("mnc", s.getMncString()); } else { x.put("mcc", String.valueOf(s.getMcc())); x.put("mnc", String.valueOf(s.getMnc())); } } catch (Exception ignored) {}
+                x.put("data", s.getSubscriptionId() == dataSub);
+                a.put(x);
+            }
+            o.put("ok", true);
+        } catch (Exception e) { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); }
+        o.put("sims", a);
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void ussd(PluginCall call) {
+        if (needPhonePermission(call)) return;
+        doUssd(call);
+    }
+
+    private void doUssd(final PluginCall call) {
+        final String code = call.getString("code", "");
+        Integer simObj = call.getInt("sim", 0);
+        final int sim = simObj == null ? 0 : simObj;
+        final JSObject o = new JSObject();
+        if (Build.VERSION.SDK_INT < 26) { o.put("ok", false); o.put("error", "needs Android 8 or newer"); call.resolve(o); return; }
+        if (!code.matches("[*#0-9]{3,40}")) { o.put("ok", false); o.put("error", "not a USSD code"); call.resolve(o); return; }
+        try {
+            android.telephony.TelephonyManager base = (android.telephony.TelephonyManager) getContext().getSystemService(Context.TELEPHONY_SERVICE);
+            SubscriptionInfo s = subForSlot(sim);
+            if (sim > 0 && s == null) { o.put("ok", false); o.put("error", "no SIM in slot " + sim); call.resolve(o); return; }
+            android.telephony.TelephonyManager tm = s != null ? base.createForSubscriptionId(s.getSubscriptionId()) : base;
+            final boolean[] done = {false};
+            final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+            tm.sendUssdRequest(code, new android.telephony.TelephonyManager.UssdResponseCallback() {
+                @Override public void onReceiveUssdResponse(android.telephony.TelephonyManager t, String req, CharSequence resp) {
+                    if (done[0]) return; done[0] = true;
+                    JSObject r = new JSObject(); r.put("ok", true); r.put("text", String.valueOf(resp)); call.resolve(r);
+                }
+                @Override public void onReceiveUssdResponseFailed(android.telephony.TelephonyManager t, String req, int failureCode) {
+                    if (done[0]) return; done[0] = true;
+                    JSObject r = new JSObject(); r.put("ok", false); r.put("failure", failureCode); r.put("error", "the network did not answer this code here (code " + failureCode + ")"); call.resolve(r);
+                }
+            }, h);
+            h.postDelayed(new Runnable() { @Override public void run() {
+                if (done[0]) return; done[0] = true;
+                JSObject r = new JSObject(); r.put("ok", false); r.put("timeout", true); r.put("error", "no answer from the network in 25 seconds"); call.resolve(r);
+            }}, 25000);
+        } catch (SecurityException e) { o.put("ok", false); o.put("error", "phone permission missing"); call.resolve(o); }
+        catch (Exception e) { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); call.resolve(o); }
+    }
+
+    // the code dialed like a normal call on that SIM: the network's pop-up appears on the screen
+    @PluginMethod
+    public void dialUssd(PluginCall call) {
+        if (needPhonePermission(call)) return;
+        doCall(call);
+    }
+
+    // the ongoing phone call's own screen back in front (so its Speaker / End buttons can be tapped)
+    @PluginMethod
+    public void showCall(PluginCall call) {
+        if (needPhonePermission(call)) return;
+        doShowCall(call);
+    }
+
+    private void doShowCall(PluginCall call) {
+        JSObject o = new JSObject();
+        try {
+            TelecomManager tm = (TelecomManager) getContext().getSystemService(Context.TELECOM_SERVICE);
+            boolean inCall = tm != null && tm.isInCall();
+            o.put("inCall", inCall);
+            if (inCall) tm.showInCallScreen(false);
+            o.put("ok", inCall);
+        } catch (Exception e) { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); }
+        call.resolve(o);
+    }
+
+    // ===== (2026-12-20) call controls: end the ongoing call, speaker on/off (used when the call screen's own button is not found) =====
+    @PluginMethod
+    public void endCall(PluginCall call) {
+        JSObject o = new JSObject();
+        try {
+            if (Build.VERSION.SDK_INT < 28) { o.put("ok", false); o.put("error", "needs Android 9 or newer"); call.resolve(o); return; }
+            if (getContext().checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
+                o.put("ok", false); o.put("error", "allow 'answer calls' for Mayra in the side menu"); call.resolve(o); return; }
+            TelecomManager tm = (TelecomManager) getContext().getSystemService(Context.TELECOM_SERVICE);
+            o.put("ok", tm != null && tm.endCall());
+        } catch (Exception e) { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); }
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void callSpeaker(PluginCall call) {
+        JSObject o = new JSObject();
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            boolean ok = false;
+            if (Build.VERSION.SDK_INT >= 31) {
+                if (on) { for (android.media.AudioDeviceInfo d : am.getAvailableCommunicationDevices()) if (d.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) { ok = am.setCommunicationDevice(d); break; } }
+                else { am.clearCommunicationDevice(); ok = true; }
+            } else { am.setSpeakerphoneOn(on); ok = am.isSpeakerphoneOn() == on; }
+            o.put("ok", ok);
+        } catch (Exception e) { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); }
+        call.resolve(o);
     }
 }

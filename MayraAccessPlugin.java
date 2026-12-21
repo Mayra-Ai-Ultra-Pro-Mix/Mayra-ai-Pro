@@ -544,6 +544,52 @@ public class MayraAccessPlugin extends Plugin {
         call.resolve(o);
     }
 
+    /* ===== (2026-12-20) "which alarms are set?": opening the Clock app's alarm list so she can read every alarm on the screen
+       (the phone's next alarm comes from nextAlarm below) ===== */
+    @PluginMethod
+    public void showClockAlarms(PluginCall call) {
+        JSObject o = new JSObject();
+        try {
+            Intent i = new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            o.put("ok", startAny(i));
+        } catch (android.content.ActivityNotFoundException e) { o.put("ok", false); o.put("error", "no clock app opens its alarm list on this phone"); }
+        catch (Exception e) { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); }
+        call.resolve(o);
+    }
+
+    /* ===== (2026-12-19) TURN AN ALARM OFF: he said "alarm khatam karo" and she only claimed it. Android's standard
+       AlarmClock DISMISS intent asks the phone's Clock app to dismiss the ringing alarm, or turn off the alarm at a time / with
+       a label / all of them. (Some Clock apps show their own small list to pick from: then he taps it himself.) ===== */
+    @PluginMethod
+    public void dismissClockAlarm(PluginCall call) {
+        JSObject o = new JSObject();
+        try {
+            Intent i = new Intent(android.provider.AlarmClock.ACTION_DISMISS_ALARM);
+            Integer h = call.getInt("hour"), m = call.getInt("minute");
+            String label = call.getString("label", "");
+            boolean all = Boolean.TRUE.equals(call.getBoolean("all", false));
+            String mode;
+            if (all) mode = android.provider.AlarmClock.ALARM_SEARCH_MODE_ALL;
+            else if (h != null && h >= 0 && h <= 23) {
+                mode = android.provider.AlarmClock.ALARM_SEARCH_MODE_TIME;
+                i.putExtra(android.provider.AlarmClock.EXTRA_HOUR, h.intValue());
+                i.putExtra(android.provider.AlarmClock.EXTRA_MINUTES, m == null ? 0 : m.intValue());
+                i.putExtra(android.provider.AlarmClock.EXTRA_IS_PM, h >= 12);
+            } else if (label != null && !label.isEmpty()) {
+                mode = android.provider.AlarmClock.ALARM_SEARCH_MODE_LABEL;
+                i.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label);
+            } else mode = android.provider.AlarmClock.ALARM_SEARCH_MODE_NEXT;   // the ringing one, or else the next one
+            i.putExtra(android.provider.AlarmClock.EXTRA_ALARM_SEARCH_MODE, mode);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            o.put("ok", true); o.put("mode", mode);
+        } catch (android.content.ActivityNotFoundException e) { o.put("ok", false); o.put("error", "no clock app answers dismiss requests on this phone"); }
+        catch (SecurityException e) { o.put("ok", false); o.put("error", "permission SET_ALARM missing in this app build"); }
+        catch (Exception e) { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); }
+        call.resolve(o);
+    }
+
     /* the next alarm the phone will ring (any clock app), to check that the alarm really exists */
     @PluginMethod
     public void nextAlarm(PluginCall call) {

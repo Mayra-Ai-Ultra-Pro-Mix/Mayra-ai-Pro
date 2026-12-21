@@ -11343,7 +11343,7 @@ cap=function(role,text){const r=_capLPS.apply(this,arguments);
       <div id="rmPg" style="display:none"><div class="mut">Pattern Ke Dots Ka Number Order Mein Likhein:</div><div class="grid">${[1,2,3,4,5,6,7,8,9].map(n=>`<span>${n}</span>`).join('')}</div></div>
       <input id="rmLs" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN / Pattern (misaal 14789)" style="margin-top:8px"><button class="b" data-a="lock">Save Lock</button><div class="msg" id="rmLM"></div>
       <h4>✅ Zaroori Ijazatein</h4>
-      ${P(st.notif,'Notification Access','Kholo','pn')}${P(st.access,'Accessibility','Kholo','pa')}${P(st.sms&&st.contacts,'SMS + Contacts','Ijazat Do','ps')}${P(st.files,'All Files Access (Voice Sunne Ke Liye)','Kholo','pf')}
+      ${P(st.notif,'Notification Access','Kholo','pn')}${P(st.access,'Accessibility','Kholo','pa')}${P(st.sms&&st.contacts,'SMS + Contacts','Ijazat Do','ps')}${P(st.files,'All Files Access (Voice Sunne Ke Liye)','Kholo','pf')}${P(st.locAlways,'Location — Hamesha (Location Bhejne Ke Liye)',st.location?'Hamesha Chunein':'Ijazat Do','pl')}
       <div class="pr"><span class="mut">Battery: Mayra Ko "Unrestricted" Rakhein</span><button class="b2" data-a="pb">Kholo</button></div>
       <h4>📜 Remote Log</h4><div class="lg">${lg}</div>
       <button class="b2" data-a="rst" style="margin-top:14px;color:#ff9aa8">🗑 Sab Mitao (Code, Lock, Log)</button>`);
@@ -11358,7 +11358,7 @@ cap=function(role,text){const r=_capLPS.apply(this,arguments);
       if(r&&r.ok){$('rmLs').value='';$('rmLM').innerHTML='<span class="ok">✓ Mehfooz</span>';setTimeout(main,900)}else $('rmLM').innerHTML='<span class="no">'+esc(r&&r.error||'Nahi Hua')+'</span>'};
     const N=()=>plug('MayraNotify'),A=()=>plug('MayraAccess');
     const on=(a,f)=>{const b=q(a);if(b)b.onclick=async()=>{try{await f()}catch(e){}setTimeout(main,1500)}};
-    on('pn',()=>N().openListenerSettings());on('pa',()=>A().openSettings());on('ps',()=>R.askPerms());on('pf',()=>R.openFiles());on('pb',()=>N().openBattery());
+    on('pn',()=>N().openListenerSettings());on('pa',()=>A().openSettings());on('ps',()=>R.askPerms());on('pf',()=>R.openFiles());on('pl',()=>R.askLocation());on('pb',()=>N().openBattery());
     q('rst').onclick=async()=>{if(!confirm('Mayra Remote Ka Sab Kuch Mitayein?'))return;try{await R.reset()}catch(e){}try{localStorage.removeItem('mayra_rm_dev')}catch(e){}C.classList.remove('on');C.innerHTML=''}}
   function open(){C.classList.add('on');let d=false;try{d=localStorage.getItem('mayra_rm_dev')==='1'}catch(e){}if(d)main();else pwScreen()}
   /* 10 taps on the name only (each within 1.2 s of the last) */
@@ -13002,6 +13002,233 @@ async function calRun(a){
       say:clockOpen?'The Clock app is open on his screen (it may show a list to pick from): tell him so in one line; do not say it is off.':'Tell him honestly you asked the Clock app but could not confirm it is off ('+why+'); ask him to check, or offer to open the Clock app.'}}
 try{const D=TOOLS[0].functionDeclarations,sa=D.find(x=>x.name==='set_alarm');
   if(sa)sa.description='Set a real alarm in the phone\'s Clock app at a clock time (24h) or after some minutes (optional label, repeat daily/weekly). Say it is set ONLY when the result status says "alarm set in the phone Clock app"; otherwise tell him exactly what the result says.'}catch(e){}
+
+/* ==== PHONE PLUS (2026-12-20, his list): SIM balance / data on the SIM he names (codes of Pakistan, Saudi, India,
+   Bangladesh, Nepal networks), which alarms are set, call controls (speaker / mute / end), and in WhatsApp + Telegram:
+   reply, forward, delete, react, copy a message or voice. She says a thing is done only when the result says so. ==== */
+/* balance / data codes — taken 2026-12-20 from the networks' own pages and telecom sites (stc, Zain KSA, Ufone, Zong,
+   Nepal Telecom ...); networks change codes now and then, so a code that fails is said plainly */
+const SIMC=[
+  {k:'jazz',c:'pk',mcc:'410',mnc:['01','07'],rx:/jazz|mobilink|warid/i,n:'Jazz',balance:'*111#',data:'*117*32*2#',all:'*444*6*2#',minutes:'*110#',sms:'*101*2#'},
+  {k:'telenor',c:'pk',mcc:'410',mnc:['06'],rx:/telenor|djuice/i,n:'Telenor',balance:'*444#',data:'*999#',all:'*111#',minutes:'*222#',sms:'*111#'},
+  {k:'zong',c:'pk',mcc:'410',mnc:['04'],rx:/zong|cmpak/i,n:'Zong',balance:'*222#',data:'*102#',all:'*102#'},
+  {k:'ufone',c:'pk',mcc:'410',mnc:['03'],rx:/ufone|u\s?fone|ptml/i,n:'Ufone',balance:'*124#',data:'*706#',all:'*706#'},
+  {k:'stc',c:'sa',mcc:'420',mnc:['01'],rx:/\bstc\b|sawa|al.?jawal/i,n:'stc',balance:'*166#',data:'*888*5#',smsData:['2220','900']},
+  {k:'mobily',c:'sa',mcc:'420',mnc:['03'],rx:/mobily|etihad/i,n:'Mobily',balance:'*1411#',data:'*1422#'},
+  {k:'zain_sa',c:'sa',mcc:'420',mnc:['04'],rx:/zain/i,n:'Zain',balance:'*142#',data:'*405#',smsData:['BC','959']},
+  {k:'jio',c:'in',mcc:'405',rx:/jio/i,n:'Jio',balance:'*333#',data:'*333*1*3#',smsData:['MBAL','55333']},
+  {k:'airtel_in',c:'in',mcc:'404',rx:/airtel/i,n:'Airtel',balance:'*123#',data:'*121*2#'},
+  {k:'vi',c:'in',mcc:'404',rx:/\bvi\b|vodafone|idea/i,n:'Vi',balance:'*199*2*1#',data:'*199*2*2#'},
+  {k:'bsnl',c:'in',mcc:'404',rx:/bsnl|cellone/i,n:'BSNL',balance:'*123#',data:'*123*5#'},
+  {k:'gp',c:'bd',mcc:'470',mnc:['01'],rx:/grameen|\bgp\b/i,n:'Grameenphone',balance:'*566#',data:'*121*1*4#'},
+  {k:'robi',c:'bd',mcc:'470',mnc:['02'],rx:/robi/i,n:'Robi',balance:'*222#',data:'*3#'},
+  {k:'banglalink',c:'bd',mcc:'470',mnc:['03'],rx:/banglalink/i,n:'Banglalink',balance:'*124#',data:'*5000*500#'},
+  {k:'teletalk',c:'bd',mcc:'470',mnc:['04'],rx:/teletalk/i,n:'Teletalk',balance:'*152#',data:'*152#'},
+  {k:'airtel_bd',c:'bd',mcc:'470',mnc:['07'],rx:/airtel/i,n:'Airtel BD',balance:'*778#',data:'*8444*88#'},
+  {k:'ntc',c:'np',mcc:'429',mnc:['01'],rx:/nepal\s?telecom|\bntc\b|namaste/i,n:'Nepal Telecom',balance:'*400#',data:'*1415#'},
+  {k:'ncell',c:'np',mcc:'429',mnc:['02'],rx:/ncell/i,n:'Ncell',balance:'*101#',data:'*901#'},
+  {k:'smart_np',c:'np',mcc:'429',mnc:['04'],rx:/smart/i,n:'Smart Cell',balance:'*123#'}];
+const SIM_CC={'410':'pk','420':'sa','404':'in','405':'in','406':'in','470':'bd','429':'np'};
+function simCountry(s){const iso=String(s&&s.country||'').toLowerCase();if(/^(pk|sa|in|bd|np)$/.test(iso))return iso;return SIM_CC[String(s&&s.mcc||'')]||''}
+function simOp(s,net){const cc=simCountry(s);const pool=cc?SIMC.filter(o=>o.c===cc):SIMC;
+  if(net){const o=pool.find(o=>o.rx.test(net))||SIMC.find(o=>o.rx.test(net));if(o)return o}
+  if(!s)return null;const t=String(s.carrier||'')+' '+String(s.name||'');
+  return pool.find(o=>o.rx.test(t))||pool.find(o=>o.mnc&&o.mcc===String(s.mcc||'')&&o.mnc.includes(String(s.mnc||'').padStart(2,'0')))||null}
+function simKind(w){w=String(w||'').toLowerCase();
+  if(/data|internet|mb|gb|net|ڈیٹا|انٹرنیٹ|ایم بی|डेटा|इंटरनेट|ডেটা|ইন্টারনেট|بيانات|انترنت/.test(w))return'data';
+  if(/minute|mint|منٹ|मिनट|মিনিট|دقائق/.test(w))return'minutes';if(/\bsms\b|message|میسج|एसएमएस/.test(w))return'sms';
+  if(/all|package|pack|bundle|پیکج|सब|पैक|প্যাক|باقة/.test(w))return'all';return'balance'}
+async function simAll(){const MM=plug('MayraMedia');if(!(NATIVE&&MM&&MM.simInfo))return null;try{const r=await MM.simInfo();return(r&&r.sims)||[]}catch(e){return null}}
+/* the network's pop-up after dialing the code: read it, then close it (or leave a menu open for his choice) */
+async function simReadPopup(MA){let txt='',menu=false;
+  for(let i=0;i<10;i++){await zz(900);let m=null;try{m=await getMap(MA)}catch(e){}if(!m)continue;
+    if(!/phone|dialer|telecom|stk|ussd|incallui/i.test(m.app||''))continue;
+    const it=(m.items||[]).filter(x=>x.text&&String(x.text).trim().length>8&&!x.tap&&!/running|ussd code|چل رہا|चल रहा/i.test(String(x.text)));
+    if(it.length){txt=it.map(x=>String(x.text).trim()).join(' · ');menu=(m.items||[]).some(x=>x.box);
+      if(!menu){const ok=(m.items||[]).find(x=>x.tap&&/^(ok|dismiss|cancel|close|ٹھیک|ठीक|ঠিক|موافق|إلغاء)$/i.test(String(x.text||x.desc||'').trim()));if(ok){try{await MA.uiTapAt({x:ok.x,y:ok.y})}catch(e){}}}
+      break}}
+  return{text:txt,menu:menu}}
+try{TOOLS[0].functionDeclarations.push({name:'sim_balance',description:'Check the SIM balance, remaining internet data (MBs/GB), minutes, SMS or packages on SIM 1 or SIM 2 by the network\'s USSD code (Pakistan: Jazz, Telenor, Zong, Ufone; Saudi: stc, Mobily, Zain; India: Jio, Airtel, Vi, BSNL; Bangladesh: Grameenphone, Robi, Banglalink, Teletalk, Airtel; Nepal: Nepal Telecom, Ncell, Smart). The network is found from the SIM by itself; network = only if he names it. action=list_sims tells which SIM has which network. action=reply answers a network menu that is still open (text = the number he chooses). code = only when he gives his own code. Tell him only what the result text says; never invent amounts.',parameters:{type:'OBJECT',properties:{action:{type:'STRING',description:'check (default), list_sims or reply'},sim:{type:'NUMBER',description:'1 or 2'},network:{type:'STRING'},check:{type:'STRING',description:'balance, data, minutes, sms or all'},code:{type:'STRING'},text:{type:'STRING'}}}})}catch(e){}
+async function simRun(a){const MM=plug('MayraMedia'),act=String(a.action||'check').toLowerCase();
+  if(!(NATIVE&&MM&&MM.simInfo))return{error:'this needs the newer Mayra app (APK) with the SIM part',say:'Tell him this needs the new app update.'};
+  const sims=await simAll();if(!sims)return{error:'could not read the SIM cards (phone permission?)',say:'Ask him to allow the Phone permission for Mayra.'};
+  if(act==='list_sims')return{sims:sims.map(s=>{const o=simOp(s);return'SIM '+s.sim+': '+(s.carrier||s.name||'?')+(o?' ('+o.n+')':'')+(s.data?' · mobile data is on this SIM':'')})};
+  if(act==='reply'){const MA=await maOk();if(!MA)return{error:'Accessibility is off'};const t=String(a.text||'').trim();if(!t)return{error:'say which option to send'};
+    let r=null;try{r=await MA.uiType({text:t})}catch(e){}if(!(r&&r.ok))return{error:'the network menu is not open any more',say:'Tell him the menu closed; offer to check again.'};
+    let m=await getMap(MA);const b=(m.items||[]).find(x=>x.tap&&/^(send|reply|ok|بھیجیں|भेजें|পাঠান|إرسال)$/i.test(String(x.text||x.desc||'').trim()));
+    if(b){try{await MA.uiTapAt({x:b.x,y:b.y})}catch(e){}}const p=await simReadPopup(MA);return p.text?{status:'answer from the network',text:p.text,menu_open:p.menu}:{status:'sent, no answer read yet',say:'Tell him to look at the screen.'}}
+  let simNo=Number(a.sim)||0;if(simNo&&!sims.some(s=>s.sim===simNo))return{error:'there is no SIM '+simNo+' in this phone',sims:sims.map(s=>'SIM '+s.sim+': '+(s.carrier||s.name))};
+  if(!simNo){if(sims.length===1)simNo=sims[0].sim;
+    else{const byNet=a.network?sims.find(s=>{const o=simOp(s);return o&&o.rx.test(String(a.network))}):null;if(byNet)simNo=byNet.sim;
+      else return{status:'ask_user',sims:sims.map(s=>'SIM '+s.sim+': '+(s.carrier||s.name)),say:'Ask him in a few words which SIM, 1 or 2 (say the network names).'}}}
+  const s=sims.find(x=>x.sim===simNo),op=simOp(s,a.network),kind=simKind(a.check);
+  let code=String(a.code||'').replace(/\s/g,'');
+  if(!code){if(!op)return{error:'this SIM\'s network ('+((s&&s.carrier)||'unknown')+') is not in my code list',say:'Tell him you do not know this network\'s code; ask him to tell you the code.'};
+    code=op[kind]||op.all||op.balance;
+    if(!op[kind]&&kind!=='balance'&&op.smsData)return{status:'no code for this',network:op.n,sms:'send "'+op.smsData[0]+'" by SMS to '+op.smsData[1],say:'Tell him '+op.n+' gives the '+kind+' by SMS: send "'+op.smsData[0]+'" to '+op.smsData[1]+'. Ask if you should send it.'}}
+  if(!/^[*#0-9]{3,40}$/.test(code))return{error:'"'+code+'" is not a USSD code'};
+  const tag=(op?op.n:(s&&s.carrier)||'?')+' · SIM '+simNo+' · '+code;
+  dbg('sim: '+kind+' on '+tag);
+  let r=null;try{r=await MM.ussd({code:code,sim:simNo})}catch(e){r={ok:false,error:String(e&&e.message||e)}}
+  if(r&&r.ok&&String(r.text||'').trim()){dbg('sim: network answered ('+String(r.text).length+' chars)');
+    return{status:'answer from the network',network:op?op.n:s.carrier,sim:simNo,code:code,text:String(r.text).trim(),say:'Tell him in short, easy words what the text says (amount, MBs, expiry). Do not add anything.'}}
+  dbg('sim: no text answer ('+(r&&r.error||'?')+') — dialing the code on the SIM instead');
+  const MA=await maOk();
+  try{await MM.dialUssd({number:code,sim:simNo})}catch(e){return{error:'the code could not be dialed: '+String(e&&e.message||e)}}
+  if(!MA)return{status:'code dialed',network:op?op.n:'',sim:simNo,code:code,say:'Tell him the answer is on his screen (Accessibility is off, so you cannot read it).'};
+  const p=await simReadPopup(MA);
+  if(!p.text)return{status:'code dialed, answer not read',network:op?op.n:'',sim:simNo,code:code,say:'Tell him the code '+code+' was dialed on SIM '+simNo+'; the answer may come as an SMS or on his screen. Do not invent amounts.'};
+  return{status:'answer from the network',network:op?op.n:'',sim:simNo,code:code,text:p.text,menu_open:p.menu,
+    say:p.menu?'Read him the menu options in short; ask which number to choose, then use sim_balance action=reply.':'Tell him in short, easy words what the text says. Do not add anything.'}}
+
+/* ---- alarms: which are set (the Clock app's own list, read from the screen) + the ones Mayra set ---- */
+const ALR={k:'mayra_alarms_v1',get(){try{return JSON.parse(localStorage.getItem(this.k)||'[]')}catch(e){return[]}},set(v){try{localStorage.setItem(this.k,JSON.stringify(v.slice(-30)))}catch(e){}}};
+function alrLive(){const now=Date.now();return ALR.get().filter(x=>x.repeat&&x.repeat!=='once'||x.at>now-60000)}
+try{TOOLS[0].functionDeclarations.push({name:'alarm_list',description:'Which alarms are set on the phone: he asks "mere alarm kaun se lage hain / kitne baje ka alarm hai". It opens the phone Clock app\'s alarm list, reads every alarm (time, on/off) and also says the phone\'s next alarm and the ones you set. Answer only from the result.',parameters:{type:'OBJECT',properties:{read_clock:{type:'BOOLEAN',description:'false = do not open the Clock app, only the next alarm and the ones you set'}}}})}catch(e){}
+function alrHM(t){const d=new Date(t);const h=d.getHours(),m=d.getMinutes();return(h<10?'0':'')+h+':'+(m<10?'0':'')+m}
+async function alrRun(a){const MA=plug('MayraAccess');const out={};
+  if(NATIVE&&MA&&MA.nextAlarm){try{const n=await MA.nextAlarm();if(n&&n.at){const d=new Date(n.at);out.next_alarm=alrHM(n.at)+' '+(d.toDateString()===new Date().toDateString()?'today':d.toDateString()===new Date(Date.now()+864e5).toDateString()?'tomorrow':d.toDateString())}else if(n&&n.none)out.next_alarm='none — no alarm is set on the phone'}catch(e){}}
+  const mine=alrLive();if(mine.length)out.set_by_you=mine.map(x=>x.time+' '+(x.repeat&&x.repeat!=='once'?'('+x.repeat+')':x.day||'')+(x.label&&x.label!=='Mayra'?' · '+x.label:''));
+  if(a.read_clock!==false&&NATIVE&&MA&&MA.showClockAlarms){const AM=await maOk();
+    if(AM){let r=null;try{r=await MA.showClockAlarms()}catch(e){}
+      if(r&&r.ok){let rows=[];for(let i=0;i<6&&!rows.length;i++){await zz(700);let m=null;try{m=await getMap(AM)}catch(e){}if(!m||!/clock|alarm|deskclock/i.test(m.app||''))continue;
+          const it=m.items||[];const tm=it.filter(x=>/^\s*\d{1,2}[:.]\d{2}(\s*[ap]\.?m\.?)?\s*$/i.test(String(x.text||'')));
+          rows=tm.map(x=>{const near=it.filter(y=>y!==x&&Math.abs(y.y-x.y)<7);const sw=near.find(y=>typeof y.on==='boolean');
+            const ap=near.find(y=>/^[ap]\.?m\.?$/i.test(String(y.text||'').trim()));
+            const lab=near.find(y=>y.text&&!/^\d|^[ap]\.?m/i.test(String(y.text).trim())&&String(y.text).trim().length>1&&!y.tap);
+            return String(x.text).trim()+(ap?' '+String(ap.text).trim():'')+(sw?(sw.on?' · ON':' · off'):'')+(lab?' · '+String(lab.text).trim().slice(0,30):'')})}
+        out.clock_app=rows.length?rows:'the Clock app opened but no alarm list could be read from its screen';
+        dbg('alarm list: '+(rows.length?rows.length+' alarm(s) read from the Clock app':'nothing read from the Clock app'));
+        try{await AM.uiGlobal({action:'back'})}catch(e){}}
+      else out.clock_app='the Clock app\'s alarm list could not be opened'+(r&&r.error?' ('+r.error+')':'')}}
+  else if(a.read_clock!==false)out.clock_app='this app build cannot open the Clock app list yet (new APK needed)';
+  out.say='Tell him the alarms from this result in short (ON ones first). If clock_app has no list, say only what you know (next_alarm / set_by_you) and do not guess others.';
+  return out}
+
+/* ---- call controls: speaker, mute, end — the call screen's own buttons first, then Android's call service ---- */
+const CALLRX={speaker:/speaker|اسپیکر|سپیکر|स्पीकर|স্পিকার|مكبر|audio route|^audio$/i,mute:/mute|microphone|میوٹ|म्यूट|মিউট|كتم/i,
+  end:/^(end call|end|hang ?up|disconnect|leave call|کال ختم کریں|کال ختم|کال بند کریں|ختم کریں|कॉल समाप्त करें|कॉल समाप्त|কল শেষ করুন|কল শেষ|إنهاء المكالمة|إنهاء)$/i};
+function callBtn(m,k){const it=(m&&m.items)||[];const lbl=x=>String(x.desc||x.text||'').replace(ZW,'').trim();
+  return it.filter(x=>x.tap&&(CALLRX[k].test(lbl(x))||(k==='end'&&/end_?call|hangup|disconnect|footer_end|end_button/i.test(x.id||''))||(k==='speaker'&&/speaker|audio_route/i.test(x.id||''))||(k==='mute'&&/mute/i.test(x.id||''))))
+    .filter(x=>!(k==='end'&&/unmute|speaker/i.test(lbl(x))))[0]||null}
+function onCallScreen(m){return /incallui|dialer|telecom|phone|whatsapp|telegram/i.test((m&&m.app)||'')&&!!callBtn(m,'end')}
+try{TOOLS[0].functionDeclarations.push({name:'call_control',description:'Control the call that is going on now (phone, WhatsApp or Telegram call): action=speaker_on / speaker_off (loudspeaker), mute / unmute (his mic in the call), end (cut the call: "call band karo / kaat do"). Say it worked only if the result says done.',parameters:{type:'OBJECT',properties:{action:{type:'STRING',enum:['speaker_on','speaker_off','mute','unmute','end']}},required:['action']}})}catch(e){}
+async function callRun(a){const act=String(a.action||'').toLowerCase();const MM=plug('MayraMedia');const MA=await maOk();
+  let m=null;if(MA){try{m=await getMap(MA)}catch(e){}
+    if(!onCallScreen(m)&&MM&&MM.showCall){try{const s=await MM.showCall();if(s&&s.ok){await zz(900);m=await getMap(MA)}}catch(e){}}}
+  const k=/speaker/.test(act)?'speaker':/mute/.test(act)?'mute':act==='end'?'end':'';if(!k)return{error:'say speaker_on, speaker_off, mute, unmute or end'};
+  const want=act==='speaker_on'||act==='mute';
+  const b=m&&onCallScreen(m)?callBtn(m,k):null;   // only on a real call screen (a chat's Send button must never be taken for End)
+  if(b){if(k!=='end'&&typeof b.on==='boolean'&&b.on===want)return{status:'done',already:true,say:'Tell him it is already '+(want?'on':'off')+'.'};
+    try{await MA.uiTapAt({x:b.x,y:b.y})}catch(e){}await zz(700);
+    if(k==='end'){let m2=null;try{m2=await getMap(MA)}catch(e){}const still=m2&&onCallScreen(m2);dbg('call: end tapped'+(still?' — call screen still there':''));
+      return still?{status:'tapped End, but the call screen is still open',say:'Tell him you tapped End; ask him if the call is cut.'}:{status:'done',say:'Tell him the call is cut.'}}
+    let m2=null;try{m2=await getMap(MA)}catch(e){}const b2=m2?callBtn(m2,k):null;
+    const ok=b2&&typeof b2.on==='boolean'?b2.on===want:null;dbg('call: '+act+' tapped'+(ok===null?' (state not shown by the call screen)':ok?' — checked':' — NOT changed'));
+    return ok===false?{error:'the '+k+' button did not change',say:'Tell him honestly it did not change; he can tap it himself.'}
+      :{status:ok?'done':'tapped',checked:ok===true,say:ok?'Tell him it is '+(want?'on':'off')+'.':'Tell him you tapped the '+k+' button (the screen does not show its state).'}}
+  if(k==='end'&&MM&&MM.endCall){let r=null;try{r=await MM.endCall()}catch(e){}if(r&&r.ok){dbg('call: ended by Android\'s call service');return{status:'done',say:'Tell him the call is cut.'}}
+    return{error:'no call screen found and Android did not end the call'+(r&&r.error?' ('+r.error+')':''),say:'Tell him honestly; if it is a WhatsApp call, ask him to open the call screen.'}}
+  if(k==='speaker'&&MM&&MM.callSpeaker){let r=null;try{r=await MM.callSpeaker({on:want})}catch(e){}
+    return r&&r.ok?{status:'asked Android to '+(want?'turn on':'turn off')+' the loudspeaker (not checked on the call screen)',say:'Tell him you switched the speaker '+(want?'on':'off')+'; ask him if he hears it.'}
+      :{error:'the call screen with the Speaker button is not open',say:'Tell him to open the call screen, then ask again.'}}
+  return{error:'no call screen with the '+k+' button is open',say:'Tell him honestly; ask him to open the call screen.'}}
+
+/* ---- WhatsApp + Telegram: forward, delete, react, copy (reply in WhatsApp stays in whatsapp_chat) ---- */
+const PP_EMO=[[/dil|heart|love|pyar|پیار|دل|दिल|❤/i,'❤'],[/hans|laugh|haha|lol|ہنس|हंस|😂/i,'😂'],[/wow|hairan|surprise|حیران|😮/i,'😮'],[/ro|cry|sad|udas|اداس|رو|उदास|😢/i,'😢'],[/dua|pray|thank|shukria|دعا|شکریہ|🙏/i,'🙏'],[/like|thumb|acha|ok|👍/i,'👍']];
+function ppEmoji(w){w=String(w||'').trim();for(const [rx,e] of PP_EMO)if(rx.test(w))return e;return w.replace(/[\uFE0F\u200d]/g,'')||'❤'}
+function ppBubbles(m){return((m&&m.items)||[]).filter(x=>x.text&&x.y>10&&x.y<88&&!x.box&&!/^\d{1,2}:\d{2}/.test(String(x.text).trim())&&String(x.text).trim().length>1&&!/unread message|today|yesterday|^\d+ new/i.test(String(x.text)))}
+function ppVoices(m){const it=(m&&m.items)||[];return it.filter(x=>/^\d{1,2}:\d{2}$/.test(String(x.text||'').trim())&&x.y>10&&x.y<88&&it.some(y=>y.tap&&Math.abs(y.y-x.y)<6&&/play|pause|voice|audio/i.test(String(y.desc||y.text||'')+(y.id||''))))
+  .map(x=>({text:String(x.text).trim(),x:x.x,y:x.y,side:x.x<50?'from them':'mine'}))}
+function ppTarget(m,which,quote){which=String(which||'').toLowerCase();
+  if(/voice|awaz|آواز|وائس|आवाज|ভয়েস/.test(which)){const L=ppVoices(m);const pool=/mine|meri|میری|my/.test(which)?L.filter(v=>v.side==='mine'):/their|uski|اس کی|from/.test(which)?L.filter(v=>v.side==='from them'):L;
+    const v=pool[pool.length-1];return v?{text:v.text,kind:'voice',side:v.side}:null}
+  const B=ppBubbles(m);const q=String(quote||'').trim().toLowerCase();
+  if(q){const b=B.filter(x=>String(x.text).toLowerCase().includes(q)).pop();if(b)return{text:String(b.text),kind:'text',side:b.x>=50?'mine':'from them'}}
+  const pool=/mine|meri|میری|my|apni/.test(which)?B.filter(x=>x.x>=50):/their|incoming|uski|from/.test(which)?B.filter(x=>x.x<50):B;const b=pool[pool.length-1];
+  return b?{text:String(b.text),kind:'text',side:b.x>=50?'mine':'from them'}:null}
+function ppBtn(m,rx){return((m&&m.items)||[]).find(x=>x.tap&&rx.test(String(x.desc||x.text||'').replace(ZW,'').trim()))||null}
+function ppNameOk(t,name){const N=s=>String(s||'').toLowerCase().replace(ZW,'').replace(/[^\p{L}\p{N}]+/gu,'');const a=N(t),b=N(name);return !!(a&&b&&(a.includes(b)||b.includes(a)))}
+try{TOOLS[0].functionDeclarations.push({name:'chat_message',description:'Act on ONE message or voice in the WhatsApp or Telegram chat that is open on the screen: action=forward (to = the person/group name), delete (scope everyone = "sab ke liye" default, or me), react (emoji: dil/heart ❤, hasna 😂, wow 😮, rona 😢, dua 🙏, like 👍), copy, reply (Telegram; in WhatsApp use whatsapp_chat reply). which = last_mine (default for delete), last_incoming, last_voice, my_voice, their_voice; quote = a few words of that message. For reply: message = what to send, as = voice or text. Say it is done only when the result says done/checked.',parameters:{type:'OBJECT',properties:{action:{type:'STRING',enum:['forward','delete','react','copy','reply']},which:{type:'STRING'},quote:{type:'STRING'},to:{type:'STRING'},scope:{type:'STRING'},emoji:{type:'STRING'},message:{type:'STRING'},as:{type:'STRING'}},required:['action']}})}catch(e){}
+async function ppRun(a){const act=String(a.action||'').toLowerCase();const MA=await maOk();
+  if(!MA||!MA.nodeAct)return{error:'this needs Accessibility and the newer Mayra app'};
+  let m=await getMap(MA);const app=/telegram/i.test(m.app||'')?'Telegram':/whatsapp/i.test(m.app||'')?'WhatsApp':'';
+  if(!app)return{error:'no WhatsApp or Telegram chat is open on the screen',say:'Tell him to open the chat (or say the name so you can open it first).'};
+  if(app==='WhatsApp'&&!waChatOpen(m))return{error:'no WhatsApp chat is open on the screen'};
+  if(app==='WhatsApp'&&act==='reply')return await tool('whatsapp_chat',{action:'reply',which:a.which,quote:a.quote,message:a.message,as:a.as});
+  const which=a.which||(act==='delete'?'last_mine':'last_incoming');
+  const t=ppTarget(m,which,a.quote);if(!t)return{error:'could not find that message on the screen',say:'Tell him; ask which message (a few words from it).'};
+  if(act==='delete'&&String(a.scope||'everyone')!=='me'&&t.side!=='mine')return{error:'that message is from the other person, so it cannot be deleted for everyone',say:'Tell him only his own messages can be deleted for everyone; ask if you should delete it only for him.'};
+  let ok=false;try{const r=await MA.nodeAct({id:'',text:t.text,desc:'',long:true});ok=!!(r&&r.ok)}catch(e){}
+  if(!ok)return{error:'could not select that message (long-press failed)',say:'Tell him honestly; he can long-press it himself.'};
+  await zz(700);m=await getMap(MA);const short=String(t.text).slice(0,30);
+  const back=async()=>{try{await MA.uiGlobal({action:'back'})}catch(e){}};
+  if(act==='react'){const e=ppEmoji(a.emoji);const b=((m.items||[]).find(x=>x.tap&&String(x.desc||x.text||'').replace(/[\uFE0F\u200d]/g,'').includes(e)));
+    if(!b){await back();return{error:'the '+e+' reaction was not shown',say:'Tell him honestly that reaction was not in the list.'}}
+    try{await MA.uiTapAt({x:b.x,y:b.y})}catch(x){}await zz(500);dbg(app+': reacted '+e+' on «'+short+'»');return{status:'done',say:'Tell him you put '+e+' on that message.'}}
+  if(act==='copy'){const b=ppBtn(m,/^copy$|کاپی|कॉपी|কপি|نسخ/i);if(!b){await back();return{error:'no Copy button (voice messages cannot be copied)'}}
+    try{await MA.uiTapAt({x:b.x,y:b.y})}catch(x){}return{status:'done',copied:t.text,say:'Tell him it is copied.'}}
+  if(act==='reply'){const b=ppBtn(m,/^reply$|جواب|जवाब|উত্তর|رد/i);if(!b){await back();return{error:'the Reply button did not appear'}}
+    try{await MA.uiTapAt({x:b.x,y:b.y})}catch(x){}await zz(500);dbg(app+': replying to «'+short+'»');
+    if(!a.message)return{status:'reply box ready',say:'Ask him what to send.'};
+    return await tool(app==='Telegram'?'telegram_chat':'whatsapp_chat',{action:/text|likh|لکھ/.test(String(a.as||''))?'send_text':'send_voice',message:a.message})}
+  if(act==='delete'){const b=ppBtn(m,/^delete$|^delete message|ڈیلیٹ|حذف|मिटाएं|डिलीट|মুছুন|ডিলিট/i);if(!b){await back();return{error:'the Delete button did not appear'}}
+    try{await MA.uiTapAt({x:b.x,y:b.y})}catch(x){}await zz(800);let d=await getMap(MA);const me=String(a.scope||'everyone')==='me';
+    if(app==='WhatsApp'){const opt=ppBtn(d,me?/delete for me|میرے لیے|मेरे लिए|আমার জন্য/i:/delete for everyone|سب کے لیے|सभी के लिए|সবার জন্য/i);
+      if(!opt){const c=ppBtn(d,/^cancel$|منسوخ|रद्द|বাতিল/i);if(c){try{await MA.uiTapAt({x:c.x,y:c.y})}catch(x){}}
+        return{error:me?'"Delete for me" was not offered':'"Delete for everyone" was not offered (too old, or not his message)',say:'Tell him honestly; nothing was deleted. Ask if you should delete it only for him.'}}
+      try{await MA.uiTapAt({x:opt.x,y:opt.y})}catch(x){}}
+    else{if(!me){const ck=(d.items||[]).find(x=>/also delete for|delete for everyone|for everyone/i.test(String(x.text||x.desc||'')));if(ck&&ck.on===false){try{await MA.uiTapAt({x:ck.x,y:ck.y})}catch(x){}await zz(300)}
+      }
+      d=await getMap(MA);const del=(d.items||[]).filter(x=>x.tap&&/^delete$|ڈیلیٹ|حذف|मिटाएं|মুছুন/i.test(String(x.text||x.desc||'').trim())).pop();
+      if(!del){await back();return{error:'Telegram\'s Delete button in the box was not found; nothing deleted'}}try{await MA.uiTapAt({x:del.x,y:del.y})}catch(x){}}
+    await zz(900);const m3=await getMap(MA);const marker=/you deleted this message|this message was deleted|آپ نے یہ پیغام حذف|आपने यह संदेश हटा दिया|আপনি এই বার্তাটি মুছে ফেলেছেন/i.test(JSON.stringify(m3.items||[]).slice(0,60000));
+    const gone=marker||(t.kind==='text'&&!ppBubbles(m3).some(x=>String(x.text).trim()===String(t.text).trim()));
+    dbg(app+': delete '+(me?'for me':'for everyone')+' «'+short+'» — '+(gone?'checked: gone':'not confirmed'));
+    return gone?{status:'done',checked:true,say:'Tell him that '+(t.kind==='voice'?'voice':'message')+' is deleted'+(me?' for him':' for everyone')+'.'}:{status:'Delete tapped, not confirmed',say:'Tell him you tapped Delete; ask him to look once.'}}
+  if(act==='forward'){const to=String(a.to||'').trim();if(!to){await back();return{status:'ask_user',say:'Ask him to whom to forward it.'}}
+    const b=ppBtn(m,/^forward$|فارورڈ|آگے بھیجیں|फ़ॉरवर्ड|फॉरवर्ड|ফরোয়ার্ড|إعادة توجيه/i);if(!b){await back();return{error:'the Forward button did not appear'}}
+    try{await MA.uiTapAt({x:b.x,y:b.y})}catch(x){}await zz(1000);let f=await getMap(MA);
+    const s=ppBtn(f,/^search$|تلاش|खोजें|খুঁজুন|بحث/i);if(s){try{await MA.uiTapAt({x:s.x,y:s.y})}catch(x){}await zz(500)}
+    try{await MA.uiType({text:to})}catch(x){}await zz(1200);f=await getMap(MA);
+    const row=(f.items||[]).filter(x=>x.y>12&&ppNameOk(x.text||x.desc,to)&&!x.box)[0];
+    if(!row){await back();await back();return{error:'"'+to+'" was not found in the '+app+' forward list; nothing sent',say:'Tell him; ask the name as it is saved.'}}
+    try{await MA.uiTapAt({x:row.x,y:row.y})}catch(x){}await zz(900);f=await getMap(MA);
+    const send=ppBtn(f,/^send$|بھیجیں|भेजें|পাঠান|إرسال/i)||(f.items||[]).find(x=>x.tap&&/send|fab/i.test(x.id||''));
+    if(!send)return{error:'the Send button after choosing "'+to+'" did not appear',say:'Tell him honestly it may not be sent; ask him to look.'};
+    try{await MA.uiTapAt({x:send.x,y:send.y})}catch(x){}await zz(700);dbg(app+': forwarded «'+short+'» to '+to);
+    return{status:'done',say:'Tell him it is forwarded to '+to+'.'}}
+  await back();return{error:'say forward, delete, react, copy or reply'}}
+
+/* the alarms she sets are remembered (for "which alarms are set"), and forgotten when turned off */
+const _toolPP=tool;
+tool=async function(n,a){a=a||{};
+  if(n==='sim_balance')return await simRun(a);
+  if(n==='alarm_list')return await alrRun(a);
+  if(n==='call_control')return await callRun(a);
+  if(n==='chat_message')return await ppRun(a);
+  const r=await _toolPP.apply(this,arguments);
+  try{if(n==='set_alarm'&&r&&!r.error&&r.time){let at=new Date();if(a.in_minutes)at=new Date(Date.now()+Number(a.in_minutes)*60000);else{at.setHours(Number(a.hour)||0,Number(a.minute)||0,0,0);if(at<=new Date())at.setDate(at.getDate()+1)}
+      const L=ALR.get();L.push({time:r.time,day:r.day||'',repeat:a.repeat||'once',label:String(a.label||''),at:at.getTime(),real:/Clock app/.test(String(r.status||''))});ALR.set(L)}
+    if(n==='cancel_alarm'&&r&&r.checked===true){const L=ALR.get();ALR.set(a.all?[]:L.filter(x=>!(a.hour!=null&&new Date(x.at).getHours()===Number(a.hour)&&new Date(x.at).getMinutes()===Number(a.minute||0))&&!(a.hour==null&&!a.label&&x.at<Date.now()+60000)))}}catch(e){}
+  return r};
+
+/* ---- (2026-12-20) phone: send my location, Do Not Disturb, power off (with his yes) — the same native parts as Mayra Remote ---- */
+try{const D=TOOLS[0].functionDeclarations;
+  D.push({name:'phone_location',description:'Get the phone\'s current location as a Google Maps link ("meri location bhejo / batao main kahan hoon"). To send it to someone, then use whatsapp_chat / open_whatsapp / send_sms with that link as the message (their usual confirming rules).',parameters:{type:'OBJECT',properties:{}}});
+  const pc=D.find(x=>x.name==='phone_control');if(pc){pc.description+=' Also action dnd_on / dnd_off: Do Not Disturb (calls and messages make no sound, alarms still ring, internet stays on) — use it when he says "do not disturb / koi call na aaye / phone silent kar do sab ke liye". Airplane mode is not offered.'}
+  const pm=D.find(x=>x.name==='phone_more');if(pm){pm.description+=' Also action power_off (switch the phone off): FIRST ask him "pakka band karun?" and call it with confirmed=true ONLY after he says yes by voice.';pm.parameters.properties.confirmed={type:'BOOLEAN'}}}catch(e){}
+async function ppPhone(what){const R=plug('MayraRemote');if(!(NATIVE&&R&&R.phoneAct))return{ok:false,text:'this needs the new Mayra app (APK)'};try{return await R.phoneAct({do:what})}catch(e){return{ok:false,text:String(e&&e.message||e)}}}
+const _toolPP2=tool;
+tool=async function(n,a){a=a||{};const act=String(a.action||'').toLowerCase();
+  if(n==='phone_location'){const r=await ppPhone('location');const m=/https:\/\/maps\.google\.com\/\?q=[-0-9.,]+/.exec(r.text||'');dbg('location: '+(m?'found':'not found — '+String(r.text||'').slice(0,60)));
+    return m?{status:'location found',link:m[0],details:r.text,say:'Tell him you have the location; if he wants it sent, send this link with whatsapp_chat / open_whatsapp / send_sms.'}:{error:String(r.text||'no location'),say:'Tell him exactly this in short.'}}
+  if(n==='phone_control'&&(act==='dnd_on'||act==='dnd_off')){const r=await ppPhone(act);dbg('dnd: '+act+' — '+(r.ok?'done':r.text));
+    return r.ok?{status:'done',say:act==='dnd_on'?'Tell him Do Not Disturb is on: calls and messages are silent, alarms still ring, internet works.':'Tell him Do Not Disturb is off.'}:{error:String(r.text||'failed'),say:'Tell him honestly it did not work: '+String(r.text||'')}}
+  if(n==='phone_more'&&act==='power_off'){if(a.confirmed!==true)return{status:'ask_user',say:'Ask him in one short line: pakka phone band karun? (Do not call power_off again until he says yes.)'};
+    const r=await ppPhone('power_off');dbg('power off: '+(r.ok?'power menu → Power off tapped':r.text));
+    return r.ok?{status:'power off pressed',say:'Say Allah Hafiz in a few words; the phone is switching off.'}:{error:String(r.text||'failed'),say:'Tell him honestly the phone could not be switched off: '+String(r.text||'')}}
+  return _toolPP2.apply(this,arguments)};
 
 /* ==== TIME-UP CARD (2026-12-13, his screenshot + his choice B: stopwatch) ==== */
 const FE_ICON_B=  /* premium stopwatch: ring drained to 00:00, hand at 12 */

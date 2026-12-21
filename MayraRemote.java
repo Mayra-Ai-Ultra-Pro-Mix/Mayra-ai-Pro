@@ -195,6 +195,10 @@ public final class MayraRemote {
                 if (audio == null) { reply(c, chat, "🎤 Voice Nahi Sun Saki — Phone Mein Mayra Ke Liye \"All Files Access\" Band Hai. Likh Kar Bhejein."); log(c, who, "voice note: no file access"); return; }
                 cmd = "(he sent a voice message — listen to it)";
             }
+            if (!voiceIn && powerPending(c) && YES.matcher(cmd.trim()).find()) {
+                String r = act2(c, "power_off", new JSONObject(), cmd);
+                reply(c, chat, r); log(c, who, "power off: " + clip(r)); return;
+            }
             JSONObject ans = ask(c, cmd, audio, chat);
             if (ans == null) { reply(c, chat, "⚠️ Mayra Ka Dimaagh (Gemini) Abhi Nahi Mila (" + lastCode + "). Thori Dair Baad Dobara Poochein."); log(c, who, "gemini failed " + lastCode); return; }
             String text = ans.optString("reply", "").trim();
@@ -202,7 +206,7 @@ public final class MayraRemote {
             JSONArray acts = ans.optJSONArray("actions");
             if (acts != null) for (int i = 0; i < acts.length() && i < 4; i++) {
                 JSONObject a = acts.optJSONObject(i); if (a == null) continue;
-                String r = act(c, a, chat);
+                String r = act(c, a, chat, cmd);
                 if (r != null && !r.isEmpty()) extra.append(extra.length() > 0 ? "\n" : "").append(r);
             }
             String full = text + (extra.length() > 0 ? (text.isEmpty() ? "" : "\n") + extra : "");
@@ -282,11 +286,15 @@ public final class MayraRemote {
             String sys = "You are Mayra, the AI on the phone of your developer and owner RJ Bilal" + (uname.isEmpty() ? "" : " (" + uname + ")") + ". " +
                 "His phone is at home. He is away and writes to you from a friend's WhatsApp / SMS, inside a private session he opened with his secret code. " +
                 "Answer him briefly (at most 6 short lines), warmly, in the SAME language and script he uses (Roman Urdu if he writes Roman Urdu). " +
-                "You can only: tell him what is below (calls, messages, battery, internet, time), send an SMS for him, reply to someone's WhatsApp/SMS notification for him, and look up a contact's number. " +
+                "You can only: tell him what is below (calls, messages, battery, internet, time), send an SMS for him, reply to someone's WhatsApp/SMS notification for him, look up a contact's number, " +
+                "send the phone's location, ring the phone loudly (to find it, even on silent), lock the screen, switch Do Not Disturb on/off (calls and messages stay silent; internet stays on), " +
+                "power the phone off (ALWAYS needs his yes first — the app asks him itself), and look up fresh news / weather / scores / prices on the internet (action search). " +
+                "Airplane mode is NOT possible from here (it would cut this chat): offer Do Not Disturb instead. " +
                 "Never: banking or payment apps, deleting anything, passwords, or one-time codes (OTP) — say you will not. If something is not possible from here, say so honestly. " +
                 "Do NOT claim an action is done: list it in actions; the app does it and tells him the result itself.\n" +
                 "PHONE NOW: " + phoneState(c) + "\nRECENT NOTIFICATIONS (newest first):\n" + recentList(chat) +
-                "\nReply ONLY as JSON: {\"reply\":\"text for him\",\"voice\":false,\"actions\":[{\"do\":\"sms\",\"to\":\"name or number\",\"text\":\"...\"},{\"do\":\"reply\",\"to\":\"person name as in the notifications\",\"text\":\"...\"},{\"do\":\"contact\",\"name\":\"...\"}]} " +
+                "\nReply ONLY as JSON: {\"reply\":\"text for him\",\"voice\":false,\"actions\":[{\"do\":\"sms\",\"to\":\"name or number\",\"text\":\"...\"},{\"do\":\"reply\",\"to\":\"person name as in the notifications\",\"text\":\"...\"},{\"do\":\"contact\",\"name\":\"...\"},{\"do\":\"location\"},{\"do\":\"ring\"},{\"do\":\"ring_stop\"},{\"do\":\"lock\"},{\"do\":\"dnd_on\"},{\"do\":\"dnd_off\"},{\"do\":\"power_off\"},{\"do\":\"search\",\"q\":\"what to look up, in English\"}]} " +
+                "(for search, power_off, location, ring: keep reply short like \"Dekh Rahi Hoon\" — the app adds the result). " +
                 "(actions may be empty; set voice true only if he asks for a voice answer).";
             JSONObject body = new JSONObject();
             JSONObject si = new JSONObject(); JSONArray sp0 = new JSONArray(); JSONObject st = new JSONObject(); st.put("text", sys); sp0.put(st); si.put("parts", sp0); body.put("systemInstruction", si);
@@ -309,9 +317,13 @@ public final class MayraRemote {
     }
 
     /* ---------------- the actions ---------------- */
-    static String act(Context c, JSONObject a, String chat) {
+    static String act(Context c, JSONObject a, String chat) { return act(c, a, chat, ""); }
+
+    static String act(Context c, JSONObject a, String chat, String cmd) {
         String what = a.optString("do", "");
         try {
+            String more = act2(c, what, a, cmd);
+            if (more != null) return more;
             if ("contact".equals(what)) {
                 List<String[]> l = contacts(c, a.optString("name", ""));
                 if (l == null) return "📇 Contacts Ki Ijazat Nahi";
@@ -351,6 +363,131 @@ public final class MayraRemote {
                 return "✅ " + best.who + " Ko " + best.app + " Par Jawab Chala Gaya";
             }
         } catch (Exception e) { return "❌ " + what + ": " + e.getMessage(); }
+        return null;
+    }
+
+    /* ===== (2026-12-20) location, ring, lock, Do Not Disturb, power off, internet search ===== */
+    static final java.util.regex.Pattern YES = java.util.regex.Pattern.compile("(?iu)^(haan|han|haa|yes|ji|jee|pakka|confirm|ok|ہاں|جی|ہا|پکا|हाँ|हां|জি|হ্যাঁ|نعم)([\\s,!.]+.*(band|off|بند|बंद|বন্ধ|إيقاف).*|[\\s!.]*)$");
+    static boolean powerPending(Context c) { return System.currentTimeMillis() - sp(c).getLong("rm_pwAsk", 0) < 90000; }
+
+    static String act2(Context c, String what, JSONObject a, String cmd) throws Exception {
+        if ("location".equals(what)) return location(c);
+        if ("ring".equals(what)) return ring(c, true);
+        if ("ring_stop".equals(what)) return ring(c, false);
+        if ("lock".equals(what)) {
+            if (MayraAccessService.instance == null) return "❌ Lock: Accessibility Band Hai";
+            return MayraAccessService.global("lock") ? "🔒 Phone Lock Ho Gaya" : "❌ Phone Lock Nahi Hua";
+        }
+        if ("dnd_on".equals(what) || "dnd_off".equals(what)) { String e = setDnd(c, "dnd_on".equals(what)); return e == null ? ("dnd_on".equals(what) ? "🔕 Do Not Disturb ON — Calls / Messages Ki Awaaz Band (Internet Chal Raha Hai)" : "🔔 Do Not Disturb OFF — Awaaz Wapas") : "❌ Do Not Disturb: " + e; }
+        if ("power_off".equals(what)) {
+            if (!powerPending(c) || !YES.matcher(cmd == null ? "" : cmd.trim()).find()) {
+                sp(c).edit().putLong("rm_pwAsk", System.currentTimeMillis()).apply();
+                return "⚠️ Pakka Phone Band Karun? Band Hone Ke Baad Remote Bhi Band Ho Jaye Ga Aur Phone Door Se On Nahi Hoga.\nHaan Ho To 1 Minute Mein Likhein: Haan Band Karo";
+            }
+            sp(c).edit().putLong("rm_pwAsk", 0).apply();
+            String e = powerOff(c);
+            return e == null ? "📴 Phone Band Ho Raha Hai. Allah Hafiz" : "❌ Phone Band Nahi Hua: " + e;
+        }
+        if ("search".equals(what)) { String r = search(c, a.optString("q", "")); return r == null ? "❌ Internet Se Abhi Kuch Nahi Mila (" + lastCode + ")" : "🔎 " + r; }
+        return null;
+    }
+
+    // the phone's place: the newest fix (last 10 minutes), or a fresh one (up to 20 s)
+    static String location(Context c) {
+        if (c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                && c.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+            return "📍 Location Ki Ijazat Nahi (Golden Card Mein \"Location — Hamesha\" Dein)";
+        try {
+            final android.location.LocationManager lm = (android.location.LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+            if (lm == null) return "📍 Location Nahi Mili";
+            if (Build.VERSION.SDK_INT >= 28 && !lm.isLocationEnabled()) return "📍 Phone Mein Location (GPS) Band Hai";
+            android.location.Location best = null;
+            for (String p : lm.getProviders(true)) {
+                android.location.Location l = null; try { l = lm.getLastKnownLocation(p); } catch (SecurityException ignored) {}
+                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+            }
+            if ((best == null || System.currentTimeMillis() - best.getTime() > 10 * 60000) && Build.VERSION.SDK_INT >= 30) {
+                final android.location.Location[] got = {null};
+                final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+                String prov = lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) ? android.location.LocationManager.GPS_PROVIDER : android.location.LocationManager.NETWORK_PROVIDER;
+                lm.getCurrentLocation(prov, null, Executors.newSingleThreadExecutor(), new java.util.function.Consumer<android.location.Location>() {
+                    @Override public void accept(android.location.Location l) { got[0] = l; done.countDown(); } });
+                done.await(20, java.util.concurrent.TimeUnit.SECONDS);
+                if (got[0] != null) best = got[0];
+            }
+            if (best == null) return "📍 Abhi Location Nahi Mil Saki (GPS Signal?)";
+            String ll = String.format(Locale.US, "%.6f,%.6f", best.getLatitude(), best.getLongitude());
+            long age = (System.currentTimeMillis() - best.getTime()) / 60000;
+            return "📍 https://maps.google.com/?q=" + ll + "\n(±" + Math.round(best.getAccuracy()) + " m, " + (age < 1 ? "Abhi" : age + " Minute Pehle") + ")";
+        } catch (SecurityException e) { return "📍 Location Ki Ijazat Nahi (\"Hamesha\" Wali Ijazat Chahiye)"; }
+        catch (Exception e) { return "📍 Location Nahi Mili: " + e.getMessage(); }
+    }
+
+    // ring loudly for 45 s on the alarm sound, even when the phone is on silent
+    static android.media.MediaPlayer RING; static int RING_VOL = -1;
+    static String ring(Context c, boolean on) {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+            synchronized (MayraRemote.class) {
+                if (RING != null) { try { RING.stop(); RING.release(); } catch (Exception ignored) {} RING = null;
+                    if (RING_VOL >= 0) try { am.setStreamVolume(android.media.AudioManager.STREAM_ALARM, RING_VOL, 0); } catch (Exception ignored) {} RING_VOL = -1; }
+                if (!on) return "🔕 Phone Ka Bajna Band";
+                RING_VOL = am.getStreamVolume(android.media.AudioManager.STREAM_ALARM);
+                am.setStreamVolume(android.media.AudioManager.STREAM_ALARM, am.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM), 0);
+                Uri u = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM);
+                if (u == null) u = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE);
+                final android.media.MediaPlayer mp = new android.media.MediaPlayer();
+                mp.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                mp.setDataSource(c, u); mp.setLooping(true); mp.prepare(); mp.start(); RING = mp;
+                final Context app = c.getApplicationContext();
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() { @Override public void run() { if (RING == mp) ring(app, false); } }, 45000);
+            }
+            return "🔔 Phone 45 Second Tak Poori Awaaz Se Baj Raha Hai (Rokna Ho To: Bajna Band Karo)";
+        } catch (Exception e) { return "❌ Phone Nahi Baja: " + e.getMessage(); }
+    }
+
+    // Do Not Disturb: through the notification listener (needs no extra permission), or Android's DND access
+    static String setDnd(Context c, boolean on) {
+        int f = on ? android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS : android.app.NotificationManager.INTERRUPTION_FILTER_ALL;
+        try {
+            MayraNotifyService n = MayraNotifyService.inst;
+            if (n != null) { n.requestInterruptionFilter(f); Thread.sleep(600); if (n.getCurrentInterruptionFilter() == f) return null; }
+            android.app.NotificationManager nm = (android.app.NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null && nm.isNotificationPolicyAccessGranted()) { nm.setInterruptionFilter(f); return null; }
+            return n == null ? "Notification Access Band Hai" : "Phone Ne Nahi Maana";
+        } catch (Exception e) { return e.getMessage(); }
+    }
+
+    // power off: the phone's power menu (accessibility), then its "Power off" button (some phones ask a second time)
+    static String powerOff(Context c) throws Exception {
+        if (MayraAccessService.instance == null) return "Accessibility Band Hai";
+        KeyguardManager km = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
+        if (km != null && km.isKeyguardLocked() && !sp(c).getString("rm_lockKind", "").isEmpty()) { try { unlock(c); } catch (Exception ignored) {} }
+        if (!MayraAccessService.global("power")) return "Power Menu Nahi Khula";
+        String[] words = {"Power off", "Turn off", "Shut down", "Switch off", "پاور آف", "بند کریں", "बंद करें", "পাওয়ার বন্ধ", "إيقاف التشغيل"};
+        boolean first = false;
+        for (int k = 0; k < 8 && !first; k++) { Thread.sleep(500); for (String w : words) if (MayraAccessService.clickLabel(w)) { first = true; break; } }
+        if (!first) { MayraAccessService.global("back"); return "Power Off Ka Button Nahi Mila"; }
+        for (int k = 0; k < 4; k++) { Thread.sleep(700); for (String w : words) if (MayraAccessService.clickLabel(w)) return null; }
+        return null;
+    }
+
+    // fresh facts from the internet: Gemini with Google Search (free tier), a short answer in his language
+    static String search(Context c, String q) {
+        if (q == null || q.trim().isEmpty()) return null;
+        try {
+            JSONObject body = new JSONObject();
+            JSONArray tools = new JSONArray(); JSONObject gs = new JSONObject(); gs.put("google_search", new JSONObject()); tools.put(gs); body.put("tools", tools);
+            JSONArray contents = new JSONArray(); JSONObject u = new JSONObject(); u.put("role", "user"); JSONArray parts = new JSONArray(); JSONObject p = new JSONObject();
+            p.put("text", "Search the internet now and answer in at most 6 short lines, plain text, no links, newest facts with their date. In the language of this request if it names one, else Roman Urdu. Request: " + q);
+            parts.put(p); u.put("parts", parts); contents.put(u); body.put("contents", contents);
+            JSONObject gc = new JSONObject(); gc.put("temperature", 0.3); gc.put("maxOutputTokens", 600); body.put("generationConfig", gc);
+            for (String key : keys(c)) for (String m : new String[]{"gemini-2.5-flash", "gemini-flash-latest"}) {
+                JSONObject res = post("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + key, body, 30000);
+                String t = res == null ? null : firstText(res);
+                if (t != null && !t.trim().isEmpty()) return t.trim();
+            }
+        } catch (Throwable ignored) {}
         return null;
     }
 
