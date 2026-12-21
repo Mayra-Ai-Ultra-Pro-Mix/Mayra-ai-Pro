@@ -13236,6 +13236,150 @@ tool=async function(n,a){a=a||{};const act=String(a.action||'').toLowerCase();
     return r.ok?{status:'power off pressed',say:'Say Allah Hafiz in a few words; the phone is switching off.'}:{error:String(r.text||'failed'),say:'Tell him honestly the phone could not be switched off: '+String(r.text||'')}}
   return _toolPP2.apply(this,arguments)};
 
+/* ==== RECITE4 (2026-12-21, his 20:53 log): for «گھائل کر گئی نظر» she recited a DICTIONARY page (rekhtadictionary:
+   "محفوظ شدہ الفاظ… زخمی، مجروح… ایک قسم کا ٹیکس") and for «وہی راستے وہی مرحلے» a blog page with many different poems
+   mixed. The old check passed a page when half the title's words were anywhere in it. Now a page must really BE the poem:
+   no dictionary / meaning pages, the title must stand as a phrase inside the poem (or its words together in one line),
+   and a ghazal must look like one (its lines share an ending). Not sure → honestly "not found". ==== */
+const RCT4_DICT=/(dictionary|lughat|lugat|meaning|ma?ani\b|urdu-?to|translate|glosbe|wiktionary)/i;
+const RCT4_JUNK=/(محفوظ\s*شدہ\s*الفاظ|متع[لق]{2}ہ\s*نتائج|متعلقہ\s*الفاظ|کے\s*معنی|معنی\s*و\s*مطلب|مترادف|متضاد|لغت|تلفظ|اسم\s*مذکر|اسم\s*مؤنث|صفت\b|فعل\s*متعدی|ایک\s*قسم\s*کا)/;
+function rct4Norm(t){return String(t||'').replace(/[\u064B-\u0652\u0670\u0654\u0655\u200c-\u200f]/g,'').replace(/[ىي]/g,'ی').replace(/ك/g,'ک').replace(/ہ\b/g,'ہ').replace(/[^\u0600-\u06FFa-z0-9\s]/gi,' ').replace(/\s+/g,' ').trim().toLowerCase()}
+function rct4Ends(lines){const ends={};lines.forEach(l=>{const w=rct4Norm(l).split(' ').filter(Boolean);if(w.length)ends[w[w.length-1]]=(ends[w[w.length-1]]||0)+1});
+  return Math.max(0,...Object.values(ends))}
+function rct4Good(url,block,titles,kind){const why=[];
+  if(RCT4_DICT.test(String(url||'')))return 'a dictionary / meaning page';
+  const lines=(block||[]).filter(Boolean),txt=rct4Norm(lines.join('\n'));
+  const junk=lines.filter(l=>RCT4_JUNK.test(l)).length;if(junk>=1&&junk>=lines.length*0.1)return 'word meanings, not a poem';
+  const ur=titles.map(rct4Norm).filter(t=>/[\u0600-\u06FF]/.test(t)&&t.split(' ').length>=2);
+  if(ur.length){
+    const phrase=ur.some(t=>txt.includes(t));
+    const oneLine=ur.some(t=>{const w=t.split(' ').filter(x=>x.length>=2);return lines.some(l=>{const n=rct4Norm(l);return w.filter(x=>n.includes(x)).length>=Math.max(2,Math.ceil(w.length*0.75))})});
+    if(!phrase&&!oneLine)return 'the title is not in the poem';}
+  if(/ghazal|غزل/i.test(kind||'ghazal')&&lines.length>=6){const sec=lines.filter((l,i)=>i%2===1);if(sec.length>=3&&rct4Ends(sec)<2&&rct4Ends(lines)<3)return 'lines of different poems mixed (no common radeef)'}
+  return null}
+const _rctMatch4=rctMatch;
+rctMatch=function(html,url,block,titles){if(!_rctMatch4.apply(this,arguments))return false;
+  const bad=rct4Good(url,block,titles,PRF.kind||'ghazal');
+  if(bad){dbg('recite: '+rsDomain(url)+' skipped — '+bad);return false}return true};
+/* poems kept from before this check can be the wrong ones: forget them once */
+try{if(!localStorage.getItem('mayra_recite_v4')){RCT.c={};localStorage.removeItem(RCT.K);localStorage.setItem('mayra_recite_v4','1')}}catch(e){}
+
+/* ==== TALK7 (2026-12-21, his 20:53 log and his words: "موقع کے حساب سے خود فیصلہ کرے") ==== */
+/* B — when he speaks during a poem / story, SHE decides from the moment what he wants. The old note forced her on
+   ("do NOT stop … at once call part 2"), so after "یہ غزل بیکار ہے" she fetched part 2 and went on. */
+const RC5={at:0,title:'',of:0,him:null};
+const _capRC57=cap;
+cap=function(role,text){try{if(role==='You'&&live&&String(text||'').trim()){const now=Date.now();RC5.him={t:now,text:((RC5.him&&now-RC5.him.t<4000)?RC5.him.text:'')+String(text)}}}catch(e){}
+  return _capRC57.apply(this,arguments)};
+try{const d=TOOLS[0].functionDeclarations.find(f=>f.name==='recite_text');if(d){
+  d.parameters.properties.continue_anyway={type:'BOOLEAN',description:'true only when he spoke during the poem and you understood he wants you to go on (praise, "wah", "aage")'};
+  d.description=d.description.replace(' Recite ALL the text you get, from its first line to its last, without stopping or asking anything in between.',' Recite the text you get from its first line to its last; if he says something in between, first understand what he wants and do that.')}}catch(e){}
+const _toolRC57=tool;
+tool=async function(n,a){if(n!=='recite_text')return _toolRC57.apply(this,arguments);a=a||{};
+  const part=Math.max(1,Math.round(+a.part||1));
+  if(part>1&&RC5.title&&RC5.him&&RC5.him.t>RC5.at+800&&!a.continue_anyway){
+    const said=RC5.him.text.trim().slice(-220);
+    dbg('recite: he spoke during the poem («'+said.slice(0,60)+'») — she decides what to do, part '+part+' not sent by itself');
+    return{found:true,paused:true,title:RC5.title,part:part,of:RC5.of,he_said:said,
+      how:'While you were reciting, he said: «'+said+'». Do NOT just go on. Understand from the moment what he means: if he praises it or wants more ("wah", "aage", "sunao"), call recite_text again with part '+part+' and continue_anyway true; if he does not like it, wants to stop, or asks something new, leave the poem and answer him sweetly and naturally (if he disliked it, accept it gracefully in your own words and you may offer another one); if he was talking to someone else or it was the TV, call stay_quiet.'}}
+  const r=await _toolRC57.apply(this,arguments);
+  try{if(r&&r.found&&!r.paused){RC5.at=Date.now();RC5.title=r.title||String(a.title||'');RC5.of=r.of||1;if(r.done)RC5.title='';
+    if(typeof r.how==='string')r.how=r.how.replace(/When this part is finished, do NOT stop and do NOT ask how it was: at once call recite_text with part (\d+) and go on\. Only stop early if he interrupts\./,
+      'When this part is finished, go on with part $1 (call recite_text) without asking how it was — but if he says anything in between, first understand what he wants and do that.')
+      .replace('Recite ALL of this text exactly, from its FIRST line to its LAST line in order','Recite this text exactly, from its first line to its last line in order')}}catch(e){}
+  return r};
+const _sxT77=sysExtra;
+sysExtra=function(){return _sxT77.apply(this,arguments)+'\nWHEN HE SPEAKS WHILE YOU PERFORM OR TALK: you are not a machine that must finish. Listen to what he says and decide from the moment, like a real person: praise → go on happily; dislike, "bas", "rehne do", a new question → stop at once and answer that; a joke → laugh along. Never finish a poem or a long answer just because you started it.'
+  +'\nNOT FOR YOU: if what you hear is not him talking to you — the TV, a video or song playing, him talking with someone else in the room or on the phone, people in the background — do not answer it: call stay_quiet and stay silent. Speech that is to you (your name, a question to you, a reply to what you said) you answer as usual.'};
+
+/* D — stay_quiet: she can choose silence; the app makes sure nothing of that turn is heard */
+const QT7={mute:false,at:0,wait:false};
+try{TOOLS[0].functionDeclarations.push({name:'stay_quiet',description:'Call this and say nothing when what the microphone hears is NOT him speaking to you: the TV, a video or music playing, him talking with someone else (in the room or on the phone), people in the background. Do not call it when he talks to you.',parameters:{type:'OBJECT',properties:{why:{type:'STRING',description:'a few words: tv, other person, background, video'}}}})}catch(e){}
+const _toolQT7=tool;
+tool=async function(n,a){if(n!=='stay_quiet')return _toolQT7.apply(this,arguments);
+  QT7.mute=true;QT7.wait=true;QT7.at=Date.now();dbg('quiet: she chose silence ('+String((a&&a.why)||'not for her').slice(0,40)+')');
+  return{ok:true,how:'Stay completely silent now: say nothing at all, not even a short word. Wait until he speaks to you.'}};
+function qtOn(){if(QT7.mute&&Date.now()-QT7.at>20000)QT7.mute=false;return QT7.mute}
+const _playQT7=play;play=function(u){if(qtOn())return;return _playQT7.apply(this,arguments)};
+const _capQT7=cap;cap=function(role,text){if(role==='Mayra'&&live&&qtOn())return;return _capQT7.apply(this,arguments)};
+const _stdQT7=scanTurnDone;scanTurnDone=function(){try{if(QT7.wait&&Date.now()-QT7.at>300){QT7.wait=false;QT7.mute=false}}catch(e){}return _stdQT7.apply(this,arguments)};
+
+/* C — her words appear in the chat when she SAYS them, not seconds before. If she is cut off, the words she never
+   said are not written. (The text comes from Gemini before its sound; the sound is played after what is queued.) */
+const SY7={q:[],turn:0,el:null,elTurn:-1};
+function syWrite(it){try{if(SY7.el&&SY7.elTurn===it.turn&&document.contains(SY7.el)){const tx=SY7.el.querySelector&&SY7.el.querySelector(':scope>.tx');if(tx)tx.textContent+=it.text;else SY7.el.textContent+=it.text;$('log').scrollTop=$('log').scrollHeight;saveChat();return}
+  _capSY7.call(window,'Mayra',it.text);if(cur&&cur.role==='Mayra'){SY7.el=cur.el;SY7.elTurn=it.turn}}catch(e){}}
+const _capSY7=cap;
+cap=function(role,text,cls){try{if(role==='Mayra'&&live&&ctx&&!cls){const ahead=next-ctx.currentTime;
+    if(ahead>0.2||SY7.q.length){const it={text:String(text),turn:SY7.turn,id:0};it.id=setTimeout(function(){SY7.q=SY7.q.filter(x=>x!==it);syWrite(it)},Math.min(12000,Math.max(0,ahead)*1000));SY7.q.push(it);return}
+    const it={text:String(text),turn:SY7.turn};syWrite(it);return}}catch(e){}
+  return _capSY7.apply(this,arguments)};
+const _flushSY7=flush;flush=function(){try{if(SY7.q.length){SY7.q.forEach(x=>clearTimeout(x.id));SY7.q=[];syWrite({text:' …',turn:SY7.turn})}SY7.turn++}catch(e){}return _flushSY7.apply(this,arguments)};
+const _stdSY7=scanTurnDone;scanTurnDone=function(){try{const t=SY7.turn;setTimeout(function(){if(SY7.turn===t&&!SY7.q.length)SY7.turn++},Math.max(0,(ctx?next-ctx.currentTime:0)*1000)+400)}catch(e){}return _stdSY7.apply(this,arguments)};
+
+/* E — the app's own little asks (TikTok, Telegram, "train me") wait for a real quiet moment: not while she speaks,
+   not while he speaks or waits for an answer. (At 20:54:28 the TikTok ask went in 2 s after he started talking,
+   so she said it before answering him; at 20:56:31 the "train me" ask cut into her ghazal.) */
+const NQ7={q:[]};
+function appCalm(){try{if(!live)return false;const now=Date.now();
+  if(ctx&&next>ctx.currentTime+0.05)return false;
+  if(now-(lastModelAudio||0)<2500)return false;
+  if(typeof lastVoice!=='undefined'&&now-lastVoice<5000)return false;
+  if(typeof LAT!=='undefined'&&LAT.waiting)return false;
+  if(RC5.title&&now-RC5.at<20000)return false;
+  return true}catch(e){return false}}
+const _sendNQ7=send;
+send=function(x){try{const t=x&&x.realtimeInput&&x.realtimeInput.text;
+  if(typeof t==='string'&&/^\[App note/.test(t)&&/TikTok|Telegram|Train Mayra/.test(t)&&!x.__nq&&!appCalm()){NQ7.q.push({x:x,t:Date.now()});dbg('app note: waits for a quiet moment (not while you or she speak)');return}}catch(e){}
+  return _sendNQ7.apply(this,arguments)};
+setInterval(function(){try{if(!NQ7.q.length)return;const it=NQ7.q[0];
+  if(Date.now()-it.t>90000||!live){NQ7.q.shift();dbg('app note: no quiet moment came — left out');return}
+  if(appCalm()){NQ7.q.shift();it.x.__nq=true;_sendNQ7(it.x);dbg('app note: sent in a quiet moment')}}catch(e){}},1500);
+
+/* F — TEST switch (Side Menu, under "Ghazal / Kahani Ki Website"): the poem / story text she READS is given to her in
+   Hindi (Devanagari) letters; the chat still shows Urdu. Then he can hear which way she pronounces better. */
+const HL7={K:'mayra_recite_hindi',c:{}};
+function hlOn(){try{return localStorage.getItem(HL7.K)==='1'}catch(e){return false}}
+async function hlConvert(txt){const k=txt.slice(0,80)+txt.length;if(HL7.c[k])return HL7.c[k];
+  if(typeof GEM_MODELS!=='undefined'&&typeof gqOut==='function'&&!GEM_MODELS.some(m=>!gqOut(gemKey(),m)))return null;
+  const prompt='Write this Urdu text in Hindi (Devanagari) letters, exactly as it is pronounced in Urdu, line by line, keeping every line break. Use nuqta letters (क़ ख़ ग़ ज़ फ़) and the right vowels (दिल, not दल). Do not translate, do not change, add or leave out any word. Reply with only the converted text.\n\n'+txt;
+  const j=await Promise.race([gemCall({contents:[{parts:[{text:prompt}]}]},{timeout:15000}),zz(16000).then(()=>null)]);
+  const c=j&&j.candidates&&j.candidates[0];const out=((c&&c.content&&c.content.parts)||[]).map(p=>p.text||'').join('').trim();
+  if(!out||!/[\u0900-\u097F]/.test(out)||out.split('\n').length<Math.max(1,txt.split('\n').length*0.6))return null;
+  HL7.c[k]=out;return out}
+const _toolHL7=tool;
+tool=async function(n,a){const r=await _toolHL7.apply(this,arguments);
+  try{if(n==='recite_text'&&r&&r.found&&!r.paused&&typeof r.text==='string'&&hlOn()&&/[\u0600-\u06FF]/.test(r.text)){const t0=Date.now();
+    const h=await hlConvert(r.text);
+    if(h){r.text=h;r.how=(r.how||'')+' (The text is written in Hindi letters only to help your pronunciation — it is Urdu poetry: say it in pure Urdu.)';dbg('recite: text given to her in Hindi letters (test switch) in '+((Date.now()-t0)/1000).toFixed(1)+'s')}
+    else dbg('recite: Hindi letters test — could not convert now, Urdu text used')}}catch(e){}
+  return r};
+(function(){try{const box=$('rsDet');if(!box||$('hlChk'))return;const w=box.querySelector('.ntAsst');if(!w)return;
+  const p=document.createElement('label');p.style.cssText='display:flex;gap:8px;align-items:center;margin-top:10px;direction:ltr;text-align:left';
+  p.innerHTML='<input type="checkbox" id="hlChk"> <span class="small">🔤 Test: Ghazal / Kahani Hindi Lipi Mein Parhe (Chat Mein Urdu Hi Rahegi)</span>';
+  w.appendChild(p);$('hlChk').checked=hlOn();
+  $('hlChk').onchange=function(){try{localStorage.setItem(HL7.K,this.checked?'1':'0')}catch(e){}toast(this.checked?'🔤 Ab Ghazal Hindi Lipi Se Parhegi (Test)':'🔤 Ab Ghazal Urdu Lipi Se Parhegi')}}catch(e){}})();
+
+/* G — her voice: the breath quieting (BRG) looked only 70 ms ahead and only inside one sound piece, so a word that
+   begins with س ش خ ف ہ (a soft hiss before the vowel) could lose its start when the vowel came in the next piece —
+   heard as a glitch / a wrong word. Now: it looks 200 ms ahead, never quiets the last 200 ms of a piece (it cannot
+   know what comes next), quiets less (to 45 %), and while she performs a poem / song it is off (breaths belong to it). */
+try{brgApply=function(f32){const F=240,c=brgFrames(f32),n=c.length,G=new Float32Array(n);let any=false;
+  if(Date.now()-BRG.at>400)BRG.since=1e9;BRG.at=Date.now();
+  for(let k=0;k<n;k++){
+    if(c[k]===2){BRG.since=0;G[k]=1;continue}
+    BRG.since+=F;
+    if(c[k]===1&&BRG.since>4800){let d=-1;for(let j=k+1;j<n&&j<=k+20;j++){if(c[j]===2){d=j-k;break}}
+      if(d<0&&k>=n-20){G[k]=1;continue}
+      G[k]=d>0?Math.min(1,0.45+0.55*(1-(d-1)/20)):0.45;any=true}
+    else G[k]=1}
+  if(!any&&BRG.g>0.99)return false;
+  let g=BRG.g;for(let k=0;k<n;k++){const t=G[k];for(let i=k*F;i<(k+1)*F;i++){g+=(t-g)*(t<g?0.004:0.02);f32[i]*=g}}
+  for(let i=n*F;i<f32.length;i++){g+=(1-g)*0.02;f32[i]*=g}
+  BRG.g=g;if(any){BRG.hits++;if(Date.now()-BRG.logAt>60000){BRG.logAt=Date.now();dbg('voice: her in-breath before speaking made a little quieter ('+BRG.hits+' so far)')}}
+  return true}}catch(e){}
+setInterval(function(){try{const perf=Date.now()<PRF.until;if(perf&&BRG.on){BRG.on=false;BRG.offByPerf=true;dbg('voice: breath quieting paused while she performs')}else if(!perf&&BRG.offByPerf){BRG.on=true;BRG.offByPerf=false}}catch(e){}},1000);
+
 /* ==== TIME-UP CARD (2026-12-13, his screenshot + his choice B: stopwatch) ==== */
 const FE_ICON_B=  /* premium stopwatch: ring drained to 00:00, hand at 12 */
 '<svg class="feIco" viewBox="0 0 120 130" width="104" height="112"><defs>'+
