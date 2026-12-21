@@ -412,7 +412,7 @@ async function handle(d){
     live=true;tries=0;connAt=Date.now();if(pendingText){send({realtimeInput:{text:pendingText}});pendingText=''}else greetNow();if($('bgm').checked)bgOn();try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>{wl=l}).catch(()=>{})}catch(e){}$('stop').disabled=false;$('start').disabled=false;$('start').classList.add('endcall');status('لائیو ہے — اب بات کریں',true);return}
   const s=m.serverContent;if(!s)return;
   if(s.interrupted){if(!(typeof ihHold==='function'&&ihHold())){dbg('model speech interrupted (flush)');flush();cur=null}}
-  if(s.inputTranscription&&s.inputTranscription.text){const tx=window.hi2ur?window.hi2ur(s.inputTranscription.text):s.inputTranscription.text;/* Hindi letters -> Urdu letters */tu+=tx;cap('You',tx);checkVoiceCommand(tx);autoScreenForApp(tx);if(/اسکین|سکین|scan/i.test(tx))scanNow();builderVoice(tx)}
+  if(s.inputTranscription&&s.inputTranscription.text&&!(typeof ec8Peek==='function'&&ec8Peek(s.inputTranscription.text))){const tx=window.hi2ur?window.hi2ur(s.inputTranscription.text):s.inputTranscription.text;/* Hindi letters -> Urdu letters */tu+=tx;cap('You',tx);checkVoiceCommand(tx);autoScreenForApp(tx);if(/اسکین|سکین|scan/i.test(tx))scanNow();builderVoice(tx)}
   if(s.outputTranscription&&s.outputTranscription.text){const ox=window.hi2ur?window.hi2ur(s.outputTranscription.text):s.outputTranscription.text;tm+=ox;cap('Mayra',ox)}
   for(const p of(s.modelTurn&&s.modelTurn.parts||[]))if(p.inlineData&&p.inlineData.data&&/audio/.test(p.inlineData.mimeType||'audio'))play(unb64(p.inlineData.data));
   if(s.turnComplete){scanTurnDone();if(greetPending){saveGreet(tm);greetPending=false}lastTurnEnd=Date.now();saveTurn();cur=null;status('لائیو ہے — بات جاری رکھیں',true)}
@@ -13379,6 +13379,104 @@ try{brgApply=function(f32){const F=240,c=brgFrames(f32),n=c.length,G=new Float32
   BRG.g=g;if(any){BRG.hits++;if(Date.now()-BRG.logAt>60000){BRG.logAt=Date.now();dbg('voice: her in-breath before speaking made a little quieter ('+BRG.hits+' so far)')}}
   return true}}catch(e){}
 setInterval(function(){try{const perf=Date.now()<PRF.until;if(perf&&BRG.on){BRG.on=false;BRG.offByPerf=true;dbg('voice: breath quieting paused while she performs')}else if(!perf&&BRG.offByPerf){BRG.on=true;BRG.offByPerf=false}}catch(e){}},1000);
+
+/* ==== T8 (2026-12-21 night, his 21:50 log: "دونوں سپیکر … اپنی آواز پہ بار بار ٹوک رہی تھی، ڈیلیٹ غلط میسج پہ") ==== */
+/* 1 — after a voice note the sound goes back to how it was (call mode: one loudspeaker, the phone's echo canceller on).
+   It stayed in NORMAL mode: both speakers played her and "removes about 0 dB" — her own voice stopped her. */
+const _vnPrepT8=vnPrep;
+vnPrep=async function(MA){
+  const _an=vnAudioNormal;let got=null;
+  vnAudioNormal=async function(M){const r=await _an.apply(this,arguments);got=r;return r};
+  try{return await _vnPrepT8.apply(this,arguments)}finally{vnAudioNormal=_an;try{if(got&&got.before!=null&&got.before!==0)VNP.mode=got.before}catch(e){}}};
+const _vnUnprepT8=vnUnprep;
+vnUnprep=async function(){const r=await _vnUnprepT8.apply(this,arguments);
+  try{const want=VNP.mode;VNP.mode=null;const MA=plug('MayraAccess');
+    if(want!=null&&live&&MA&&MA.audioMode){await zz(400);const x=await MA.audioMode({mode:3,speaker:true});
+      dbg(x&&x.ok?'voice note: sound back to call mode (one speaker, echo cancel on) — mode '+x.mode:'voice note: could not put the sound back to call mode ('+((x&&x.error)||'?')+')')}
+    else if(want!=null&&live&&!(MA&&MA.audioMode))dbg('voice note: this app build cannot put the sound back to call mode yet (needs the new MayraAccessPlugin.java in the APK)')}catch(e){}
+  return r};
+
+/* 2 — her own words coming back from the speaker are not taken as his: if what the mic "heard" while she spoke is
+   mostly the words she just said, it is her echo — she is not stopped, it is not written as his, and Gemini is told. */
+const EC8={her:[],burst:null,noteAt:0};
+const EC8_STOP=new Set('ہے ہیں ہو ہوں ہوا ہوئی تھا تھی تھے کے کی کا کو میں سے نے پر اور یہ وہ آپ تم ہم جی تو بھی نہیں نہ کیا کیوں اس ان کر کہ ایک اب ہی جو جب تب مجھے مجھ میرا میری میرے آپکا آپکی رہی رہا رہے ٹھیک ہاں اچھا بس پھر یہاں وہاں the and you is to it a of i me my ok yes no'.split(' '));
+function ec8Words(t){return String(window.hi2ur?window.hi2ur(String(t||'')):t||'').toLowerCase().replace(/[\u064B-\u0652\u0670]/g,'').replace(/[ىي]/g,'ی').replace(/ك/g,'ک').replace(/[^\p{L}\p{N}\s]+/gu,' ').split(/\s+/).filter(w=>w.length>=2&&!EC8_STOP.has(w))}
+function ec8HerSet(){const now=Date.now();EC8.her=EC8.her.filter(x=>now-x.t<15000);const s=new Set();EC8.her.forEach(x=>ec8Words(x.text).forEach(w=>s.add(w)));return s}
+function ec8Near(){try{return !!(ctx&&next>ctx.currentTime-1.2)}catch(e){return false}}
+function ec8Raw(t){return String(window.hi2ur?window.hi2ur(String(t||'')):t||'').toLowerCase().replace(/[\u064B-\u0652\u0670]/g,'').replace(/[ىي]/g,'ی').replace(/ك/g,'ک').replace(/[^\p{L}\p{N}\s]+/gu,' ').split(/\s+/).filter(w=>w.length>=2)}
+function ec8RawEcho(text){const w=ec8Raw(text);if(w.length<4)return false;const now=Date.now();const her=new Set();EC8.her.filter(x=>now-x.t<15000).forEach(x=>ec8Raw(x.text).forEach(y=>her.add(y)));
+  return w.filter(x=>her.has(x)).length/w.length>=0.8}
+function ec8Judge(text){const w=ec8Words(text);if(w.length<2)return ec8RawEcho(text)?'echo':null;const her=ec8HerSet();if(her.size<3)return 'him';
+  const hit=w.filter(x=>her.has(x)).length/w.length;if(w.length>=3)return hit>=0.67?'echo':'him';return hit>=1?null:'him'}   // 2 words both hers: wait for more
+function ec8Peek(text){try{if(!live)return false;const now=Date.now();let b=EC8.burst&&now-EC8.burst.last<1500?EC8.burst:null;
+  if(b&&b.dec==='echo'){b.last=now;return true}
+  if(!ec8Near()||(b&&b.dec==='him'))return false;
+  if(ec8Judge(((b?b.parts.join(''):'')+String(text||'')))!=='echo')return false;
+  if(!b)b=EC8.burst={parts:[],dec:null,last:now,tm:0};
+  clearTimeout(b.tm);b.last=now;b.parts.push(String(text||''));ec8Echo(b);return true}catch(e){return false}}
+function ec8Echo(b){b.dec='echo';const said=b.parts.join('').trim();b.parts=[];
+  dbg('echo: her own words came back from the speaker — not taken as his («'+said.slice(0,50)+'»)');
+  if(Date.now()-EC8.noteAt>10000){EC8.noteAt=Date.now();try{send({realtimeInput:{text:'[App note, not from the user: the last words the microphone picked up were YOUR OWN voice coming back from the phone speaker, not him. Do not answer them. If you were cut off, simply finish what you were saying.]'}})}catch(e){}}}
+const _capEC8=cap;
+cap=function(role,text,cls){try{
+  if(role==='Mayra'&&live&&!cls){EC8.her.push({t:Date.now(),text:String(text||'')});if(EC8.her.length>80)EC8.her.splice(0,EC8.her.length-80)}
+  if(role==='You'&&live){const now=Date.now();let b=EC8.burst&&now-EC8.burst.last<1500?EC8.burst:null;
+    if(!b){if(!ec8Near())return _capEC8.apply(this,arguments);b=EC8.burst={parts:[],dec:null,last:now,tm:0}}
+    b.last=now;if(b.dec==='echo')return;if(b.dec==='him')return _capEC8.apply(this,arguments);
+    b.parts.push(String(text||''));const d=ec8Judge(b.parts.join(''));
+    const release=()=>{clearTimeout(b.tm);b.dec='him';const ps=b.parts;b.parts=[];ps.forEach(p=>_capEC8.call(window,'You',p))};
+    if(d==='echo'){clearTimeout(b.tm);ec8Echo(b);return}
+    if(d==='him'){release();return}
+    clearTimeout(b.tm);b.tm=setTimeout(function(){if(b.dec)return;const d2=ec8Judge(b.parts.join(''));if(d2==='echo')ec8Echo(b);else release()},700);return}
+  }catch(e){}
+  return _capEC8.apply(this,arguments)};
+
+/* 3 — delete / react / copy / forward the RIGHT message: "my last" is the lowest of his messages on the screen,
+   a voice note or a text, and it is pressed at its own place on the screen (not found again by its words, which
+   picked an older message with the same words / an old text instead of the voice he had just sent). */
+function ppAllMine(m){const T=ppBubbles(m).filter(x=>x.x>=50).map(x=>({text:String(x.text),kind:'text',side:'mine',x:x.x,y:x.y}));
+  const V=ppVoices(m).filter(v=>v.side==='mine').map(v=>({text:v.text,kind:'voice',side:'mine',x:v.x,y:v.y}));
+  return T.concat(V).sort((a,b)=>a.y-b.y)}
+function ppAllTheirs(m){const T=ppBubbles(m).filter(x=>x.x<50).map(x=>({text:String(x.text),kind:'text',side:'from them',x:x.x,y:x.y}));
+  const V=ppVoices(m).filter(v=>v.side!=='mine').map(v=>({text:v.text,kind:'voice',side:'from them',x:v.x,y:v.y}));
+  return T.concat(V).sort((a,b)=>a.y-b.y)}
+const _ppTargetT8=ppTarget;
+ppTarget=function(m,which,quote){const w=String(which||'').toLowerCase();
+  const isVoice=/voice|awaz|آواز|وائس|आवाज|ভয়েস/.test(w);
+  // a quote: only a TEXT bubble that really has those words (a voice has no words on the screen)
+  const q=String(quote||'').trim().toLowerCase();
+  if(q&&!isVoice){const b=ppBubbles(m).filter(x=>String(x.text).toLowerCase().includes(q)).sort((a,b)=>a.y-b.y).pop();
+    if(b)return{text:String(b.text),kind:'text',side:b.x>=50?'mine':'from them',x:b.x,y:b.y}}
+  const mine=/mine|meri|میری|میرا|my|apni|apna/.test(w),theirs=/their|incoming|uski|اس کی|from/.test(w);
+  let pool=mine?ppAllMine(m):theirs?ppAllTheirs(m):ppAllMine(m).concat(ppAllTheirs(m)).sort((a,b)=>a.y-b.y);
+  if(isVoice)pool=pool.filter(x=>x.kind==='voice');
+  return pool.length?pool[pool.length-1]:null};
+/* the long-press goes to the message's own place on the screen */
+const PPH={t:null};
+const _ppRunT8=ppRun;
+ppRun=async function(a){const MA0=await maOk();
+  if(MA0&&MA0.holdAt&&MA0.nodeAct){const real=MA0.nodeAct;
+    const myNode=async function(o){try{if(o&&o.long&&PPH.t&&PPH.t.x!=null&&PPH.t.y!=null){const r=await MA0.holdAt({x:PPH.t.x,y:PPH.t.y});
+        dbg('chat: pressed and held the message at its place ('+Math.round(PPH.t.x)+'%, '+Math.round(PPH.t.y)+'%) — '+(PPH.t.kind==='voice'?'voice '+PPH.t.text:'«'+String(PPH.t.text).slice(0,30)+'»'));if(r&&r.ok)return r}}catch(e){}
+      return real.apply(MA0,arguments)};
+    const P=new Proxy({},{get:function(t,k){if(k==='then')return undefined;if(k==='nodeAct')return myNode;const v=MA0[k];return typeof v==='function'?v.bind(MA0):v}});
+    const _mo=maOk;maOk=async function(){return P};
+    const _tg=ppTarget;ppTarget=function(){const t=_tg.apply(this,arguments);PPH.t=t;return t};
+    try{return await _ppRunT8.apply(this,arguments)}finally{maOk=_mo;ppTarget=_tg;PPH.t=null}}
+  return _ppRunT8.apply(this,arguments)};
+/* whatsapp_chat has no delete / react / forward / copy: such a call goes to chat_message (it was asking "what to send") */
+const _toolT8=tool;
+tool=async function(n,a){if(n==='whatsapp_chat'&&a&&/^(delete|react|forward|copy)$/i.test(String(a.action||''))){
+    dbg('whatsapp_chat '+a.action+' → done by chat_message');
+    return await tool('chat_message',{action:String(a.action).toLowerCase(),which:a.which||(String(a.action).toLowerCase()==='delete'?'last_mine':''),quote:a.quote,to:a.to,emoji:a.emoji,scope:a.scope})}
+  return _toolT8.apply(this,arguments)};
+
+/* 4 — "delete" only stirs her feelings when he means HER (or the app): "وائس ڈیلیٹ کرو" / "میسج ڈیلیٹ کرو" is a job, not a threat */
+const DL8_OBJ=/میسج|مسج|میسیج|پیغام|وائس|آواز|ریکارڈنگ|چیٹ|فوٹو|تصویر|ویڈیو|فائل|نمبر|کانٹیکٹ|اسٹیٹس|سٹیٹس|پوسٹ|کمنٹ|message|msg|voice|chat|photo|picture|video|file|number|contact|status|post|comment|मैसेज|वॉइस|आवाज़|चैट|फोटो/i;
+const DL8_HER=/(تمہیں|تمھیں|تجھے|تم\s*کو|آپ\s*کو|مائرا|مایرا|mayra|tumhe|tumhein|tujhe|aap\s*ko)\s*(بھی\s*|ہی\s*)?(ڈیلیٹ|ڈلیٹ|delete|ان\s*انسٹال|uninstall|ہٹا|مٹا)|(ایپ|اپلیکیشن|ایپلیکیشن|app|application)\s*(کو\s*|ہی\s*)?(ڈیلیٹ|ڈلیٹ|delete|ان\s*انسٹال|uninstall)/i;
+const _dlCheckT8=dlCheck;
+dlCheck=function(){try{const said=String(DL.buf||'');if(DL8_OBJ.test(said)&&!DL8_HER.test(said)){DL.buf='';dbg('feeling: "delete" was about a message / voice, not about her — no feelings');return}}catch(e){}
+  return _dlCheckT8.apply(this,arguments)};
 
 /* ==== TIME-UP CARD (2026-12-13, his screenshot + his choice B: stopwatch) ==== */
 const FE_ICON_B=  /* premium stopwatch: ring drained to 00:00, hand at 12 */

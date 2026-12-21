@@ -273,6 +273,49 @@ public class MayraAccessPlugin extends Plugin {
         call.resolve(o);
     }
 
+    /* (2026-12-21) after a voice note the phone stayed in NORMAL mode: Android then plays her voice on BOTH speakers and the
+       phone's echo canceller does not work, so her own voice came back into the mic and stopped her again and again.
+       This puts the sound back the way it was before the voice note (call mode, one loudspeaker, echo cancel working). */
+    @PluginMethod
+    public void audioMode(PluginCall call) {
+        JSObject o = new JSObject();
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getContext().getSystemService(android.content.Context.AUDIO_SERVICE);
+            int before = am.getMode();
+            Integer want = call.getInt("mode", android.media.AudioManager.MODE_IN_COMMUNICATION);
+            int m = want == null ? android.media.AudioManager.MODE_IN_COMMUNICATION : want;
+            if (m != android.media.AudioManager.MODE_NORMAL && m != android.media.AudioManager.MODE_IN_COMMUNICATION) m = android.media.AudioManager.MODE_IN_COMMUNICATION;   // never ringtone / real call modes
+            if (before != m) am.setMode(m);
+            boolean speaker = !Boolean.FALSE.equals(call.getBoolean("speaker", true));
+            String dev = "";
+            if (m == android.media.AudioManager.MODE_IN_COMMUNICATION) {
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    android.media.AudioDeviceInfo pick = null;
+                    for (android.media.AudioDeviceInfo d : am.getAvailableCommunicationDevices()) {
+                        int t = d.getType();
+                        if (speaker && t == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) { pick = d; break; }
+                        if (!speaker && t == android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) { pick = d; break; }
+                    }
+                    // a headset / Bluetooth earphone that is connected wins over the loudspeaker
+                    for (android.media.AudioDeviceInfo d : am.getAvailableCommunicationDevices()) {
+                        int t = d.getType();
+                        if (t == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET || t == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                                || t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || t == android.media.AudioDeviceInfo.TYPE_USB_HEADSET) { pick = d; break; }
+                    }
+                    if (pick != null) { o.put("set", am.setCommunicationDevice(pick)); dev = String.valueOf(pick.getType()); }
+                } else {
+                    am.setSpeakerphoneOn(speaker);
+                    dev = speaker ? "speaker" : "earpiece";
+                }
+            }
+            o.put("before", before);
+            o.put("mode", am.getMode());
+            o.put("device", dev);
+            o.put("ok", true);
+        } catch (Exception e) { o.put("ok", false); o.put("error", String.valueOf(e)); }
+        call.resolve(o);
+    }
+
     /* (2026-12-09) Awareness: learn from his own taps (see MayraAccessService WATCH) */
     @PluginMethod
     public void watchSet(PluginCall call) {
