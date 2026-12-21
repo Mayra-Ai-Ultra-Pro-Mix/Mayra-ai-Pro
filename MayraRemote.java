@@ -80,6 +80,7 @@ public final class MayraRemote {
     static final List<String> MINE = new ArrayList<>();          // what Mayra just sent (her own replies come back as updates)
     static final Map<String, Object[]> REPLY = new HashMap<>();  // chat -> {PendingIntent, RemoteInput[]} of the newest notification
     static volatile int lastCode = 0;
+    static volatile String lastErr = "";   // (2026-12-21) Google's own reason when a request fails, for the log (keys hidden)
 
     static boolean isWa(String p) { return "com.whatsapp".equals(p) || "com.whatsapp.w4b".equals(p); }
     static boolean ours(String p) { for (String k : PKGS) if (k.equals(p)) return true; return false; }
@@ -201,7 +202,12 @@ public final class MayraRemote {
                 reply(c, chat, r); log(c, who, "power off: " + clip(r)); return;
             }
             JSONObject ans = ask(c, cmd, audio, chat);
-            if (ans == null) { reply(c, chat, "⚠️ Mayra Ka Dimaagh (Gemini) Abhi Nahi Mila (" + lastCode + "). Thori Dair Baad Dobara Poochein."); log(c, who, "gemini failed " + lastCode); return; }
+            if (ans == null) {
+                String why = lastErr == null ? "" : lastErr;
+                if (keys(c).isEmpty()) why = "no Gemini key — open Mayra once (Settings: Gemini key)";
+                reply(c, chat, "⚠️ Mayra Ka Dimaagh (Gemini) Abhi Nahi Mila (" + lastCode + "). Thori Dair Baad Dobara Poochein." + (why.isEmpty() ? "" : "\n(" + why + ")"));
+                log(c, who, "gemini failed " + lastCode + (why.isEmpty() ? "" : " — " + why)); return;
+            }
             String text = ans.optString("reply", "").trim();
             StringBuilder extra = new StringBuilder();
             JSONArray acts = ans.optJSONArray("actions");
@@ -303,16 +309,29 @@ public final class MayraRemote {
             if (audio != null) { JSONObject id = new JSONObject(); JSONObject inl = new JSONObject(); inl.put("mimeType", "audio/ogg"); inl.put("data", Base64.encodeToString(audio, Base64.NO_WRAP)); id.put("inlineData", inl); parts.put(id); }
             JSONObject p = new JSONObject(); p.put("text", cmd); parts.put(p); u.put("parts", parts); contents.put(u); body.put("contents", contents);
             JSONObject gc = new JSONObject(); gc.put("temperature", 0.6); gc.put("responseMimeType", "application/json"); gc.put("maxOutputTokens", 700);
-            JSONObject th = new JSONObject(); th.put("thinkingBudget", 0); gc.put("thinkingConfig", th); body.put("generationConfig", gc);
-            String[] models = {"gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-flash-lite-latest"};
+            body.put("generationConfig", gc);
+            /* (2026-12-21) his Remote got "400": the 2.5 models are kept only for old projects and the newer 3.x models refuse
+               "thinkingBudget 0". Now the newest free models first, each with the settings it accepts, and on a 400 the same
+               model once more with the plainest request. */
+            String[] models = {"gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"};
+            String errs = "";
             for (String key : keys(c)) for (String m : models) {
+                JSONObject g2 = new JSONObject(gc.toString());
+                if (m.startsWith("gemini-2.5")) { JSONObject th = new JSONObject(); th.put("thinkingBudget", 0); g2.put("thinkingConfig", th); }
+                body.put("generationConfig", g2);
                 JSONObject res = post("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + key, body, 25000);
-                if (res == null) { if (lastCode == 400 && audio == null) break; continue; }
+                if (res == null && lastCode == 400) {
+                    errs = m + ": " + lastErr;
+                    JSONObject g3 = new JSONObject(); g3.put("temperature", 0.6); g3.put("maxOutputTokens", 700); body.put("generationConfig", g3);
+                    res = post("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + key, body, 25000);
+                }
+                if (res == null) { if (lastCode != 400) errs = m + ": " + lastCode + (lastErr.isEmpty() ? "" : " " + lastErr); continue; }
                 String t = firstText(res);
                 if (t == null) continue;
                 t = t.trim().replaceFirst("^```(json)?", "").replaceFirst("```$", "").trim();
                 try { return new JSONObject(t); } catch (Exception e) { JSONObject o = new JSONObject(); o.put("reply", t); return o; }
             }
+            lastErr = errs;
         } catch (Throwable ignored) {}
         return null;
     }
@@ -483,7 +502,7 @@ public final class MayraRemote {
             p.put("text", "Search the internet now and answer in at most 6 short lines, plain text, no links, newest facts with their date. In the language of this request if it names one, else Roman Urdu. Request: " + q);
             parts.put(p); u.put("parts", parts); contents.put(u); body.put("contents", contents);
             JSONObject gc = new JSONObject(); gc.put("temperature", 0.3); gc.put("maxOutputTokens", 600); body.put("generationConfig", gc);
-            for (String key : keys(c)) for (String m : new String[]{"gemini-2.5-flash", "gemini-flash-latest"}) {
+            for (String key : keys(c)) for (String m : new String[]{"gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash"}) {
                 JSONObject res = post("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + key, body, 30000);
                 String t = res == null ? null : firstText(res);
                 if (t != null && !t.trim().isEmpty()) return t.trim();
@@ -726,7 +745,7 @@ public final class MayraRemote {
             JSONObject spc = new JSONObject(); JSONObject vc = new JSONObject(); JSONObject pv = new JSONObject();
             String voice = n.getString("voice", "Leda"); pv.put("voiceName", voice == null || voice.isEmpty() ? "Leda" : voice);
             vc.put("prebuiltVoiceConfig", pv); spc.put("voiceConfig", vc); gc.put("speechConfig", spc); body.put("generationConfig", gc);
-            String[] models = {n.getString("ttsModel", ""), "gemini-2.5-flash-preview-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-tts"};
+            String[] models = {n.getString("ttsModel", ""), "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-tts"};
             for (String key : keys(c)) for (String m : models) {
                 if (m == null || m.isEmpty()) continue;
                 JSONObject res = post("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + key, body, 30000);
@@ -788,7 +807,15 @@ public final class MayraRemote {
             c.setRequestMethod("POST"); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json");
             OutputStream os = c.getOutputStream(); os.write(body.toString().getBytes("UTF-8")); os.close();
             int code = c.getResponseCode(); lastCode = code;
-            if (code != 200) return null;
+            if (code != 200) {
+                lastErr = "";
+                try { InputStream es = c.getErrorStream(); if (es != null) { ByteArrayOutputStream eb = new ByteArrayOutputStream(); byte[] b2 = new byte[4096]; int q;
+                    while ((q = es.read(b2)) > 0 && eb.size() < 8000) eb.write(b2, 0, q); es.close();
+                    String m = new JSONObject(eb.toString("UTF-8")).optJSONObject("error") != null ? new JSONObject(eb.toString("UTF-8")).getJSONObject("error").optString("message", "") : "";
+                    lastErr = m.replaceAll("AIza[0-9A-Za-z_\\-]{20,}", "•••").replaceAll("\\s+", " ");
+                    if (lastErr.length() > 140) lastErr = lastErr.substring(0, 140); } } catch (Throwable ignored) {}
+                return null;
+            }
             InputStream is = c.getInputStream(); ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[16384]; int k;
             while ((k = is.read(buf)) > 0) bo.write(buf, 0, k); is.close();
             return new JSONObject(bo.toString("UTF-8"));

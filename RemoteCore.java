@@ -131,6 +131,12 @@ public final class RemoteCore {
         if (!"1".equals(st.get("rm_on", "")) || !hasCode(st) || text == null) return new Decision(Decision.IGNORE, null, 0);
         hidden = false; digits = false; spaced = false; why = "";
         String t = clean(text).trim();
+        /* (2026-12-21) "#Mcode" without the space: taken only when the code right after "#M" is really his code, so other
+           people's hashtags (#music, #mood ...) never count as wrong codes */
+        if (t.matches("(?is)^#\\s*m[^\\s:;\\-–—.,=>].*")) {
+            String r2 = t.replaceFirst("(?is)^#\\s*m", ""); String f2 = r2.split("\\s+")[0];
+            if (codeOk(st, f2)) t = "#M " + r2;
+        }
         boolean tagged = t.matches("(?is)^#\\s*m([\\s:;\\-–—.,=>].*|$)");
         long until = sessionUntil(chat, now);
         if (!tagged) {
