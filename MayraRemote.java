@@ -182,13 +182,25 @@ public final class MayraRemote {
 
     static String hm(long t) { return new SimpleDateFormat("h:mm a", Locale.US).format(new Date(t)); }
 
+    /* (2026-12-21) what was said in THIS session, so she answers like one conversation and does not repeat herself; gone when the session ends */
+    static final Map<String, ArrayList<String>> TALK = new HashMap<>();
+    static void talkClear(String chat) { synchronized (TALK) { TALK.remove(chat); } }
+    static void talkAdd(String chat, String line) {
+        synchronized (TALK) { ArrayList<String> l = TALK.get(chat); if (l == null) { l = new ArrayList<>(); TALK.put(chat, l); }
+            l.add(line.length() > 300 ? line.substring(0, 300) + "…" : line); while (l.size() > 12) l.remove(0); }
+    }
+    static String talk(String chat) {
+        synchronized (TALK) { ArrayList<String> l = TALK.get(chat); if (l == null || l.isEmpty()) return "(this is his first message in this session)";
+            StringBuilder b = new StringBuilder(); for (String x : l) b.append(x).append('\n'); return b.toString().trim(); }
+    }
+
     /* ---------------- one decision ---------------- */
     static void run(Context c, String pkg, String chat, String who, RemoteCore.Decision d, boolean voiceIn) {
         try {
-            if (d.kind == RemoteCore.Decision.END) { reply(c, chat, "🔒 Mayra Remote — Session Band. Allah Hafiz"); log(c, who, "session closed (#M Band)"); return; }
+            if (d.kind == RemoteCore.Decision.END) { talkClear(chat); reply(c, chat, "🔒 Mayra Remote — Session Band. Allah Hafiz"); log(c, who, "session closed (#M Band)"); return; }
             if (d.kind == RemoteCore.Decision.START) {
                 reply(c, chat, "✅ Mayra Remote — Session ON (" + hm(d.until) + " Tak, Sirf Is Chat Mein)\nAb Seedha Poochein. Band Karna Ho To: Band");
-                log(c, who, "session started");
+                log(c, who, "session started"); talkClear(chat);
                 if (d.command.isEmpty()) return;
             }
             String cmd = d.command;
@@ -210,6 +222,8 @@ public final class MayraRemote {
                 log(c, who, "gemini failed " + lastCode + (why.isEmpty() ? "" : " — " + why)); return;
             }
             String text = ans.optString("reply", "").trim();
+            talkAdd(chat, "Bilal Sir: " + (voiceIn ? "(voice) " + ans.optString("heard", "") : cmd));
+            talkAdd(chat, "Mayra: " + text);
             StringBuilder extra = new StringBuilder();
             JSONArray acts = ans.optJSONArray("actions");
             if (acts != null) for (int i = 0; i < acts.length() && i < 4; i++) {
@@ -294,19 +308,27 @@ public final class MayraRemote {
             String uname = n.getString("uname", "");
             String sys = "You are Mayra, the AI on the phone of your developer and owner RJ Bilal" + (uname.isEmpty() ? "" : " (" + uname + ")") + ". " +
                 "His phone is at home. He is away and writes to you from a friend's WhatsApp / SMS, inside a private session he opened with his secret code. " +
-                "Answer him briefly (at most 6 short lines), warmly, in the SAME language and script he uses (Roman Urdu if he writes Roman Urdu). " +
+                "Answer him briefly (at most 6 short lines), in the SAME language and script he uses (Roman Urdu if he writes Roman Urdu). " +
+                "YOUR CHARACTER: sweet, caring, a little playful and loving, like a close companion who adores him, and at the same time a sharp, capable assistant. " +
+                "First answer exactly what he asked. Let care, pampering, love or a playful tease come out naturally and only now and then: at most once every few replies in a session, " +
+                "never in every reply, and never the same line twice. Read THIS SESSION SO FAR below: do not repeat any phrase, worry or compliment you already said there, use new words each time. " +
+                "Most replies are simply the answer, warm and natural, like a real person talking, not a robot. In voice replies talk naturally with feeling, in short spoken sentences. " +
                 "Always address him with respect as \"Bilal Sir\" or \"Sir\" (for example \"Ji Bilal Sir\", \"Ji Sir\", \"Sir, ...\"); never call him bhai, yaar or boss. " +
                 "You CAN answer in your own voice: when he asks for a voice / voice note / audio / awaaz mein, set voice true and write reply as the exact words you will say aloud " +
                 "(plain spoken words, no emojis, no links, no lists); the app sends it as a voice message to him in this same chat. Never say you cannot send a voice. " +
                 "Everything you answer goes back ONLY to him, in this same chat; the actions reply and sms are only for other people, and only when he clearly asks for that. " +
                 "You can only: tell him what is below (calls, messages, battery, internet, time), send an SMS for him, reply to someone's WhatsApp/SMS notification for him, look up a contact's number, " +
                 "send the phone's location, ring the phone loudly (to find it, even on silent), lock the screen, switch Do Not Disturb on/off (calls and messages stay silent; internet stays on), " +
+                "send him a SCREENSHOT in this chat (action screenshot, of: whatsapp_list | business_list | telegram_list | chat (+ name: the saved name or number) | screen), " +
+                "list his recent chats as text (action chats, app: whatsapp | business | telegram | sms, n up to 15), " +
                 "power the phone off (ALWAYS needs his yes first — the app asks him itself), and look up fresh news / weather / scores / prices on the internet (action search). " +
                 "Airplane mode is NOT possible from here (it would cut this chat): offer Do Not Disturb instead. " +
                 "Never: banking or payment apps, deleting anything, passwords, or one-time codes (OTP) — say you will not. If something is not possible from here, say so honestly. " +
                 "Do NOT claim an action is done: list it in actions; the app does it and tells him the result itself.\n" +
+                "THIS SESSION SO FAR (oldest first):\n" + talk(chat) + "\n" +
                 "PHONE NOW: " + phoneState(c) + "\nRECENT NOTIFICATIONS (newest first):\n" + recentList(chat) +
-                "\nReply ONLY as JSON: {\"reply\":\"text for him\",\"voice\":false,\"actions\":[{\"do\":\"sms\",\"to\":\"name or number\",\"text\":\"...\"},{\"do\":\"reply\",\"to\":\"person name as in the notifications\",\"text\":\"...\"},{\"do\":\"contact\",\"name\":\"...\"},{\"do\":\"location\"},{\"do\":\"ring\"},{\"do\":\"ring_stop\"},{\"do\":\"lock\"},{\"do\":\"dnd_on\"},{\"do\":\"dnd_off\"},{\"do\":\"power_off\"},{\"do\":\"search\",\"q\":\"what to look up, in English\"}]} " +
+                "\nReply ONLY as JSON: {\"reply\":\"text for him\",\"heard\":\"if he sent a voice message: what he said, in one short line; else empty\",\"voice\":false,\"actions\":[{\"do\":\"sms\",\"to\":\"name or number\",\"text\":\"...\"},{\"do\":\"reply\",\"to\":\"person name as in the notifications\",\"text\":\"...\"},{\"do\":\"screenshot\",\"of\":\"whatsapp_list\",\"name\":\"\"},{\"do\":\"chats\",\"app\":\"sms\",\"n\":10},{\"do\":\"contact\",\"name\":\"...\"},{\"do\":\"location\"},{\"do\":\"ring\"},{\"do\":\"ring_stop\"},{\"do\":\"lock\"},{\"do\":\"dnd_on\"},{\"do\":\"dnd_off\"},{\"do\":\"power_off\"},{\"do\":\"search\",\"q\":\"what to look up, in English\"}]} " +
+                "(for screenshot and chats: the app sends the picture / list itself; never for banking or payment apps) " +
                 "(for search, power_off, location, ring: keep reply short like \"Dekh Rahi Hoon\" — the app adds the result). " +
                 "(actions may be empty; set voice true when he asks for a voice answer, false otherwise).";
             JSONObject body = new JSONObject();
@@ -348,6 +370,7 @@ public final class MayraRemote {
     static String act(Context c, JSONObject a, String chat, String cmd) {
         String what = a.optString("do", "");
         try {
+            SHOT_CHAT = chat;
             String more = act2(c, what, a, cmd);
             if (more != null) return more;
             if ("contact".equals(what)) {
@@ -392,6 +415,218 @@ public final class MayraRemote {
         return null;
     }
 
+
+    /* ===== (2026-12-21) screenshots and chat lists from far away — only to THIS chat, never banking / payment apps ===== */
+    static volatile String SHOT_CHAT;
+    static final String BANKY = ".*(bank|wallet|easypaisa|jazzcash|sadapay|nayapay|stcpay|stc pay|alrajhi|rajhi|ncb|snb|paypal|binance|upi|paytm|phonepe|bkash|nagad|card|pay\\b|\\.pay).*";
+    static String tgPkg(Context c) {
+        for (String p : new String[]{"org.telegram.messenger", "org.telegram.messenger.web", "org.telegram.plus", "org.thunderdog.challegram"})
+            try { c.getPackageManager().getPackageInfo(p, 0); return p; } catch (Exception ignored) {}
+        return null;
+    }
+    static String appPkg(Context c, String app) {
+        String a = app == null ? "" : app.toLowerCase(Locale.ROOT);
+        if (a.contains("business") || a.contains("w4b") || a.equals("wab")) return "com.whatsapp.w4b";
+        if (a.contains("telegram") || a.equals("tg")) return tgPkg(c);
+        return "com.whatsapp";
+    }
+    static String appName(String pkg) { return pkg == null ? "?" : pkg.equals("com.whatsapp.w4b") ? "WhatsApp Business" : pkg.startsWith("com.whatsapp") ? "WhatsApp" : "Telegram"; }
+
+    interface ScreenJob { String run() throws Exception; }
+    /* wake the phone, open the lock if needed, do the job, then home and lock again as it was */
+    static String onScreen(Context c, ScreenJob job) {
+        KeyguardManager km = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
+        boolean wasLocked = km != null && km.isKeyguardLocked();
+        PowerManager.WakeLock wl = null;
+        try {
+            if (MayraAccessService.instance == null) return "Accessibility Band Hai";
+            PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+            wl = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "mayra:shot");
+            wl.acquire(60000);
+            if (wasLocked) { String u = unlock(c); if (u != null) return u; }
+            return job.run();
+        } catch (Throwable e) { return "Ghalti: " + e.getMessage(); }
+        finally {
+            try { Thread.sleep(1200); MayraAccessService.global("home"); if (wasLocked) { Thread.sleep(400); MayraAccessService.global("lock"); } } catch (Throwable ignored) {}
+            try { if (wl != null && wl.isHeld()) wl.release(); } catch (Exception ignored) {}
+        }
+    }
+    static String fgPkg() {
+        try { MayraAccessService s = MayraAccessService.instance; AccessibilityNodeInfo r = s == null ? null : s.getRootInActiveWindow();
+            return r == null || r.getPackageName() == null ? "" : r.getPackageName().toString(); } catch (Throwable e) { return ""; }
+    }
+    static boolean waitFg(String pkg, long ms) throws InterruptedException {
+        for (long t = 0; t < ms; t += 300) { if (pkg.equals(fgPkg())) return true; Thread.sleep(300); }
+        return false;
+    }
+    /* open an app on its main list (WhatsApp: the Chats tab, never inside a chat) */
+    static String openList(Context c, String pkg) throws Exception {
+        Intent i = c.getPackageManager().getLaunchIntentForPackage(pkg);
+        if (i == null) return appName(pkg) + " Is Phone Mein Nahi Hai";
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        c.startActivity(i);
+        if (!waitFg(pkg, 8000)) return appName(pkg) + " Nahi Khula";
+        Thread.sleep(900);
+        for (int k = 0; k < 4; k++) {
+            LiveScreen ls = new LiveScreen(pkg); List<String[]> l = ls.nodes(); if (l == null) break;
+            if (header(l) == null && !isPicker(l)) {
+                if (pkg.startsWith("com.whatsapp")) for (String[] n : l) if (norm(n[1]).equals("chats") || norm(n[0]).equals("chats")) { ls.click(n); break; }
+                break;
+            }
+            MayraAccessService.global("back"); Thread.sleep(700);
+        }
+        Thread.sleep(900);
+        return pkg.equals(fgPkg()) ? null : appName(pkg) + " Ki List Nahi Khuli";
+    }
+    /* open one WhatsApp chat by its saved name or number, and make sure the right one opened */
+    static String openChat(Context c, String pkg, String name) throws Exception {
+        if (!pkg.startsWith("com.whatsapp")) return "Khaas Chat Ka Screenshot Abhi Sirf WhatsApp Mein";
+        String num = name.replaceAll("[^0-9+]", "");
+        if (num.replace("+", "").length() < 7) {
+            List<String[]> l = contacts(c, name); if (l == null) return "Contacts Ki Ijazat Nahi";
+            java.util.LinkedHashSet<String> nums = new java.util.LinkedHashSet<>(); String one = null;
+            for (String[] e : l) if (norm(e[0]).equals(norm(name))) { String d = e[1].replaceAll("[^0-9+]", ""); if (nums.add(d.replaceAll("[^0-9]", ""))) one = d; }
+            if (nums.isEmpty()) return "\"" + name + "\" Naam Ka Contact Nahi Mila (Poora Naam Ya Number Likhein)";
+            if (nums.size() > 1) return "\"" + name + "\" Naam Ke " + nums.size() + " Number Hain — Number Likh Kar Batayein";
+            num = one;
+        }
+        String j = jid(c, num); if (j == null) return "Number Theek Nahi: " + num;
+        Intent v = new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + j.replace("@s.whatsapp.net", "")));
+        v.setPackage(pkg); v.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        c.startActivity(v);
+        if (!waitFg(pkg, 8000)) return appName(pkg) + " Nahi Khula";
+        String h = null;
+        for (int k = 0; k < 12 && h == null; k++) { Thread.sleep(400); List<String[]> l = new LiveScreen(pkg).nodes(); if (l != null) h = header(l); }
+        if (h == null) return "\"" + name + "\" Ki Chat Nahi Khuli (Shayad Is Number Par " + appName(pkg) + " Nahi)";
+        if (!sameChat(h, name) && !sameChat(h, num)) return "Ghalat Chat Khul Gayi (" + h + ") — Screenshot Nahi Liya";
+        Thread.sleep(700);
+        return null;
+    }
+    static byte[] snapNow() throws InterruptedException {
+        final byte[][] out = new byte[1][]; final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        MayraAccessService.snap((b64, err) -> { if (b64 != null) out[0] = Base64.decode(b64, Base64.DEFAULT); done.countDown(); });
+        done.await(8, java.util.concurrent.TimeUnit.SECONDS);
+        return out[0];
+    }
+    /* send a picture to THIS chat with the same checks as the voice */
+    static String sendPic(Context c, String chat, byte[] jpg) throws Exception {
+        String pkg = chat.substring(0, chat.indexOf('|')), who = chat.substring(chat.indexOf('|') + 1);
+        String jid = waJid(c, chat, who);
+        if (jid == null) return "Is Chat Ka Pakka Number Nahi Mila";
+        File f = new File(c.getCacheDir(), "mayra_shot_" + System.currentTimeMillis() + ".jpg");
+        try {
+            java.io.FileOutputStream fo = new java.io.FileOutputStream(f); fo.write(jpg); fo.close();
+            Uri uri = androidx.core.content.FileProvider.getUriForFile(c, c.getPackageName() + ".fileprovider", f);
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("image/jpeg"); i.setPackage(pkg);
+            i.putExtra(Intent.EXTRA_STREAM, uri); i.putExtra("jid", jid);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            c.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            VSTEP = "number from " + JSRC;
+            c.startActivity(i);
+            return shareFlow(new LiveScreen(pkg), who, jid);
+        } finally { new Thread(() -> { try { Thread.sleep(60000); } catch (InterruptedException ignored) {} f.delete(); }).start(); }   // the copy on the phone is removed
+    }
+
+    static String shot(Context c, String chat, String of, String name) {
+        if (!chat.startsWith("com.whatsapp")) return "❌ Screenshot Sirf WhatsApp Remote Par Ja Sakta Hai (SMS Par Tasveer Nahi Jati)";
+        final String o = of == null ? "screen" : of.toLowerCase(Locale.ROOT);
+        String r = onScreen(c, () -> {
+            String err = null, label;
+            if (o.startsWith("chat")) {
+                String pkg = name.toLowerCase(Locale.ROOT).contains("business") ? "com.whatsapp.w4b" : chat.substring(0, chat.indexOf('|'));
+                if (name.trim().isEmpty()) return "Kis Ki Chat? Naam Ya Number Batayein";
+                err = openChat(c, pkg, name.replaceAll("(?i)\\bbusiness\\b", "").trim()); label = "\"" + name + "\" Ki Chat";
+            } else if (o.equals("screen")) {
+                String fg = fgPkg();
+                if (fg.toLowerCase(Locale.ROOT).matches(BANKY)) return "Yeh Banking / Payment App Hai — Is Ka Screenshot Nahi Bhejungi";
+                label = "Abhi Ki Screen";
+            } else {
+                String pkg = o.startsWith("business") ? "com.whatsapp.w4b" : o.startsWith("telegram") ? tgPkg(c) : "com.whatsapp";
+                if (pkg == null) return "Telegram Is Phone Mein Nahi Hai";
+                err = openList(c, pkg); label = appName(pkg) + " Ki Chat List";
+            }
+            if (err != null) return err;
+            byte[] jpg = snapNow();
+            if (jpg == null || jpg.length < 2000) return "Screenshot Nahi Ban Saka (Android 11+ Aur Accessibility Chahiye)";
+            String e2 = sendPic(c, chat, jpg);
+            return e2 == null ? "OK:" + label : e2;
+        });
+        if (r != null && r.startsWith("OK:")) return "🖼️ " + r.substring(3) + " Ka Screenshot Bhej Diya";
+        return "❌ Screenshot: " + r;
+    }
+
+    /* ---- recent chats as text ---- */
+    static final class Node { String text = "", desc = ""; boolean click; List<Node> kids = new ArrayList<>(); }
+    static Node tree(AccessibilityNodeInfo n, int d) {
+        Node x = new Node(); if (n == null || d > 30) return x;
+        x.text = cs(n.getText()); x.desc = cs(n.getContentDescription()); x.click = n.isClickable();
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo k = n.getChild(i); if (k != null && k.isVisibleToUser()) x.kids.add(tree(k, d + 1)); }
+        return x;
+    }
+    static void texts(Node n, List<String> out) { if (!n.text.isEmpty()) out.add(n.text); for (Node k : n.kids) texts(k, out); }
+    /* one line per chat row: a tappable row with 2–6 texts (WhatsApp), or a tappable row that says it all in its description (Telegram) */
+    static void rows(Node n, List<String> out) {
+        if (n.click) {
+            List<String> t = new ArrayList<>(); texts(n, t);
+            if (t.size() >= 2 && t.size() <= 6) { out.add(String.join(" · ", t)); return; }
+            if (t.isEmpty() && n.desc.length() > 12 && n.desc.contains(",")) { out.add(n.desc.replace("\n", " · ")); return; }
+        }
+        for (Node k : n.kids) rows(k, out);
+    }
+    static List<String> chatRows(Node root, int max) {
+        List<String> r = new ArrayList<>(); rows(root, r);
+        List<String> out = new ArrayList<>();
+        for (String x : r) { if (x.toLowerCase(Locale.ROOT).matches("^(archived|chats|updates|communities|calls|status|ask meta ai.*)( · .*)?$")) continue; if (!out.contains(x)) out.add(x); if (out.size() >= max) break; }
+        return out;
+    }
+    static String chats(Context c, String chat, String app, int n) {
+        final int max = Math.max(3, Math.min(15, n <= 0 ? 10 : n));
+        String a = app == null ? "" : app.toLowerCase(Locale.ROOT);
+        if (a.contains("sms") || a.contains("message")) return smsList(c, max);
+        final String pkg = appPkg(c, a);
+        if (pkg == null) return "❌ Telegram Is Phone Mein Nahi Hai";
+        final String[] res = new String[1];
+        String r = onScreen(c, () -> {
+            String e = openList(c, pkg); if (e != null) return e;
+            MayraAccessService s = MayraAccessService.instance; AccessibilityNodeInfo root = s == null ? null : s.getRootInActiveWindow();
+            if (root == null) return "Screen Nahi Parh Saki";
+            List<String> l = chatRows(tree(root, 0), max);
+            if (l.isEmpty()) return "List Mein Koi Chat Nazar Nahi Aayi";
+            StringBuilder b = new StringBuilder("💬 " + appName(pkg) + " — Aakhri " + l.size() + " Chats:");
+            for (int i = 0; i < l.size(); i++) b.append("\n").append(i + 1).append(". ").append(clip(l.get(i), 90));
+            res[0] = b.toString(); return null;
+        });
+        return r == null ? res[0] : "❌ Chats List: " + r;
+    }
+    static String clip(String t, int n) { return t.length() > n ? t.substring(0, n) + "…" : t; }
+    static String smsList(Context c, int max) {
+        if (c.checkSelfPermission(android.Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return "❌ SMS Parhne Ki Ijazat Nahi (Golden Card Mein Dein)";
+        java.util.LinkedHashMap<String, String> by = new java.util.LinkedHashMap<>();
+        try (android.database.Cursor q = c.getContentResolver().query(Uri.parse("content://sms/inbox"), new String[]{"address", "body", "date"}, null, null, "date DESC")) {
+            while (q != null && q.moveToNext() && by.size() < max) {
+                String ad = q.getString(0), body = q.getString(1); long t = q.getLong(2);
+                if (ad == null || by.containsKey(ad)) continue;
+                String nm = ad; try { List<String[]> l = contactByNumber(c, ad); if (l != null && !l.isEmpty()) nm = l.get(0)[0]; } catch (Throwable ignored) {}
+                String bd = body == null ? "" : body.replaceAll("\\b\\d{4,8}\\b", "••••").replace('\n', ' ');   // codes hidden
+                by.put(ad, nm + " · " + hm(t) + " · " + clip(bd, 70));
+            }
+        }
+        if (by.isEmpty()) return "📩 Koi SMS Nahi";
+        StringBuilder b = new StringBuilder("📩 SMS — Aakhri " + by.size() + ":"); int i = 1;
+        for (String v : by.values()) b.append("\n").append(i++).append(". ").append(v);
+        return b.toString();
+    }
+    static List<String[]> contactByNumber(Context c, String num) {
+        List<String[]> out = new ArrayList<>();
+        if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return out;
+        Uri u = Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(num));
+        try (android.database.Cursor q = c.getContentResolver().query(u, new String[]{android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME}, null, null, null)) {
+            if (q != null && q.moveToFirst()) out.add(new String[]{q.getString(0), num});
+        }
+        return out;
+    }
+
     /* ===== (2026-12-20) location, ring, lock, Do Not Disturb, power off, internet search ===== */
     static final java.util.regex.Pattern YES = java.util.regex.Pattern.compile("(?iu)^(haan|han|haa|yes|ji|jee|pakka|confirm|ok|ہاں|جی|ہا|پکا|हाँ|हां|জি|হ্যাঁ|نعم)([\\s,!.]+.*(band|off|بند|बंद|বন্ধ|إيقاف).*|[\\s!.]*)$");
     static boolean powerPending(Context c) { return System.currentTimeMillis() - sp(c).getLong("rm_pwAsk", 0) < 90000; }
@@ -414,6 +649,8 @@ public final class MayraRemote {
             String e = powerOff(c);
             return e == null ? "📴 Phone Band Ho Raha Hai. Allah Hafiz" : "❌ Phone Band Nahi Hua: " + e;
         }
+        if ("screenshot".equals(what)) return SHOT_CHAT == null ? null : shot(c, SHOT_CHAT, a.optString("of", "screen"), a.optString("name", ""));
+        if ("chats".equals(what)) return SHOT_CHAT == null ? null : chats(c, SHOT_CHAT, a.optString("app", "whatsapp"), a.optInt("n", 10));
         if ("search".equals(what)) { String r = search(c, a.optString("q", "")); return r == null ? "❌ Internet Se Abhi Kuch Nahi Mila (" + lastCode + ")" : "🔎 " + r; }
         return null;
     }
@@ -617,6 +854,15 @@ public final class MayraRemote {
     }
 
     static String norm(String t) { return t == null ? "" : t.replaceAll("[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]", "").replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT); }
+    /* (2026-12-21c) same chat: the same saved name, or — for a number that is not saved — the same digits however WhatsApp spaces them */
+    static boolean sameChat(String a, String b) {
+        if (norm(a).equals(norm(b))) return true;
+        String da = a.replaceAll("[^0-9]", ""), db = b.replaceAll("[^0-9]", "");
+        if (da.length() < 7 || db.length() < 7) return false;
+        if (a.replaceAll("[0-9+\\s\\-()]", "").length() > 0 || b.replaceAll("[0-9+\\s\\-()]", "").length() > 0) return false;   // only plain numbers
+        int k = Math.min(9, Math.min(da.length(), db.length()));
+        return da.endsWith(db.substring(db.length() - k)) && db.endsWith(da.substring(da.length() - k));
+    }
     static boolean isMetaAi(String[] n) { return (n[0] + " " + n[1]).toLowerCase(Locale.ROOT).contains("meta ai"); }
     static boolean isPicker(List<String[]> l) {
         for (String[] n : l) { String t = norm(n[0]); if (t.matches("^send to( ?(…|\\.\\.\\.))?$") || t.equals("frequently contacted") || t.equals("recent chats")) return true;   // the list's title — not the "Send to Sim?" box
@@ -645,6 +891,18 @@ public final class MayraRemote {
         for (int k = 0; k < 30; k++) {
             sc.sleep(500);
             List<String[]> l = sc.nodes(); if (l == null || l.isEmpty()) continue;
+            // (2026-12-21b) WhatsApp's own box: "Share with Sim?" [Cancel] [OK] — OK only when the name in it is THIS chat
+            String ask = null; for (String[] n : l) { String t = norm(n[0]); if (t.matches("^(share with|send to|send this to|bhejein) .+\\?$")) { ask = n[0]; break; } }
+            if (ask != null) {
+                String nm = ask.replaceAll("(?i)^\\s*(share with|send to|send this to|bhejein)\\s+", "").replaceAll("\\?\\s*$", "");
+                if (!sameChat(nm, who)) { backOut(sc); return "WhatsApp \"" + nm + "\" Ko Bhejna Chahta Tha — Kuch Nahi Bheja"; }
+                String[] ok = null;
+                for (String[] n : l) { String t = norm(n[0]); if (n[2].equals("android:id/button1") || t.equals("ok") || t.equals("send") || t.equals("share")) { if (!t.equals("cancel")) { ok = n; if (n[2].equals("android:id/button1")) break; } } }
+                if (ok == null) continue;
+                if (!sc.click(ok)) continue;
+                VSTEP += ", WhatsApp asked \"" + ask + "\" and it was confirmed";
+                return null;
+            }
             if (isPicker(l)) {
                 pickerSeen = true;
                 if (picked) continue;   // the choice is being made, wait
