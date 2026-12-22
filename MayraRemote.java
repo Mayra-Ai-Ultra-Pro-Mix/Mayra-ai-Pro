@@ -225,6 +225,7 @@ public final class MayraRemote {
             talkAdd(chat, "Bilal Sir: " + (voiceIn ? "(voice) " + ans.optString("heard", "") : cmd));
             talkAdd(chat, "Mayra: " + text);
             StringBuilder extra = new StringBuilder();
+            HOLD_OPEN = "1".equals(sp(c).getString("rm_voice", "")) && isWa(pkg) && (voiceIn || ans.optBoolean("voice", false));
             JSONArray acts = ans.optJSONArray("actions");
             if (acts != null) for (int i = 0; i < acts.length() && i < 4; i++) {
                 JSONObject a = acts.optJSONObject(i); if (a == null) continue;
@@ -247,6 +248,7 @@ public final class MayraRemote {
             reply(c, chat, full);
             log(c, who, "asked: " + clip(voiceIn ? "🎤 voice" : d.command) + " → " + clip(full));
         } catch (Throwable e) { log(c, who, "error: " + e); }
+        finally { HOLD_OPEN = false; relockIfWeOpened(); }
     }
 
     static String clip(String s) { return s == null ? "" : s.length() > 70 ? s.substring(0, 70) + "…" : s; }
@@ -319,7 +321,7 @@ public final class MayraRemote {
                 "Everything you answer goes back ONLY to him, in this same chat; the actions reply and sms are only for other people, and only when he clearly asks for that. " +
                 "You can only: tell him what is below (calls, messages, battery, internet, time), send an SMS for him, reply to someone's WhatsApp/SMS notification for him, look up a contact's number, " +
                 "send the phone's location, ring the phone loudly (to find it, even on silent), lock the screen, switch Do Not Disturb on/off (calls and messages stay silent; internet stays on), " +
-                "send him a SCREENSHOT in this chat (action screenshot, of: whatsapp_list | business_list | telegram_list | chat (+ name: the saved name or number) | screen), " +
+                "send him a SCREENSHOT in this chat (action screenshot, of: whatsapp_list | business_list | telegram_list | chat (+ name: the name or number as he said it, + alt: the same name also in Urdu script and in English / Roman letters, joined by |, e.g. \"ڈاکٹر بابس|Doctor Babs|Dr Babs\"; or + position: the chat's place in the list when he says \"the 2nd chat\") | screen), " +
                 "list his recent chats as text (action chats, app: whatsapp | business | telegram | sms, n up to 15), " +
                 "power the phone off (ALWAYS needs his yes first — the app asks him itself), and look up fresh news / weather / scores / prices on the internet (action search). " +
                 "Airplane mode is NOT possible from here (it would cut this chat): offer Do Not Disturb instead. " +
@@ -418,6 +420,14 @@ public final class MayraRemote {
 
     /* ===== (2026-12-21) screenshots and chat lists from far away — only to THIS chat, never banking / payment apps ===== */
     static volatile String SHOT_CHAT;
+    /* (2026-12-22, his 7:01 log) one reply = screenshot + voice: the screenshot job locked the phone again, and the
+       voice right after met a phone that was just going dark ("Lock Ka Number Pad Nahi Mila"). Now the phone stays open
+       until every job of the reply is done, and is locked once at the end. */
+    static volatile boolean HOLD_OPEN = false, WE_OPENED = false;
+    static void relockIfWeOpened() {
+        if (!WE_OPENED) return; WE_OPENED = false;
+        try { MayraAccessService.global("home"); Thread.sleep(400); MayraAccessService.global("lock"); } catch (Throwable ignored) {}
+    }
     static final String BANKY = ".*(bank|wallet|easypaisa|jazzcash|sadapay|nayapay|stcpay|stc pay|alrajhi|rajhi|ncb|snb|paypal|binance|upi|paytm|phonepe|bkash|nagad|card|pay\\b|\\.pay).*";
     static String tgPkg(Context c) {
         for (String p : new String[]{"org.telegram.messenger", "org.telegram.messenger.web", "org.telegram.plus", "org.thunderdog.challegram"})
@@ -447,7 +457,8 @@ public final class MayraRemote {
             return job.run();
         } catch (Throwable e) { return "Ghalti: " + e.getMessage(); }
         finally {
-            try { Thread.sleep(1200); MayraAccessService.global("home"); if (wasLocked) { Thread.sleep(400); MayraAccessService.global("lock"); } } catch (Throwable ignored) {}
+            try { Thread.sleep(1200); MayraAccessService.global("home");
+                if (wasLocked) { if (HOLD_OPEN) WE_OPENED = true; else { Thread.sleep(400); MayraAccessService.global("lock"); } } } catch (Throwable ignored) {}
             try { if (wl != null && wl.isHeld()) wl.release(); } catch (Exception ignored) {}
         }
     }
@@ -541,6 +552,20 @@ public final class MayraRemote {
         return null;
     }
 
+    /* "the 2nd chat on the list": open the chat at that place, as it stands on the screen */
+    static String openNth(Screen sc, int pos) {
+        List<String[]> l = sc.nodes(); if (l == null) return "WhatsApp Nahi Khula";
+        List<String[]> rows = new ArrayList<>();
+        for (String[] n : l) if (n[2].endsWith(":id/conversations_row_contact_name") && !n[0].trim().isEmpty() && !isMetaAi(n)) rows.add(n);
+        if (rows.size() < pos) return "List Mein " + pos + " Number Par Koi Chat Nahi (" + rows.size() + " Nazar Aayin)";
+        String[] want = rows.get(pos - 1);
+        if (!sc.click(want)) return pos + " Number Wali Chat Par Tap Nahi Hua";
+        String h = null; for (int k = 0; k < 10 && h == null; k++) { sc.sleep(400); List<String[]> m = sc.nodes(); if (m != null) h = header(m); }
+        if (h == null) return pos + " Number Wali Chat (" + want[0] + ") Nahi Khuli";
+        if (!sameChat(h, want[0]) && !norm(h).contains(norm(want[0]))) return "Ghalat Chat Khul Gayi (" + h + ") — Screenshot Nahi Liya";
+        return null;
+    }
+
     static String openChatByNumber(Context c, String pkg, String name) throws Exception {
         String num = name.replaceAll("[^0-9+]", "");
         if (num.replace("+", "").length() < 7) {
@@ -589,15 +614,23 @@ public final class MayraRemote {
         } finally { new Thread(() -> { try { Thread.sleep(60000); } catch (InterruptedException ignored) {} f.delete(); }).start(); }   // the copy on the phone is removed
     }
 
-    static String shot(Context c, String chat, String of, String name) {
+    static String shot(Context c, String chat, String of, String name) { return shot(c, chat, of, name, "", 0); }
+    static String shot(Context c, String chat, String of, String name, String alt, int position) {
         if (!chat.startsWith("com.whatsapp")) return "❌ Screenshot Sirf WhatsApp Remote Par Ja Sakta Hai (SMS Par Tasveer Nahi Jati)";
         final String o = of == null ? "screen" : of.toLowerCase(Locale.ROOT);
         String r = onScreen(c, () -> {
             String err = null, label;
             if (o.startsWith("chat")) {
                 String pkg = name.toLowerCase(Locale.ROOT).contains("business") ? "com.whatsapp.w4b" : chat.substring(0, chat.indexOf('|'));
-                if (name.trim().isEmpty()) return "Kis Ki Chat? Naam Ya Number Batayein";
-                err = openChat(c, pkg, name.replaceAll("(?i)\\bbusiness\\b", "").trim()); label = "\"" + name + "\" Ki Chat";
+                if (position > 0) { err = openList(c, pkg); if (err == null) err = openNth(new LiveScreen(pkg), position); label = "List Ki " + position + " Number Chat"; }
+                else {
+                    if (name.trim().isEmpty()) return "Kis Ki Chat? Naam Ya Number Batayein";
+                    java.util.LinkedHashSet<String> tries = new java.util.LinkedHashSet<>();
+                    tries.add(name.replaceAll("(?i)\\bbusiness\\b", "").trim());
+                    for (String x : (alt == null ? "" : alt).split("\\|")) if (!x.trim().isEmpty()) tries.add(x.trim());
+                    err = null; for (String t : tries) { err = openChat(c, pkg, t); if (err == null || err.contains("Chats Hain")) break; }
+                    label = "\"" + name + "\" Ki Chat";
+                }
             } else if (o.equals("screen")) {
                 String fg = fgPkg();
                 if (fg.toLowerCase(Locale.ROOT).matches(BANKY)) return "Yeh Banking / Payment App Hai — Is Ka Screenshot Nahi Bhejungi";
@@ -710,7 +743,7 @@ public final class MayraRemote {
             String e = powerOff(c);
             return e == null ? "📴 Phone Band Ho Raha Hai. Allah Hafiz" : "❌ Phone Band Nahi Hua: " + e;
         }
-        if ("screenshot".equals(what)) return SHOT_CHAT == null ? null : shot(c, SHOT_CHAT, a.optString("of", "screen"), a.optString("name", ""));
+        if ("screenshot".equals(what)) return SHOT_CHAT == null ? null : shot(c, SHOT_CHAT, a.optString("of", "screen"), a.optString("name", ""), a.optString("alt", ""), a.optInt("position", 0));
         if ("chats".equals(what)) return SHOT_CHAT == null ? null : chats(c, SHOT_CHAT, a.optString("app", "whatsapp"), a.optInt("n", 10));
         if ("search".equals(what)) { String r = search(c, a.optString("q", "")); return r == null ? "❌ Internet Se Abhi Kuch Nahi Mila (" + lastCode + ")" : "🔎 " + r; }
         return null;
@@ -876,6 +909,7 @@ public final class MayraRemote {
         if (!toM4a(pcm, 24000, f)) return "Awaaz Ki File Nahi Bani";
         KeyguardManager km = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
         boolean wasLocked = km != null && km.isKeyguardLocked();
+        final boolean relock = wasLocked || WE_OPENED;   // an earlier job of this reply opened it: lock it again after
         PowerManager.WakeLock wl = null;
         try {
             PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
@@ -896,11 +930,11 @@ public final class MayraRemote {
             String err = shareFlow(new LiveScreen(pkg), who, jid);
             Thread.sleep(1500);
             MayraAccessService.global("home");
-            if (wasLocked) { Thread.sleep(400); MayraAccessService.global("lock"); }
+            if (relock) { WE_OPENED = false; Thread.sleep(400); MayraAccessService.global("lock"); }
             return err;
         } catch (Throwable e) {
             try { MayraAccessService.global("home"); } catch (Throwable ignored) {}
-            if (wasLocked) try { MayraAccessService.global("lock"); } catch (Throwable ignored) {}
+            if (relock) { WE_OPENED = false; try { MayraAccessService.global("lock"); } catch (Throwable ignored) {} }
             return "Ghalti: " + e.getMessage();
         } finally { try { if (wl != null && wl.isHeld()) wl.release(); } catch (Exception ignored) {} }
     }
