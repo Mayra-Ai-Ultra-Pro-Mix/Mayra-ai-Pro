@@ -321,7 +321,7 @@ public final class MayraRemote {
                 "Everything you answer goes back ONLY to him, in this same chat; the actions reply and sms are only for other people, and only when he clearly asks for that. " +
                 "You can only: tell him what is below (calls, messages, battery, internet, time), send an SMS for him, reply to someone's WhatsApp/SMS notification for him, look up a contact's number, " +
                 "send the phone's location, ring the phone loudly (to find it, even on silent), lock the screen, switch Do Not Disturb on/off (calls and messages stay silent; internet stays on), " +
-                "send him a SCREENSHOT in this chat (action screenshot, of: whatsapp_list | business_list | telegram_list | chat (+ name: the name or number as he said it, + alt: the same name also in Urdu script and in English / Roman letters, joined by |, e.g. \"ڈاکٹر بابس|Doctor Babs|Dr Babs\"; or + position: the chat's place in the list when he says \"the 2nd chat\") | screen), " +
+                "send him a SCREENSHOT in this chat (action screenshot, of: whatsapp_list | business_list | telegram_list | chat (+ name: the name or number as he said it, + alt: the same name also in Urdu script and in English / Roman letters, joined by | (name itself is ONE name only, never joined with |), e.g. \"ڈاکٹر بابس|Doctor Babs|Dr Babs\"; or + position: the chat's place in the list when he says \"the 2nd chat\") | screen), " +
                 "list his recent chats as text (action chats, app: whatsapp | business | telegram | sms, n up to 15), " +
                 "power the phone off (ALWAYS needs his yes first — the app asks him itself), and look up fresh news / weather / scores / prices on the internet (action search). " +
                 "Airplane mode is NOT possible from here (it would cut this chat): offer Do Not Disturb instead. " +
@@ -376,9 +376,11 @@ public final class MayraRemote {
             String more = act2(c, what, a, cmd);
             if (more != null) return more;
             if ("contact".equals(what)) {
-                List<String[]> l = contacts(c, a.optString("name", ""));
+                List<String[]> l = null; String first = null;
+                for (String x : (a.optString("name", "") + "|" + a.optString("alt", "")).split("[|،,/]")) { x = x.trim(); if (x.isEmpty()) continue; if (first == null) first = x;
+                    l = contacts(c, x); if (l == null || !l.isEmpty()) break; }
                 if (l == null) return "📇 Contacts Ki Ijazat Nahi";
-                if (l.isEmpty()) return "📇 \"" + a.optString("name") + "\" Naam Ka Contact Nahi Mila";
+                if (l.isEmpty()) return "📇 \"" + (first == null ? "" : first) + "\" Naam Ka Contact Nahi Mila";
                 StringBuilder b = new StringBuilder(); for (String[] x : l) b.append(b.length() > 0 ? "\n" : "").append("📇 ").append(x[0]).append(": ").append(x[1]);
                 return b.toString();
             }
@@ -524,6 +526,7 @@ public final class MayraRemote {
     }
     /* WhatsApp's own search: type the name, open only the one chat whose name is that name, check its header */
     static String pickChatBySearch(Screen sc, String name) {
+        if (name != null && name.contains("|")) name = name.split("\\|")[0].trim();
         String w = norm(name); if (w.isEmpty()) return "Kis Ki Chat? Naam Batayein";
         List<String[]> l = sc.nodes(); if (l == null) return "WhatsApp Nahi Khula";
         String[] search = null;
@@ -559,6 +562,18 @@ public final class MayraRemote {
                 if (t.equals(w) || (nameView && soundsLike(w, t))) { exact.add(n); continue; }
                 boolean all = true; for (String x : words) if (!t.contains(x)) { all = false; break; }
                 if (all && (nameView || t.length() <= w.length() + 20)) part.add(n); }
+        }
+        // (2026-12-22 9:10) nothing for "Khizr": WhatsApp only finds the same letters. Type the first 3 letters ("Khi") and
+        // take the chat whose name sounds the same (Khizer Bahi), like the keyboard's auto-correct.
+        if (exact.isEmpty() && part.isEmpty() && w.length() > 3 && !w.matches(".*\\d.*")) {
+            String[] bx = null; List<String[]> l2 = sc.nodes(); if (l2 != null) for (String[] n : l2) if (n[3].equals("1")) { bx = n; break; }
+            String pre = w.split(" ")[0]; pre = pre.substring(0, Math.min(3, pre.length()));
+            if (bx != null && (sc.setText(bx, pre) || sc.typeFocused(pre))) for (int k = 0; k < 6 && exact.isEmpty(); k++) {
+                sc.sleep(500); l2 = sc.nodes(); if (l2 == null) continue;
+                for (String[] n : l2) { if (n[3].equals("1") || isMetaAi(n)) continue; String t = norm(n[0]); if (t.isEmpty()) continue;
+                    boolean nameView = n[2].contains("contact_name") || n[2].contains("conversations_row") || n[2].endsWith(":id/name");
+                    if (nameView && soundsLike(w, t)) exact.add(n); }
+            }
         }
         List<String[]> pick = exact.isEmpty() ? part : exact;
         // the same chat can be listed twice (under "Chats" and "Contacts"); two CHAT rows with the same name are two people: ask
@@ -651,10 +666,10 @@ public final class MayraRemote {
                 else {
                     if (name.trim().isEmpty()) return "Kis Ki Chat? Naam Ya Number Batayein";
                     java.util.LinkedHashSet<String> tries = new java.util.LinkedHashSet<>();
-                    tries.add(name.replaceAll("(?i)\\bbusiness\\b", "").trim());
-                    for (String x : (alt == null ? "" : alt).split("\\|")) if (!x.trim().isEmpty()) tries.add(x.trim());
+                    // (2026-12-22 9:10) she sent "Khizr Bhai|Khizr|خضر بھائی" as ONE name and WhatsApp searched all of it: each one alone
+                    for (String x : (name + "|" + (alt == null ? "" : alt)).split("[|،,/]")) { String y = x.replaceAll("(?i)\\bbusiness\\b", "").trim(); if (!y.isEmpty()) tries.add(y); }
                     err = null; for (String t : tries) { err = openChat(c, pkg, t); if (err == null || err.contains("Chats Hain")) break; }
-                    label = "\"" + name + "\" Ki Chat";
+                    label = "\"" + tries.iterator().next() + "\" Ki Chat";
                 }
             } else if (o.equals("screen")) {
                 String fg = fgPkg();
