@@ -13295,6 +13295,18 @@ tool=async function(n,a){
   return _toolR5.apply(this,arguments)};
 try{if(!localStorage.getItem('mayra_recite_v5')){RCT.c={};localStorage.removeItem(RCT.K);localStorage.setItem('mayra_recite_v5','1')}}catch(e){}
 
+/* ==== RECITE6 (2026-12-22 10:26, his words): "she read the ghazal fast, like a lesson — no saroor". He wants it like an
+   ordinary girl reads a ghazal: with love and saroor, every word pronounced fully, a little slower than talk, a short
+   breath after each misra and a bit more after each sher — but NOT long pauses that tire him, and the first misra NOT twice.
+   The "without stopping" words in her instructions pushed her to hurry: replaced with "unhurried, in one flow". ==== */
+const RCT6_HOW=' HOW TO SAY IT (most important): like a young girl reading a ghazal she loves to someone dear — with love and saroor, never like a lesson or a news reader. A little slower than normal talk, every word pronounced fully and clearly (each letter, each izafat), the meaning felt in the voice. A short natural breath after each misra and a slightly longer one after each sher — small, never long pauses that make it drag. Say every line ONCE (no repeating the first misra). The last sher (maqta) softest of all. Do not hurry to the end: the ghazal is the moment.';
+try{const d=TOOLS[0].functionDeclarations.find(f=>f.name==='recite_text');if(d)d.description=d.description.replace('without stopping or asking anything in between','unhurried, in one gentle flow, without asking anything in between')}catch(e){}
+const _toolR6=tool;
+tool=async function(n,a){const r=await _toolR6.apply(this,arguments);
+  try{if(n==='recite_text'&&r&&r.found&&!r.paused&&typeof r.how==='string'&&!r.how.includes('HOW TO SAY IT')){
+    const k=String((a&&a.kind)||'ghazal');if(/ghazal|غزل|poem|nazm|نظم|shayari|شاعری|sher|شعر|naat|نعت/i.test(k)||!(a&&a.kind))r.how+=RCT6_HOW}}catch(e){}
+  return r};
+
 /* ==== TALK7 (2026-12-21, his 20:53 log and his words: "موقع کے حساب سے خود فیصلہ کرے") ==== */
 /* B — when he speaks during a poem / story, SHE decides from the moment what he wants. The old note forced her on
    ("do NOT stop … at once call part 2"), so after "یہ غزل بیکار ہے" she fetched part 2 and went on. */
