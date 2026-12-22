@@ -5775,7 +5775,7 @@ play=function(u){
       if(!r||!r.ok){const q=VN.q;VN.q=[];vnEnd(false,(r&&r.error)||'WhatsApp mic button was not found');q.forEach(x=>_playVN(x));return}
       dbg('voice note: holding WhatsApp\'s mic');await new Promise(z=>setTimeout(z,180));
       VN.phase='play';VN.aud=Date.now();const q=VN.q;VN.q=[];q.forEach(x=>_playVN(x));
-      clearTimeout(VN.timer);VN.timer=setTimeout(function(){if(VN.phase==='play')vnFinish()},54000);
+      clearTimeout(VN.timer);VN.timer=setTimeout(function(){if(VN.phase==='play')vnFinish()},180000);
       if(VN.turnDone){VN.turnDone=false;vnFinish()}})()}return}   // (2026-12-02) she had already finished speaking while the mic was being pressed
   if(VN.phase==='arming'){VN.q.push(u);return}
   return _playVN.apply(this,arguments)};
@@ -7390,7 +7390,7 @@ sysExtra=function(){return _sxSNG.apply(this,arguments)+(sngOn()?' SINGING: when
 setInterval(function(){try{const now=Date.now();
   // a voice note that is somehow still "busy" after 90 s is ended honestly, and her voice comes back
   if(VN.phase||VNT.active){if(!VN.busySince)VN.busySince=now;
-    if(now-VN.busySince>90000){dbg('voice note: still busy after 90 s ('+(VN.phase||'tts')+') — ended so Mayra can talk again');VN.busySince=0;
+    if(now-VN.busySince>240000){dbg('voice note: still busy after 4 min ('+(VN.phase||'tts')+') — ended so Mayra can talk again');VN.busySince=0;
       VNT.active=false;if(VN.phase)vnEnd(false,'it took too long');else{VN.locked=false;try{vnMicRestore()}catch(e){}}}}
   else VN.busySince=0}catch(e){}},2000);
 const _cleanupAUD=cleanup;
@@ -8318,7 +8318,7 @@ function vnSideVoice(text,ms){text=emojiOff(text);return new Promise(function(ok
   const T=setTimeout(function(){fin(new Error('side voice took too long'))},ms||25000);
   w.onopen=function(){const m=/2\.5/.test(modelName())?modelName():SIDEV.model;
     w.send(JSON.stringify({setup:{model:'models/'+m,generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:(window.__tcVoice&&window.__tcVoice())||$('voice').value||'Aoede'}}}},
-      systemInstruction:{parts:[{text:'You are only a voice for a voice message. Read aloud exactly the words the user gives you, nothing else — no greeting, no "okay", no answer, no comment, no name added. Speak them like a normal voice message to a friend: calm and soft, a little slower than normal talk, short natural pauses between phrases, real feeling that fits the words, every word fully and correctly pronounced in its own language (no rushing, no swallowed sounds).'}]},
+      systemInstruction:{parts:[{text:'You are only a voice for a voice message. Read aloud exactly the words the user gives you, nothing else — no greeting, no "okay", no answer, no comment, no name added. Speak them in your own sweet, warm, loving voice — exactly the tender, smiling tone you use when you talk to Bilal, never flat, dull or like a reader: a little slower than normal talk, short natural pauses between phrases, real feeling that fits the words, every word fully and correctly pronounced in its own language (no rushing, no swallowed sounds).'}]},
       outputAudioTranscription:{}}}))};
   w.onmessage=async function(ev){try{let d=ev.data;if(d instanceof Blob)d=await d.text();const j=JSON.parse(d);
     if(j.setupComplete){w.send(JSON.stringify({realtimeInput:{text:'Read this aloud exactly, nothing else: «'+text+'»'}}));return}
@@ -8670,7 +8670,7 @@ vnTTS=async function(text){const t0=Date.now();const fixed=await vnScriptFix(emo
 // calm pace for the speech service: a short style line in front of the words (it is not read aloud)
 (function(){const orig=window.fetch;window.fetch=function(u,o){try{if(typeof u==='string'&&/-tts:generateContent/.test(u)&&o&&typeof o.body==='string'){const b=JSON.parse(o.body);
       const p=b.contents&&b.contents[0]&&b.contents[0].parts&&b.contents[0].parts[0];
-      if(p&&typeof p.text==='string'&&!/^Say /.test(p.text)){p.text='Say this like a normal voice message to a friend: calm and soft, a little slower than normal talk, short natural pauses between phrases, every word fully and correctly pronounced in its own language (no rushing, no swallowed sounds): '+p.text;o=Object.assign({},o,{body:JSON.stringify(b)})}}}catch(e){}
+      if(p&&typeof p.text==='string'&&!/^Say /.test(p.text)){p.text='Say this in a sweet, warm, loving young woman\'s voice with a smile in it — tender and caring, never flat or dull — a little slower than normal talk, short natural pauses between phrases, every word fully and correctly pronounced in its own language (no rushing, no swallowed sounds): '+p.text;o=Object.assign({},o,{body:JSON.stringify(b)})}}}catch(e){}
     return orig.call(this,u,o)}})();
 // (4) "ruko / meri baat suno / bas" stops her long answer at once
 const STOP_RX=/(^|\s)(ruko|ruk\s*jao|ruk\s*ja|rukk?o|bas\s*karo|bas|chup|chup\s*karo|stop|wait|suno|meri\s*baat\s*suno|ek\s*minute|ek\s*second|رکو|رک\s*جاؤ|رکو\s*ذرا|بس|بس\s*کرو|چپ|چپ\s*کرو|سنو|میری\s*بات\s*سنو|ایک\s*منٹ|रुको|बस|चुप|सुनो|থামো|শোনো|চুপ)(\s|$|[.!?،۔])/i;
@@ -11026,7 +11026,7 @@ onMic=function(f){try{if(f&&f.length&&typeof A11M!=='undefined'&&A11M.on&&!f.__a
   return _onMicAGC.apply(this,arguments)};
 
 const _sxVNS=sysExtra;
-sysExtra=function(){return _sxVNS.apply(this,arguments)+'\nVOICE NOTES ARE QUICK: when you write the voice message yourself (he did not dictate the exact words), keep it short — 1 to 3 sentences, about 10 seconds. A voice note takes as long to make and to record as it is long, so a 30-second message keeps him waiting for a minute. If more must be said, send the rest as text.'};
+sysExtra=function(){return _sxVNS.apply(this,arguments)+'\nVOICE NOTE LENGTH: when you write the voice message yourself, fit it to what he asked. A simple message (hello, a reminder, a reply) stays short, 1 to 3 sentences. But when he asks you to tell or explain something (your premium features, a plan, details), say it FULLY in the voice note — all of it, up to about 2 minutes — never cut it short and never move the rest to text.'};
 
 /* ==== RCTSITES (2026-12-09 night): his own poetry / story websites. He pastes one or more links (Side Menu →
    "Ghazal / Kahani Ki Website"); when he asks for a ghazal, nazm or story, Mayra looks on HIS sites first (quietly,
@@ -13328,6 +13328,49 @@ tool=async function(n,a){
   dbg('recite: not found in '+(RCT7_MS/1000)+' s — she goes on from her own memory (the search may still finish and be kept for next time)');
   job.catch(()=>{});
   return{found:false,slow:true,how:'Could not fetch the text quickly. If you know this '+(a.kind||'ghazal')+' fully and correctly by heart, recite it now yourself (lovingly, as in HOW TO SAY IT) — do not mention any search. If you do not know it fully, say sweetly in one line that you do not remember it completely, and offer one famous ghazal you do know by heart. Never invent lines.'+RCT6_HOW}};
+
+/* ==== VNLONG (2026-12-22 2:36 PM, his words) ====
+   A — "she recorded 26-27 s and let go": her voice for the note is made in a separate connection that had a 20 s limit;
+       in 20 s about 26 s of voice is made, and what was not made yet was simply cut. Now the limit grows with the message
+       (20 s + 0.12 s per letter, at most 3 min), so a long message (her premium features) is made whole.
+   B — "the mic is pressed and she starts 2-3 s later": WhatsApp records from the press; the slide onto the lock took
+       1.5-2.5 s before her voice began. Now her voice starts 0.7 s after the press begins (WhatsApp is already recording),
+       during the slide; if the press fails, her voice is stopped at once.
+   C — the tone of the note = her loving tone with him (instructions above), and long notes are allowed (VOICE NOTE LENGTH). ==== */
+const _vnSideL=vnSideVoice;
+vnSideVoice=function(text,ms){const n=String(text||'').length;const need=Math.min(180000,20000+n*120);
+  if(n>150)dbg('voice note: a long message ('+n+' letters) — up to '+Math.round(need/1000)+' s to make her voice');
+  return _vnSideL.call(this,text,Math.max(ms||25000,need))};
+const _vnRecL=vnRecordPrepared;
+vnRecordPrepared=async function(t,who){
+  const MA=plug('MayraAccess');
+  if(!(MA&&MA.waVoiceLockNow)||!t||!t.b64)return _vnRecL.apply(this,arguments);
+  VN.phase='tts';VNT.active=true;
+  try{if(ctx&&ctx.state!=='running')await ctx.resume()}catch(e){}
+  const finish=function(res){VN.phase='';VN.locked=false;VNT.active=false;VN.app='';setTimeout(function(){vnMicRestore()},300);dbg('voice note: '+(res.ok?'sent to '+who:'not sent: '+(res.error||res.status)));return res};
+  // her voice starts while the mic is being pressed and locked; every sound it makes is kept so it can be stopped
+  const srcs=[];const _cbs=ctx.createBufferSource.bind(ctx);let playP=null,stopped=false;
+  const startVoice=function(){if(stopped||playP)return;ctx.createBufferSource=function(){const x=_cbs();srcs.push(x);return x};
+    try{playP=vnPlayPcm(t)}finally{setTimeout(function(){ctx.createBufferSource=_cbs},2500)}
+    dbg('VOICE TIMING: her voice started '+(Date.now()-_a0)+' ms after the mic press began (WhatsApp is already recording)')};
+  const _a0=Date.now();const early=setTimeout(startVoice,700);
+  let arm=null;try{arm=await vnArm(MA)}catch(e){}
+  dbg('VOICE TIMING: pressing and locking the mic took '+(Date.now()-_a0)+' ms');
+  if(!arm||!arm.ok){clearTimeout(early);stopped=true;srcs.forEach(x=>{try{x.stop()}catch(e){}});ctx.createBufferSource=_cbs;
+    return finish({error:(arm&&arm.error)||((VN.app||'WhatsApp')+'\'s mic button could not be pressed, so nothing was sent'),message:'Tell him in one short line, in his language, exactly why it did not go (the reason above) and what he can do.'})}
+  if(!playP){clearTimeout(early);startVoice()}
+  try{await playP}catch(e){dbg('voice note: playing the prepared voice failed: '+e)}
+  let sent=false;
+  try{if(VN.locked){sent=await vnSendLocked(MA);if(!sent)await vnDeleteLocked(MA)}
+    else{let st=null;try{st=await MA.waVoiceState()}catch(e){}
+      if(st&&st.holding){try{await MA.waVoiceStop()}catch(e){}
+        for(let i=0;i<8&&!sent;i++){await zz(350);const it=await vnRead(MA);
+          if(it.some(x=>/^send$/i.test(String(x.desc||'').trim()))){sent=await vnSendLocked(MA);break}
+          let f=null;try{f=await MA.waVoiceFind()}catch(e){}if(f&&f.ok)sent=true}}
+      else{const rs=await vnRecState(MA);if(rs.send||rs.rec)sent=await vnFinishRec(MA,true);else sent='maybe'}}}catch(e){}
+  if(sent===true)return finish({ok:true,status:'voice note sent',to:who,message:'It went. Tell him in a few natural words that the voice note reached '+who+'. No other comment.'});
+  if(sent==='maybe')return finish({ok:false,status:'unclear',error:'Android let go of the mic early; WhatsApp may have sent a shorter note',message:'Tell him in one line to check the chat; offer to send again.'});
+  return finish({error:(VN.app||'WhatsApp')+' did not take the voice note, so nothing was sent',message:'Tell him in one short line it did not go and offer to try again.'})};
 
 /* ==== TALK7 (2026-12-21, his 20:53 log and his words: "موقع کے حساب سے خود فیصلہ کرے") ==== */
 /* B — when he speaks during a poem / story, SHE decides from the moment what he wants. The old note forced her on
