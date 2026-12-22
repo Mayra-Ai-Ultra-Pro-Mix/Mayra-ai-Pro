@@ -338,7 +338,7 @@ public final class MayraRemote {
             JSONArray contents = new JSONArray(); JSONObject u = new JSONObject(); u.put("role", "user"); JSONArray parts = new JSONArray();
             if (audio != null) { JSONObject id = new JSONObject(); JSONObject inl = new JSONObject(); inl.put("mimeType", "audio/ogg"); inl.put("data", Base64.encodeToString(audio, Base64.NO_WRAP)); id.put("inlineData", inl); parts.put(id); }
             JSONObject p = new JSONObject(); p.put("text", cmd); parts.put(p); u.put("parts", parts); contents.put(u); body.put("contents", contents);
-            JSONObject gc = new JSONObject(); gc.put("temperature", 0.6); gc.put("responseMimeType", "application/json"); gc.put("maxOutputTokens", 700);
+            JSONObject gc = new JSONObject(); gc.put("temperature", 0.6); gc.put("responseMimeType", "application/json"); gc.put("maxOutputTokens", 2048);
             body.put("generationConfig", gc);
             /* (2026-12-21) his Remote got "400": the 2.5 models are kept only for old projects and the newer 3.x models refuse
                "thinkingBudget 0". Now the newest free models first, each with the settings it accepts, and on a 400 the same
@@ -352,18 +352,44 @@ public final class MayraRemote {
                 JSONObject res = post("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + key, body, 25000);
                 if (res == null && lastCode == 400) {
                     errs = m + ": " + lastErr;
-                    JSONObject g3 = new JSONObject(); g3.put("temperature", 0.6); g3.put("maxOutputTokens", 700); body.put("generationConfig", g3);
+                    JSONObject g3 = new JSONObject(); g3.put("temperature", 0.6); g3.put("maxOutputTokens", 2048); body.put("generationConfig", g3);
                     res = post("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + key, body, 25000);
                 }
                 if (res == null) { if (lastCode != 400) errs = m + ": " + lastCode + (lastErr.isEmpty() ? "" : " " + lastErr); continue; }
                 String t = firstText(res);
                 if (t == null) continue;
                 t = t.trim().replaceFirst("^```(json)?", "").replaceFirst("```$", "").trim();
-                try { return new JSONObject(t); } catch (Exception e) { JSONObject o = new JSONObject(); o.put("reply", t); return o; }
+                JSONObject ok = readAnswer(t);
+                if (ok != null) return ok;
+                if (t.startsWith("{")) {                          // cut off in the middle: the same model once more, with more room
+                    try { JSONObject g4 = new JSONObject(body.getJSONObject("generationConfig").toString()); g4.put("maxOutputTokens", 4096); body.put("generationConfig", g4);
+                        JSONObject r2 = post("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + key, body, 25000);
+                        String t2 = r2 == null ? null : firstText(r2);
+                        if (t2 != null) { JSONObject ok2 = readAnswer(t2.trim().replaceFirst("^```(json)?", "").replaceFirst("```$", "").trim()); if (ok2 != null) return ok2; }
+                    } catch (Throwable ignored) {}
+                }
+                JSONObject o = new JSONObject(); o.put("reply", replyOnly(t)); return o;
             }
             lastErr = errs;
         } catch (Throwable ignored) {}
         return null;
+    }
+
+    /* the model's answer as JSON: as it is, or the {...} inside it; null if it is not whole */
+    static JSONObject readAnswer(String t) {
+        if (t == null) return null;
+        try { return new JSONObject(t); } catch (Exception ignored) {}
+        int a = t.indexOf('{'), b = t.lastIndexOf('}');
+        if (a >= 0 && b > a) try { return new JSONObject(t.substring(a, b + 1)); } catch (Exception ignored) {}
+        return null;
+    }
+    /* (2026-12-22 2:12 PM) never send him raw JSON: take only the words of "reply" out of a broken answer */
+    static String replyOnly(String t) {
+        if (t == null) return "";
+        if (!t.trim().startsWith("{") && !t.contains("\"reply\"")) return t;
+        java.util.regex.Matcher mm = java.util.regex.Pattern.compile("\"reply\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)").matcher(t);
+        if (mm.find()) return mm.group(1).replace("\\n", "\n").replace("\\\"", "\"").trim() + (t.contains("\"do\"") ? "\n⚠️ Jawab adhoora aaya, kaam nahi hua — dobara kahein." : "");
+        return "Maaf kijiye Bilal Sir, jawab adhoora reh gaya — dobara bolein?";
     }
 
     /* ---------------- the actions ---------------- */
@@ -1395,7 +1421,7 @@ public final class MayraRemote {
     static void unlockDone() { }
 
     static boolean hasKey(MayraAccessService s, String label) {
-        for (AccessibilityNodeInfo r : roots(s)) if (findKey(r, label, 0) != null) return true;
+        for (AccessibilityNodeInfo r : roots(s)) { List<AccessibilityNodeInfo> f = new ArrayList<>(); findKeys(r, label, 0, f); for (AccessibilityNodeInfo x : f) if (keyScore(x, label) > 0) return true; }
         return false;
     }
     /* a few words of what is on the lock screen, so the log shows why the pad was not found */
@@ -1425,28 +1451,45 @@ public final class MayraRemote {
         return l;
     }
 
+    /* (2026-12-22 2:10 PM, his log "Path bounds must not be negative") at 2:10 the lock screen's clock "2:10" was taken for
+       the key "2": it typed the 1st digit, then tried to tap the clock (off the screen) and stopped. That is why it worked
+       at some hours and not at others. Now: only a real key (its id / its exact label, like "2" or "2 ABC"), on the screen. */
     static boolean tapKey(MayraAccessService s, String label) {
+        AccessibilityNodeInfo best = null; int bestScore = 0;
         for (AccessibilityNodeInfo r : roots(s)) {
-            AccessibilityNodeInfo hit = findKey(r, label, 0);
-            if (hit != null) {
-                if (hit.isClickable() && hit.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
-                Rect b = new Rect(); hit.getBoundsInScreen(b);
-                Path p = new Path(); p.moveTo(b.exactCenterX(), b.exactCenterY());
-                return s.dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p, 0, 50)).build(), null, null);
-            }
+            List<AccessibilityNodeInfo> found = new ArrayList<>(); findKeys(r, label, 0, found);
+            for (AccessibilityNodeInfo n : found) { int sc = keyScore(n, label); if (sc > bestScore) { bestScore = sc; best = n; } }
         }
-        return false;
+        if (best == null) return false;
+        if (best.isClickable() && best.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+        Rect b = new Rect(); best.getBoundsInScreen(b);
+        if (b.left < 0 || b.top < 0 || b.width() <= 0 || b.height() <= 0) return false;
+        Path p = new Path(); p.moveTo(b.exactCenterX(), b.exactCenterY());
+        try { return s.dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p, 0, 50)).build(), null, null); }
+        catch (Throwable e) { return false; }
     }
-
-    static AccessibilityNodeInfo findKey(AccessibilityNodeInfo n, String label, int depth) {
-        if (n == null || depth > 25) return null;
-        String t = cs(n.getText()), d = cs(n.getContentDescription());
-        String id = n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName();
+    /* how sure we are this node is the key: 0 = not a key */
+    static int keyScore(AccessibilityNodeInfo n, String label) {
+        Rect b = new Rect(); n.getBoundsInScreen(b);
+        if (b.left < 0 || b.top < 0 || b.width() <= 0 || b.height() <= 0) return 0;
+        try { if (!n.isVisibleToUser()) return 0; } catch (Throwable ignored) {}
+        return keyScore(cs(n.getText()), cs(n.getContentDescription()), n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName(), label);
+    }
+    static int keyScore(String t, String d, String id, String label) {
+        String il = id.toLowerCase(Locale.ROOT);
         boolean digit = label.length() == 1 && Character.isDigit(label.charAt(0));
-        if (digit ? (t.startsWith(label) && (t.length() == 1 || !Character.isDigit(t.charAt(1))) || d.equals(label) || id.endsWith("key" + label))
-                  : (t.equalsIgnoreCase(label) || d.equalsIgnoreCase(label) || id.toLowerCase(Locale.ROOT).endsWith("key_enter"))) return n;
-        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo r = findKey(n.getChild(i), label, depth + 1); if (r != null) return r; }
-        return null;
+        if (!digit) return (t.equalsIgnoreCase(label) || d.equalsIgnoreCase(label) || il.endsWith("key_enter")) ? 2 : 0;
+        if (il.endsWith("key" + label) || il.endsWith("digit" + label) || il.endsWith("key_" + label)) return 4;
+        if (d.equals(label)) return 3;
+        if (t.equals(label)) return 3;
+        if (t.matches(java.util.regex.Pattern.quote(label) + "\\s+[A-Za-z+]{1,5}")) return 2;   // "2 ABC" on some pads
+        return 0;                                                       // "2:10", "20%", "2 notifications" — never
+    }
+    static void findKeys(AccessibilityNodeInfo n, String label, int depth, List<AccessibilityNodeInfo> out) {
+        if (n == null || depth > 25 || out.size() > 20) return;
+        String t = cs(n.getText()), d = cs(n.getContentDescription()); String id = n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName();
+        if (keyScore(t, d, id, label) > 0) out.add(n);
+        for (int i = 0; i < n.getChildCount(); i++) findKeys(n.getChild(i), label, depth + 1, out);
     }
 
     static Rect findPattern(MayraAccessService s) {

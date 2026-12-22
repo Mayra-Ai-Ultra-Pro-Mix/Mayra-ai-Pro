@@ -13291,7 +13291,7 @@ function rct5Generic(a){const all=[a.title,a.title_urdu,a.title_roman].filter(Bo
 const _toolR5=tool;
 tool=async function(n,a){
   if(n==='recite_text'&&a&&!(+a.part>1)&&!a.url&&rct5Generic(a)){dbg('recite: «'+String(a.title||'').slice(0,30)+'» is not a title — she picks a real ghazal herself');
-    return{found:false,not_a_title:true,how:'He did not name a particular ghazal/poem — he just wants a nice one. Do NOT search for these words. Choose ONE real, well-known Urdu '+(a.kind||'ghazal')+' yourself that fits the mood (for example by Ghalib, Faiz, Faraz, Mir, Parveen Shakir, Jaun Elia), and call recite_text again right now with its REAL title (its first line) and the poet. Say nothing about searching.'}}
+    return{found:false,not_a_title:true,how:'He did not name a particular ghazal/poem — he just wants a nice one. Do NOT search for these words. Choose ONE real, well-known Urdu '+(a.kind||'ghazal')+' yourself that fits the mood (for example by Ghalib, Faiz, Faraz, Mir, Parveen Shakir, Jaun Elia), that you know fully BY HEART, and recite it yourself right now (say its poet in one short line first). Only if you do not know any one fully, call recite_text with its REAL title. Say nothing about searching.'}}
   return _toolR5.apply(this,arguments)};
 try{if(!localStorage.getItem('mayra_recite_v5')){RCT.c={};localStorage.removeItem(RCT.K);localStorage.setItem('mayra_recite_v5','1')}}catch(e){}
 
@@ -13306,6 +13306,28 @@ tool=async function(n,a){const r=await _toolR6.apply(this,arguments);
   try{if(n==='recite_text'&&r&&r.found&&!r.paused&&typeof r.how==='string'&&!r.how.includes('HOW TO SAY IT')){
     const k=String((a&&a.kind)||'ghazal');if(/ghazal|غزل|poem|nazm|نظم|shayari|شاعری|sher|شعر|naat|نعت/i.test(k)||!(a&&a.kind))r.how+=RCT6_HOW}}catch(e){}
   return r};
+
+/* ==== RECITE7 (2026-12-22 2:14 PM, his words): "for one ghazal she goes silent and searches the whole internet, then says
+   she cannot find it — ChatGPT / Gemini just recite it at once". The search could take 20 s (his sites) + 18 s per title
+   (3 titles) + Gemini. Now:
+   A — a famous ghazal / sher she knows fully by heart: she says one loving line and recites it herself AT ONCE (no tool).
+   B — the search is only for one she does not know well, a long story / afsana, or a link he gave — and it gets 9 s.
+       Not found in 9 s: she recites it from memory if she knows it, else says so sweetly and offers another famous one.
+       Never "here it is" and then "I don't have it".
+   C — before a search she says one short line, so he is never left in silence. ==== */
+const RCT7_MS=9000;
+try{const d=TOOLS[0].functionDeclarations.find(f=>f.name==='recite_text');if(d)d.description='Use this ONLY when you do not know the ghazal / poem fully by heart, for a long story / qissa / afsana, or when he gives a link — a famous ghazal or sher you know well you recite yourself at once, without this tool. Before calling it say one short sweet line (like "ek lamha jaan…"), never silence. '+d.description}catch(e){}
+const _sxR7=sysExtra;
+sysExtra=function(){return _sxR7.apply(this,arguments)+'\nGHAZAL QUICK (newer, this wins over ORIGINAL ONLY for ghazals, shers and short poems): when he asks for a ghazal or sher and you know it fully and correctly BY HEART (Ghalib, Mir, Faiz, Faraz, Iqbal, Parveen Shakir, Jaun Elia, Ahmad Nadeem Qasmi … the well-known ones), say one short loving line and recite it YOURSELF at once — no tool, no waiting. Use recite_text only for one you do not know fully, for long stories / afsana, or for a link he gives. If you do not know one fully, never invent lines: say so sweetly and offer a famous one you do know. Never say "here it is, I am reciting" and then "I could not find it".'};
+const _toolR7=tool;
+tool=async function(n,a){
+  if(n!=='recite_text'||!a||+a.part>1||a.url)return _toolR7.apply(this,arguments);
+  const t0=Date.now();const job=_toolR7.apply(this,arguments);
+  const r=await Promise.race([job,new Promise(res=>setTimeout(()=>res(null),RCT7_MS))]);
+  if(r)return r;
+  dbg('recite: not found in '+(RCT7_MS/1000)+' s — she goes on from her own memory (the search may still finish and be kept for next time)');
+  job.catch(()=>{});
+  return{found:false,slow:true,how:'Could not fetch the text quickly. If you know this '+(a.kind||'ghazal')+' fully and correctly by heart, recite it now yourself (lovingly, as in HOW TO SAY IT) — do not mention any search. If you do not know it fully, say sweetly in one line that you do not remember it completely, and offer one famous ghazal you do know by heart. Never invent lines.'+RCT6_HOW}};
 
 /* ==== TALK7 (2026-12-21, his 20:53 log and his words: "موقع کے حساب سے خود فیصلہ کرے") ==== */
 /* B — when he speaks during a poem / story, SHE decides from the moment what he wants. The old note forced her on
