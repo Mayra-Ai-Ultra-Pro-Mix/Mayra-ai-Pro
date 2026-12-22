@@ -523,8 +523,14 @@ public final class MayraRemote {
         sc.click(search); sc.sleep(900);
         l = sc.nodes(); if (l == null) return "WhatsApp Band Ho Gaya";
         String h0 = header(l); if (h0 != null && isMetaAi(new String[]{h0, "", "", "0", "0"})) { sc.back(); return "Search Ki Jagah Meta AI Khul Gaya — Kuch Nahi Kiya"; }
-        String[] box = null; for (String[] n : l) if (n[3].equals("1")) { box = n; break; }
-        if (box == null || !sc.setText(box, name)) return "WhatsApp Search Mein Naam Nahi Likh Saki";
+        boolean typed = false;
+        for (int k = 0; k < 4 && !typed; k++) {            // (2026-12-22 8:04) the box can come a moment later
+            if (k > 0) { sc.sleep(500); l = sc.nodes(); if (l == null) continue; }
+            String[] box = null; for (String[] n : l) if (n[3].equals("1")) { box = n; break; }
+            if (box != null && sc.setText(box, name)) typed = true;
+            else if (box != null && sc.typeFocused(name)) typed = true;
+        }
+        if (!typed) return "WhatsApp Search Mein Naam Nahi Likh Saki";
         List<String[]> exact = new ArrayList<>(), part = new ArrayList<>();
         String[] words = w.split(" ");
         for (int k = 0; k < 6 && exact.isEmpty(); k++) {
@@ -944,6 +950,7 @@ public final class MayraRemote {
         List<String[]> nodes();                  // {text, desc, viewId, editable "1"/"0", clickable "1"/"0"} of the active WhatsApp window; null = not WhatsApp
         boolean click(String[] node);
         boolean setText(String[] node, String t);
+        default boolean typeFocused(String t) { return false; }
         void back();
         void sleep(long ms);
     }
@@ -1028,13 +1035,17 @@ public final class MayraRemote {
     static String pickRecipient(Screen sc, String who) {
         String w = norm(who);
         List<String[]> l = sc.nodes(); if (l == null) return "WhatsApp Band Ho Gaya";
-        String[] search = null;
-        for (String[] n : l) if (norm(n[1]).equals("search") || n[2].endsWith(":id/menuitem_search")) { search = n; break; }
-        if (search == null) return "'Send To' List Mein Search Nahi Mila — Kuch Nahi Bheja";
-        sc.click(search); sc.sleep(800);
+        String[] search = null, open = null;
+        for (String[] n : l) if (n[3].equals("1")) { open = n; break; }              // (2026-12-22 8:03) the search box is already there
+        if (open == null) {
+            for (String[] n : l) { String d = norm(n[1]), t = norm(n[0]);
+                if (d.equals("search") || n[2].endsWith(":id/menuitem_search") || n[2].endsWith(":id/search_bar") || (n[4].equals("1") && (t.startsWith("search") || d.startsWith("search")))) { search = n; break; } }
+            if (search == null) return "'Send To' List Mein Search Nahi Mila — Kuch Nahi Bheja";
+            sc.click(search); sc.sleep(800);
+        }
         l = sc.nodes(); if (l == null) return "WhatsApp Band Ho Gaya";
         String[] box = null; for (String[] n : l) if (n[3].equals("1")) { box = n; break; }
-        if (box == null || !sc.setText(box, who)) return "'Send To' Search Mein Naam Nahi Likh Saki — Kuch Nahi Bheja";
+        if (box == null || !(sc.setText(box, who) || sc.typeFocused(who))) return "'Send To' Search Mein Naam Nahi Likh Saki — Kuch Nahi Bheja";
         String[] hit = null; int hits = 0;
         for (int k = 0; k < 6 && hit == null; k++) {
             sc.sleep(500); l = sc.nodes(); if (l == null) continue; hits = 0;
@@ -1085,6 +1096,39 @@ public final class MayraRemote {
             t.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
             Bundle b = new Bundle(); b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, txt);
             return t.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+        }
+        /* (2026-12-22 8:04) the second way, when SET_TEXT is refused: tap the box, look again, type again; last, paste */
+        public boolean typeFocused(String t) {
+            try {
+                MayraAccessService s = MayraAccessService.instance; if (s == null) return false;
+                AccessibilityNodeInfo box = editableNow(); if (box == null) return false;
+                box.performAction(AccessibilityNodeInfo.ACTION_CLICK); box.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                sleep(350);
+                box = editableNow(); if (box == null) return false;
+                Bundle b = new Bundle(); b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, t);
+                if (box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)) return true;
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) s.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm == null) return false;
+                android.content.ClipData old = null; try { old = cm.getPrimaryClip(); } catch (Throwable ignored) {}
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("mayra", t));
+                boolean ok = box.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+                sleep(300);
+                try { if (old != null) cm.setPrimaryClip(old); } catch (Throwable ignored) {}   // his clipboard back as it was
+                return ok;
+            } catch (Throwable e) { return false; }
+        }
+        /* the box with the cursor, else the first visible box you can type in — search boxes too (this is for search) */
+        AccessibilityNodeInfo editableNow() {
+            MayraAccessService s = MayraAccessService.instance; if (s == null) return null;
+            AccessibilityNodeInfo root = s.getRootInActiveWindow(); if (root == null) return null;
+            CharSequence rp = root.getPackageName(); if (rp == null || !pkg.equals(rp.toString())) return null;
+            AccessibilityNodeInfo f = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (f != null && f.isEditable()) return f;
+            java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>(); q.add(root); int n = 0;
+            while (!q.isEmpty() && n++ < 600) { AccessibilityNodeInfo x = q.poll(); if (x == null) continue;
+                if (x.isEditable() && x.isVisibleToUser()) return x;
+                for (int i = 0; i < x.getChildCount(); i++) q.add(x.getChild(i)); }
+            return null;
         }
         public void back() { MayraAccessService.global("back"); }
         public void sleep(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) {} }
@@ -1160,30 +1204,46 @@ public final class MayraRemote {
         MayraAccessService s = MayraAccessService.instance;
         DisplayMetrics dm = s.getResources().getDisplayMetrics();
         float w = dm.widthPixels, h = dm.heightPixels;
-        // (2026-12-22 7:46, his log): a lower + slower swipe started ON the under-screen fingerprint sensor of his moto g84
-        // ("Fingerprint sensor", "Use fingerprint instead"), so the PIN keys never came. Back to the swipe that worked
-        // (from 85 %, quick). Then only WAIT for the keys; one more swipe (from higher up, 75 %) only if no PIN screen is
-        // there at all — never a second swipe over an open PIN pad.
-        Thread.sleep(700);
+        // (2026-12-22 8:06, his log): the swipe stayed on the lock screen ("Device controls, Wallet, Fingerprint sensor") —
+        // it starts in the middle at the bottom, exactly where his moto g84 shows its fingerprint circle, and a touch
+        // there is taken as a finger, not a swipe. That is why it worked only sometimes, also before.
+        // Now: 1) Android's own way — a small invisible screen of ours asks the phone to show its PIN pad
+        // (KeyguardManager.requestDismissKeyguard); 2) only if that brings nothing, a swipe on the LEFT side, away from
+        // the fingerprint circle; 3) last, the old swipe. Never a second swipe over an open PIN pad.
+        Thread.sleep(500);
         if (!km.isKeyguardLocked()) return null;
-        swipe(s, w / 2, h * 0.85f, w / 2, h * 0.3f, 280);            // open the PIN / pattern pad (the one that worked)
         String k1 = (secret != null && !secret.isEmpty() && "pin".equals(kind)) ? secret.substring(0, 1) : "5";
         boolean pad = false;
-        for (int k = 0; k < 12 && !pad; k++) { Thread.sleep(250); pad = !km.isKeyguardLocked() || hasKey(s, k1) || findPattern(s) != null; }
+        if (km.isKeyguardSecure()) {
+            try {
+                Intent ui = new Intent(c, MayraUnlockActivity.class);
+                ui.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+                (s != null ? s : c).startActivity(ui);   // started from the accessibility service: allowed from the background
+                for (int k = 0; k < 14 && !pad; k++) { Thread.sleep(250); pad = !km.isKeyguardLocked() || hasKey(s, k1) || findPattern(s) != null; }
+                UNLOCK_STEP = pad ? "the phone's own PIN screen" : "";
+            } catch (Throwable e) { UNLOCK_STEP = "own PIN screen not allowed: " + e.getClass().getSimpleName(); }
+        }
         if (!pad && km.isKeyguardLocked() && !bouncerShown(s)) {
-            swipe(s, w / 2, h * 0.75f, w / 2, h * 0.25f, 280);
+            swipe(s, w * 0.22f, h * 0.78f, w * 0.22f, h * 0.28f, 260);   // left side: away from the fingerprint circle
             for (int k = 0; k < 10 && !pad; k++) { Thread.sleep(250); pad = !km.isKeyguardLocked() || hasKey(s, k1) || findPattern(s) != null; }
+            if (pad) UNLOCK_STEP = "a swipe on the left side";
+        }
+        if (!pad && km.isKeyguardLocked() && !bouncerShown(s)) {
+            swipe(s, w / 2, h * 0.85f, w / 2, h * 0.3f, 280);            // the old swipe, last
+            for (int k = 0; k < 10 && !pad; k++) { Thread.sleep(250); pad = !km.isKeyguardLocked() || hasKey(s, k1) || findPattern(s) != null; }
+            if (pad) UNLOCK_STEP = "the old swipe";
         }
         if (!km.isKeyguardLocked()) return null;
         if (!km.isKeyguardSecure()) { Thread.sleep(600); return km.isKeyguardLocked() ? "Lock Nahi Khula" : null; }
         if (secret == null || secret.isEmpty() || kind.isEmpty()) return "Phone Locked Hai Aur Golden Card Mein PIN / Pattern Nahi Rakha";
         if ("pin".equals(kind)) {
-            for (char ch : secret.toCharArray()) { if (!tapKey(s, String.valueOf(ch))) return "Lock Ka Number Pad Nahi Mila (" + screenSays(s) + ")"; Thread.sleep(160); }
+            for (int k = 0; k < 8 && !hasKey(s, k1); k++) Thread.sleep(250);   // the PIN screen is up, its keys may come a moment later
+            for (char ch : secret.toCharArray()) { if (!tapKey(s, String.valueOf(ch))) { String why = screenSays(s); unlockDone(); return "Lock Ka Number Pad Nahi Mila (" + (UNLOCK_STEP.isEmpty() ? "" : UNLOCK_STEP + "; ") + why + ")"; } Thread.sleep(160); }
             Thread.sleep(500);
             if (km.isKeyguardLocked()) { tapKey(s, "Enter"); Thread.sleep(400); tapKey(s, "OK"); }
         } else {
             Rect r = findPattern(s);
-            if (r == null) return "Pattern Wala Khana Nahi Mila";
+            if (r == null) { unlockDone(); return "Pattern Wala Khana Nahi Mila" + (UNLOCK_STEP.isEmpty() ? "" : " (" + UNLOCK_STEP + ")"); }
             Path p = new Path(); boolean first = true;
             for (char ch : secret.toCharArray()) {
                 int k = ch - '1'; if (k < 0 || k > 8) continue;
@@ -1194,6 +1254,7 @@ public final class MayraRemote {
             s.dispatchGesture(g, null, null);
         }
         for (int k = 0; k < 10 && km.isKeyguardLocked(); k++) Thread.sleep(300);
+        unlockDone();
         return km.isKeyguardLocked() ? "Lock Nahi Khula (PIN / Pattern Ghalat Ya Phone Ne Rok Diya)" : null;
     }
 
@@ -1208,6 +1269,9 @@ public final class MayraRemote {
                 for (int i = 0; i < x.getChildCount(); i++) q.add(x.getChild(i)); } }
         return false;
     }
+    static volatile String UNLOCK_STEP = "";
+    static void unlockDone() { MayraUnlockActivity.closeIt(); }
+
     static boolean hasKey(MayraAccessService s, String label) {
         for (AccessibilityNodeInfo r : roots(s)) if (findKey(r, label, 0) != null) return true;
         return false;
