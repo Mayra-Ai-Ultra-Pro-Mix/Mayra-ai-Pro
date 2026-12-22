@@ -273,6 +273,43 @@ public class MayraAccessPlugin extends Plugin {
         call.resolve(o);
     }
 
+    /* (2026-12-22 17:13, his words) with Mayra closed, his own WhatsApp voice notes had cuts and scratches: the talk had
+       left the phone in call mode with "sound on the loudspeaker" chosen, and Mayra's own mic could stay on. This lets the
+       phone's sound go completely: our mic off, the speaker choice cleared, normal mode. Called when a talk ends, when the
+       app is left with no talk on, and by itself when the app is closed. */
+    private org.json.JSONObject releaseSound() {
+        org.json.JSONObject o = new org.json.JSONObject();
+        micOn = false;
+        try { if (micRec != null) { micRec.stop(); micRec.release(); } } catch (Exception ignored) {}
+        try { if (micAec != null) micAec.release(); } catch (Exception ignored) {}
+        micRec = null; micAec = null; micAecSet = -999;
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getContext().getSystemService(android.content.Context.AUDIO_SERVICE);
+            int before = am.getMode();
+            o.put("before", before);
+            if (android.os.Build.VERSION.SDK_INT >= 31) { try { am.clearCommunicationDevice(); } catch (Exception ignored) {} }
+            try { if (am.isSpeakerphoneOn()) am.setSpeakerphoneOn(false); } catch (Exception ignored) {}
+            if (before == android.media.AudioManager.MODE_IN_COMMUNICATION) am.setMode(android.media.AudioManager.MODE_NORMAL);   // never touches a real phone call
+            o.put("mode", am.getMode());
+            o.put("ok", true);
+        } catch (Exception e) { try { o.put("ok", false); o.put("error", String.valueOf(e)); } catch (Exception ignored) {} }
+        return o;
+    }
+
+    @PluginMethod
+    public void audioReset(PluginCall call) {
+        org.json.JSONObject r = releaseSound();
+        JSObject o = new JSObject();
+        try { o.put("ok", r.optBoolean("ok", false)); o.put("before", r.optInt("before", -1)); o.put("mode", r.optInt("mode", -1)); } catch (Exception ignored) {}
+        call.resolve(o);
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        try { releaseSound(); } catch (Throwable ignored) {}
+        super.handleOnDestroy();
+    }
+
     /* (2026-12-21) after a voice note the phone stayed in NORMAL mode: Android then plays her voice on BOTH speakers and the
        phone's echo canceller does not work, so her own voice came back into the mic and stopped her again and again.
        This puts the sound back the way it was before the voice note (call mode, one loudspeaker, echo cancel working). */
