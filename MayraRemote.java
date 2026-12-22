@@ -500,6 +500,8 @@ public final class MayraRemote {
         if (e1.startsWith("Ghalat Chat") || e1.startsWith("Contacts Ki Ijazat")) return e1;
         String other = pkg.equals("com.whatsapp") ? "com.whatsapp.w4b" : "com.whatsapp";
         String e2 = null;
+        // (2026-12-22 8:54) "Khizr" is typed as the name is saved ("Khizer Bahi"): WhatsApp's search wants its letters
+        try { List<String[]> cl = contacts(c, name); if (cl != null) { java.util.LinkedHashSet<String> nm = new java.util.LinkedHashSet<>(); for (String[] e : cl) nm.add(e[0].trim()); if (nm.size() == 1) name = nm.iterator().next(); } } catch (Throwable ignored) {}
         for (String p : new String[]{pkg, other}) {
             try { c.getPackageManager().getPackageInfo(p, 0); } catch (Exception no) { continue; }
             String el = openList(c, p); if (el != null) { e2 = el; continue; }
@@ -532,10 +534,18 @@ public final class MayraRemote {
         sc.click(search); sc.sleep(900);
         l = sc.nodes(); if (l == null) return "WhatsApp Band Ho Gaya";
         String h0 = header(l); if (h0 != null && isMetaAi(new String[]{h0, "", "", "0", "0"})) { sc.back(); return "Search Ki Jagah Meta AI Khul Gaya — Kuch Nahi Kiya"; }
-        boolean typed = false;
-        for (int k = 0; k < 4 && !typed; k++) {            // (2026-12-22 8:04) the box can come a moment later
+        boolean typed = false, tapped = false;
+        for (int k = 0; k < 5 && !typed; k++) {            // (2026-12-22 8:04) the box can come a moment later
             if (k > 0) { sc.sleep(500); l = sc.nodes(); if (l == null) continue; }
             String[] box = null; for (String[] n : l) if (n[3].equals("1")) { box = n; break; }
+            // (8:53 log: "boxes 0 … conversation_list_view_host") the click left the chat list as it was: tap the bar itself
+            if (box == null && !tapped && k >= 1) {
+                String[] bar = null; for (String[] n : l) { String d = norm(n[1]), id = n[2], t = norm(n[0]);
+                    if (id.endsWith(":id/my_search_bar") || id.endsWith(":id/search_bar") || id.endsWith(":id/menuitem_search") || d.equals("search") || t.endsWith("or search") || t.equals("search")) { bar = n; break; } }
+                if (bar != null && sc.tap(bar)) { tapped = true; sc.sleep(900); l = sc.nodes(); if (l == null) continue;
+                    String h1 = header(l); if (h1 != null && isMetaAi(new String[]{h1, "", "", "0", "0"})) { sc.back(); return "Search Ki Jagah Meta AI Khul Gaya — Kuch Nahi Kiya"; }
+                    for (String[] n : l) if (n[3].equals("1")) { box = n; break; } }
+            }
             if (box != null && sc.setText(box, name)) typed = true;
             else if (box != null && sc.typeFocused(name)) typed = true;
         }
@@ -546,7 +556,7 @@ public final class MayraRemote {
             sc.sleep(500); l = sc.nodes(); if (l == null) continue; exact.clear(); part.clear();
             for (String[] n : l) { if (n[3].equals("1") || isMetaAi(n)) continue; String t = norm(n[0]); if (t.isEmpty()) continue;
                 boolean nameView = n[2].contains("contact_name") || n[2].contains("conversations_row") || n[2].endsWith(":id/name");
-                if (t.equals(w)) { exact.add(n); continue; }
+                if (t.equals(w) || (nameView && soundsLike(w, t))) { exact.add(n); continue; }
                 boolean all = true; for (String x : words) if (!t.contains(x)) { all = false; break; }
                 if (all && (nameView || t.length() <= w.length() + 20)) part.add(n); }
         }
@@ -586,7 +596,7 @@ public final class MayraRemote {
         if (num.replace("+", "").length() < 7) {
             List<String[]> l = contacts(c, name); if (l == null) return "Contacts Ki Ijazat Nahi";
             java.util.LinkedHashSet<String> nums = new java.util.LinkedHashSet<>(); String one = null;
-            for (String[] e : l) if (norm(e[0]).equals(norm(name))) { String d = e[1].replaceAll("[^0-9+]", ""); if (nums.add(d.replaceAll("[^0-9]", ""))) one = d; }
+            for (String[] e : l) if (norm(e[0]).equals(norm(name)) || soundsLike(name, e[0])) { String d = e[1].replaceAll("[^0-9+]", ""); if (nums.add(d.replaceAll("[^0-9]", ""))) one = d; }
             if (nums.isEmpty()) return "\"" + name + "\" Naam Ka Contact Nahi Mila (Poora Naam Ya Number Likhein)";
             if (nums.size() > 1) return "\"" + name + "\" Naam Ke " + nums.size() + " Number Hain — Number Likh Kar Batayein";
             num = one;
@@ -863,7 +873,39 @@ public final class MayraRemote {
         return null;
     }
 
+    /* (2026-12-22 8:54) "Khizr" did not find "Khizer Bahi": the same name spelt another way. Its key: small letters,
+       no vowels (a e i o u y), so Khizr / Khizer / Khizar = khzr and Bhai / Bahi = bh. Every word he said must be a word
+       of the saved name (words like bhai / bahi / sir may be left out by him). Urdu letters are compared as they are. */
+    static String soundKey(String w) { String x = norm(w).replaceAll("[^\\p{L}\\p{N}]", ""); String k = x.replaceAll("[aeiouy]", ""); return k.isEmpty() ? x : k; }
+    static boolean soundsLike(String said, String saved) {
+        String[] a = norm(said).split(" "), b = norm(saved).split(" ");
+        java.util.HashSet<String> keys = new java.util.HashSet<>(), whole = new java.util.HashSet<>();
+        for (String x : b) { String k = soundKey(x); if (!k.isEmpty()) keys.add(k); whole.add(norm(x).replaceAll("[^\\p{L}\\p{N}]", "")); }
+        int hit = 0;
+        for (String x : a) { String k = soundKey(x); if (k.isEmpty()) continue;
+            if (whole.contains(norm(x).replaceAll("[^\\p{L}\\p{N}]", ""))) { hit++; continue; }
+            if (k.length() >= 3 && keys.contains(k)) { hit++; continue; }      // short names (Ali) only when spelt the same
+            if (k.equals("bh") || k.equals("sr") || k.equals("bb") || k.equals("bj")) continue;   // bhai / sir / baji he may add
+            return false; }
+        return hit > 0;
+    }
     static List<String[]> contacts(Context c, String name) {
+        List<String[]> l = contacts0(c, name);
+        if (l == null || !l.isEmpty() || name == null || name.trim().isEmpty()) return l;
+        Cursor cur = null;                                     // nothing by its spelling: every saved name that sounds the same
+        try {
+            cur = c.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER}, null, null, null);
+            java.util.HashSet<String> seen = new java.util.HashSet<>(); int n = 0;
+            while (cur != null && cur.moveToNext() && l.size() < 4 && n++ < 5000) {
+                String nm = cur.getString(0), num = cur.getString(1);
+                if (nm == null || num == null || !soundsLike(name, nm)) continue;
+                String k = num.replaceAll("[^0-9]", ""); if (k.length() > 9) k = k.substring(k.length() - 9); if (!seen.add(k)) continue;
+                l.add(new String[]{nm, num});
+            }
+        } catch (Exception ignored) {} finally { if (cur != null) cur.close(); }
+        return l;
+    }
+    static List<String[]> contacts0(Context c, String name) {
         if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null;
         List<String[]> l = new ArrayList<>();
         if (name == null || name.trim().isEmpty()) return l;
@@ -959,6 +1001,7 @@ public final class MayraRemote {
         List<String[]> nodes();                  // {text, desc, viewId, editable "1"/"0", clickable "1"/"0"} of the active WhatsApp window; null = not WhatsApp
         boolean click(String[] node);
         boolean setText(String[] node, String t);
+        default boolean tap(String[] node) { return false; }
         default boolean typeFocused(String t) { return false; }
         void back();
         void sleep(long ms);
@@ -1109,6 +1152,13 @@ public final class MayraRemote {
             AccessibilityNodeInfo t = at(node);
             for (int k = 0; t != null && !t.isClickable() && k < 4; k++) t = t.getParent();
             return t != null && t.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        /* (2026-12-22 8:53) a finger tap at the node's place — WhatsApp's top search bar ignored the plain click */
+        public boolean tap(String[] node) {
+            AccessibilityNodeInfo t = at(node); MayraAccessService s = MayraAccessService.instance; if (t == null || s == null) return false;
+            Rect r = new Rect(); t.getBoundsInScreen(r); if (r.width() <= 0 || r.height() <= 0) return false;
+            Path p = new Path(); p.moveTo(r.exactCenterX(), r.exactCenterY());
+            return s.dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p, 0, 60)).build(), null, null);
         }
         public boolean setText(String[] node, String txt) {
             AccessibilityNodeInfo t = at(node); if (t == null) return false;
