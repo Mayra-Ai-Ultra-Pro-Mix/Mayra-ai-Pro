@@ -479,8 +479,69 @@ public final class MayraRemote {
         return pkg.equals(fgPkg()) ? null : appName(pkg) + " Ki List Nahi Khuli";
     }
     /* open one WhatsApp chat by its saved name or number, and make sure the right one opened */
+    /* (2026-12-22, his 7:02 log: "Doctor Babs" Naam Ka Contact Nahi Mila) a chat is found the way he would find it:
+       by its saved number if the phone's contacts have that exact name, else by WhatsApp's own search (the name as
+       WhatsApp shows it), in this WhatsApp and then in the other one (normal / Business). */
     static String openChat(Context c, String pkg, String name) throws Exception {
         if (!pkg.startsWith("com.whatsapp")) return "Khaas Chat Ka Screenshot Abhi Sirf WhatsApp Mein";
+        String e1 = openChatByNumber(c, pkg, name);
+        if (e1 == null) return null;
+        if (e1.startsWith("Ghalat Chat") || e1.startsWith("Contacts Ki Ijazat")) return e1;
+        String other = pkg.equals("com.whatsapp") ? "com.whatsapp.w4b" : "com.whatsapp";
+        String e2 = null;
+        for (String p : new String[]{pkg, other}) {
+            try { c.getPackageManager().getPackageInfo(p, 0); } catch (Exception no) { continue; }
+            String el = openList(c, p); if (el != null) { e2 = el; continue; }
+            e2 = pickChatBySearch(new LiveScreen(p), name);
+            if (e2 == null) { Thread.sleep(700); return null; }
+            if (e2.contains("Chats Hain")) return e2;          // several matches: ask him, never guess
+            MayraAccessService.global("back"); Thread.sleep(400); MayraAccessService.global("back"); Thread.sleep(400);
+        }
+        return e2 != null ? e2 : e1;
+    }
+
+    /* WhatsApp's own search: type the name, open only the one chat whose name is that name, check its header */
+    static String pickChatBySearch(Screen sc, String name) {
+        String w = norm(name); if (w.isEmpty()) return "Kis Ki Chat? Naam Batayein";
+        List<String[]> l = sc.nodes(); if (l == null) return "WhatsApp Nahi Khula";
+        String[] search = null;
+        for (String[] n : l) { String d = norm(n[1]), id = n[2];
+            if (d.equals("search") || id.endsWith(":id/menuitem_search") || id.endsWith(":id/search_bar") || id.endsWith(":id/my_search_bar") || id.endsWith(":id/search_text")) { search = n; break; } }
+        if (search == null) for (String[] n : l) { String t = norm(n[0]); if (n[4].equals("1") && (t.equals("search") || t.endsWith(" search") || t.endsWith(" or search"))) { search = n; break; } }
+        if (search == null) return "WhatsApp Mein Search Nahi Mila";
+        sc.click(search); sc.sleep(900);
+        l = sc.nodes(); if (l == null) return "WhatsApp Band Ho Gaya";
+        String h0 = header(l); if (h0 != null && isMetaAi(new String[]{h0, "", "", "0", "0"})) { sc.back(); return "Search Ki Jagah Meta AI Khul Gaya — Kuch Nahi Kiya"; }
+        String[] box = null; for (String[] n : l) if (n[3].equals("1")) { box = n; break; }
+        if (box == null || !sc.setText(box, name)) return "WhatsApp Search Mein Naam Nahi Likh Saki";
+        List<String[]> exact = new ArrayList<>(), part = new ArrayList<>();
+        String[] words = w.split(" ");
+        for (int k = 0; k < 6 && exact.isEmpty(); k++) {
+            sc.sleep(500); l = sc.nodes(); if (l == null) continue; exact.clear(); part.clear();
+            for (String[] n : l) { if (n[3].equals("1") || isMetaAi(n)) continue; String t = norm(n[0]); if (t.isEmpty()) continue;
+                boolean nameView = n[2].contains("contact_name") || n[2].contains("conversations_row") || n[2].endsWith(":id/name");
+                if (t.equals(w)) { exact.add(n); continue; }
+                boolean all = true; for (String x : words) if (!t.contains(x)) { all = false; break; }
+                if (all && (nameView || t.length() <= w.length() + 20)) part.add(n); }
+        }
+        List<String[]> pick = exact.isEmpty() ? part : exact;
+        // the same chat can be listed twice (under "Chats" and "Contacts"); two CHAT rows with the same name are two people: ask
+        int rows = 0; for (String[] n : exact) if (n[2].endsWith(":id/conversations_row_contact_name")) rows++;
+        if (rows > 1) return "\"" + name + "\" Naam Ki " + rows + " Chats Hain — Number Ya Poora Naam Batayein";
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>(); for (String[] n : pick) names.add(n[0].trim());
+        if (pick.isEmpty()) return "\"" + name + "\" Naam Ki Chat WhatsApp Mein Nahi Mili";
+        if (names.size() > 1) { StringBuilder b = new StringBuilder(); int i = 0; for (String x : names) { if (i++ == 3) break; b.append(i > 1 ? ", " : "").append(x); }
+            return "\"" + name + "\" Se Milti " + names.size() + " Chats Hain (" + b + ") — Poora Naam Batayein"; }
+        if (!sc.click(pick.get(0))) return "\"" + name + "\" Par Tap Nahi Hua";
+        String h = null;
+        for (int k = 0; k < 10 && h == null; k++) { sc.sleep(400); List<String[]> m = sc.nodes(); if (m != null) h = header(m); }
+        if (h == null) return "\"" + name + "\" Ki Chat Nahi Khuli";
+        String want = pick.get(0)[0];
+        if (!sameChat(h, want) && !sameChat(h, name) && !norm(h).contains(w)) return "Ghalat Chat Khul Gayi (" + h + ") — Screenshot Nahi Liya";
+        return null;
+    }
+
+    static String openChatByNumber(Context c, String pkg, String name) throws Exception {
         String num = name.replaceAll("[^0-9+]", "");
         if (num.replace("+", "").length() < 7) {
             List<String[]> l = contacts(c, name); if (l == null) return "Contacts Ki Ijazat Nahi";
@@ -1065,14 +1126,20 @@ public final class MayraRemote {
         MayraAccessService s = MayraAccessService.instance;
         DisplayMetrics dm = s.getResources().getDisplayMetrics();
         float w = dm.widthPixels, h = dm.heightPixels;
-        Thread.sleep(700);
-        swipe(s, w / 2, h * 0.85f, w / 2, h * 0.3f, 280);            // open the PIN / pattern pad
-        Thread.sleep(900);
+        // (2026-12-22, his 7:01 log "Lock Ka Number Pad Nahi Mila"): with the screen fully off one quick swipe was not
+        // enough — the pad had not come up yet. Now: up to 3 tries, a slower swipe, and the keys are looked for after each.
+        boolean pad = false;
+        for (int tryN = 0; tryN < 3 && !pad; tryN++) {
+            Thread.sleep(tryN == 0 ? 900 : 700);
+            if (!km.isKeyguardLocked()) return null;
+            swipe(s, w / 2, h * 0.88f, w / 2, h * 0.25f, 420);        // open the PIN / pattern pad
+            for (int k = 0; k < 8 && !pad; k++) { Thread.sleep(250); pad = !km.isKeyguardSecure() || !km.isKeyguardLocked() || hasKey(s, "5") || findPattern(s) != null; }
+        }
         if (!km.isKeyguardLocked()) return null;
         if (!km.isKeyguardSecure()) { Thread.sleep(600); return km.isKeyguardLocked() ? "Lock Nahi Khula" : null; }
         if (secret == null || secret.isEmpty() || kind.isEmpty()) return "Phone Locked Hai Aur Golden Card Mein PIN / Pattern Nahi Rakha";
         if ("pin".equals(kind)) {
-            for (char ch : secret.toCharArray()) { if (!tapKey(s, String.valueOf(ch))) return "Lock Ka Number Pad Nahi Mila"; Thread.sleep(160); }
+            for (char ch : secret.toCharArray()) { if (!tapKey(s, String.valueOf(ch))) return "Lock Ka Number Pad Nahi Mila (" + screenSays(s) + ")"; Thread.sleep(160); }
             Thread.sleep(500);
             if (km.isKeyguardLocked()) { tapKey(s, "Enter"); Thread.sleep(400); tapKey(s, "OK"); }
         } else {
@@ -1089,6 +1156,25 @@ public final class MayraRemote {
         }
         for (int k = 0; k < 10 && km.isKeyguardLocked(); k++) Thread.sleep(300);
         return km.isKeyguardLocked() ? "Lock Nahi Khula (PIN / Pattern Ghalat Ya Phone Ne Rok Diya)" : null;
+    }
+
+    static boolean hasKey(MayraAccessService s, String label) {
+        for (AccessibilityNodeInfo r : roots(s)) if (findKey(r, label, 0) != null) return true;
+        return false;
+    }
+    /* a few words of what is on the lock screen, so the log shows why the pad was not found */
+    static String screenSays(MayraAccessService s) {
+        StringBuilder b = new StringBuilder();
+        try { for (AccessibilityNodeInfo r : roots(s)) { if (b.length() > 0) b.append(" | ");
+                b.append(r.getPackageName() == null ? "?" : r.getPackageName().toString().replace("com.android.", "")).append(": ");
+                java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>(); q.add(r); int n = 0;
+                while (!q.isEmpty() && n < 6) { AccessibilityNodeInfo x = q.poll(); if (x == null) continue;
+                    String t = cs(x.getText()); if (t.isEmpty()) t = cs(x.getContentDescription());
+                    if (!t.isEmpty() && t.length() < 30) { b.append(t).append(", "); n++; }
+                    for (int i = 0; i < x.getChildCount(); i++) q.add(x.getChild(i)); }
+                if (b.length() > 160) break; } } catch (Throwable e) { b.append("?"); }
+        String r = b.toString().replaceAll("\\d{4,}", "••••");
+        return r.length() > 170 ? r.substring(0, 170) + "…" : (r.isEmpty() ? "screen empty" : r);
     }
 
     static void swipe(MayraAccessService s, float x1, float y1, float x2, float y2, long ms) {
