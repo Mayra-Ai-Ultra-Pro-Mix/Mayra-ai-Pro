@@ -1160,14 +1160,19 @@ public final class MayraRemote {
         MayraAccessService s = MayraAccessService.instance;
         DisplayMetrics dm = s.getResources().getDisplayMetrics();
         float w = dm.widthPixels, h = dm.heightPixels;
-        // (2026-12-22, his 7:01 log "Lock Ka Number Pad Nahi Mila"): with the screen fully off one quick swipe was not
-        // enough — the pad had not come up yet. Now: up to 3 tries, a slower swipe, and the keys are looked for after each.
+        // (2026-12-22 7:46, his log): a lower + slower swipe started ON the under-screen fingerprint sensor of his moto g84
+        // ("Fingerprint sensor", "Use fingerprint instead"), so the PIN keys never came. Back to the swipe that worked
+        // (from 85 %, quick). Then only WAIT for the keys; one more swipe (from higher up, 75 %) only if no PIN screen is
+        // there at all — never a second swipe over an open PIN pad.
+        Thread.sleep(700);
+        if (!km.isKeyguardLocked()) return null;
+        swipe(s, w / 2, h * 0.85f, w / 2, h * 0.3f, 280);            // open the PIN / pattern pad (the one that worked)
+        String k1 = (secret != null && !secret.isEmpty() && "pin".equals(kind)) ? secret.substring(0, 1) : "5";
         boolean pad = false;
-        for (int tryN = 0; tryN < 3 && !pad; tryN++) {
-            Thread.sleep(tryN == 0 ? 900 : 700);
-            if (!km.isKeyguardLocked()) return null;
-            swipe(s, w / 2, h * 0.88f, w / 2, h * 0.25f, 420);        // open the PIN / pattern pad
-            for (int k = 0; k < 8 && !pad; k++) { Thread.sleep(250); pad = !km.isKeyguardSecure() || !km.isKeyguardLocked() || hasKey(s, "5") || findPattern(s) != null; }
+        for (int k = 0; k < 12 && !pad; k++) { Thread.sleep(250); pad = !km.isKeyguardLocked() || hasKey(s, k1) || findPattern(s) != null; }
+        if (!pad && km.isKeyguardLocked() && !bouncerShown(s)) {
+            swipe(s, w / 2, h * 0.75f, w / 2, h * 0.25f, 280);
+            for (int k = 0; k < 10 && !pad; k++) { Thread.sleep(250); pad = !km.isKeyguardLocked() || hasKey(s, k1) || findPattern(s) != null; }
         }
         if (!km.isKeyguardLocked()) return null;
         if (!km.isKeyguardSecure()) { Thread.sleep(600); return km.isKeyguardLocked() ? "Lock Nahi Khula" : null; }
@@ -1192,6 +1197,17 @@ public final class MayraRemote {
         return km.isKeyguardLocked() ? "Lock Nahi Khula (PIN / Pattern Ghalat Ya Phone Ne Rok Diya)" : null;
     }
 
+    /* the PIN / pattern screen is up (its own words), even if its keys are not readable yet */
+    static boolean bouncerShown(MayraAccessService s) {
+        for (AccessibilityNodeInfo r : roots(s)) { java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>(); q.add(r); int n = 0;
+            while (!q.isEmpty() && n++ < 400) { AccessibilityNodeInfo x = q.poll(); if (x == null) continue;
+                String t = (cs(x.getText()) + " " + cs(x.getContentDescription())).toLowerCase(Locale.ROOT);
+                String id = x.getViewIdResourceName() == null ? "" : x.getViewIdResourceName();
+                if (t.contains("enter pin") || t.contains("enter your pin") || t.contains("draw pattern") || t.contains("draw your pattern") || t.contains("use fingerprint instead")
+                        || id.endsWith(":id/pinEntry") || id.endsWith(":id/keyguard_pin_view") || id.endsWith(":id/lockPatternView")) return true;
+                for (int i = 0; i < x.getChildCount(); i++) q.add(x.getChild(i)); } }
+        return false;
+    }
     static boolean hasKey(MayraAccessService s, String label) {
         for (AccessibilityNodeInfo r : roots(s)) if (findKey(r, label, 0) != null) return true;
         return false;
