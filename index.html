@@ -412,7 +412,10 @@ async function handle(d){
     live=true;tries=0;connAt=Date.now();if(pendingText){send({realtimeInput:{text:pendingText}});pendingText=''}else greetNow();if($('bgm').checked)bgOn();try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>{wl=l}).catch(()=>{})}catch(e){}$('stop').disabled=false;$('start').disabled=false;$('start').classList.add('endcall');status('لائیو ہے — اب بات کریں',true);return}
   const s=m.serverContent;if(!s)return;
   if(s.interrupted){if(!(typeof ihHold==='function'&&ihHold())){dbg('model speech interrupted (flush)');flush();cur=null}}
-  if(s.inputTranscription&&s.inputTranscription.text&&!(typeof ec8Peek==='function'&&ec8Peek(s.inputTranscription.text))){const tx=window.hi2ur?window.hi2ur(s.inputTranscription.text):s.inputTranscription.text;/* Hindi letters -> Urdu letters */tu+=tx;cap('You',tx);checkVoiceCommand(tx);autoScreenForApp(tx);if(/اسکین|سکین|scan/i.test(tx))scanNow();builderVoice(tx)}
+  if(s.inputTranscription&&s.inputTranscription.text&&!(typeof ec8Peek==='function'&&ec8Peek(s.inputTranscription.text))){const tx=window.hi2ur?window.hi2ur(s.inputTranscription.text):s.inputTranscription.text;/* Hindi letters -> Urdu letters */
+    /* (2026-12-22 10:03) Gemini wrote a noise as Korean words ("호모자이거트 선봐도"): he never speaks Korean / Chinese / Japanese / Thai — not shown as his words */
+    if(/[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF\u3040-\u30FF\u3400-\u9FFF\u0E00-\u0E7F]/.test(tx)&&!/[\u0600-\u06FFa-zA-Z\u0900-\u097F]/.test(tx)){if(!window.__nl8||Date.now()-window.__nl8>3000)dbg('heard: a noise written in another language ('+tx.trim().slice(0,16)+') — not shown as his words');window.__nl8=Date.now()}
+    else{tu+=tx;cap('You',tx);checkVoiceCommand(tx);autoScreenForApp(tx);if(/اسکین|سکین|scan/i.test(tx))scanNow();builderVoice(tx)}}
   if(s.outputTranscription&&s.outputTranscription.text){const ox=window.hi2ur?window.hi2ur(s.outputTranscription.text):s.outputTranscription.text;tm+=ox;cap('Mayra',ox)}
   for(const p of(s.modelTurn&&s.modelTurn.parts||[]))if(p.inlineData&&p.inlineData.data&&/audio/.test(p.inlineData.mimeType||'audio'))play(unb64(p.inlineData.data));
   if(s.turnComplete){scanTurnDone();if(greetPending){saveGreet(tm);greetPending=false}lastTurnEnd=Date.now();saveTurn();cur=null;status('لائیو ہے — بات جاری رکھیں',true)}
@@ -496,7 +499,7 @@ function softRenew(why){
   (async function(){
     while(toolsBusy>0&&Date.now()-t0<6000)await new Promise(r=>setTimeout(r,100));       // let a running tool finish on the old connection
     let done=false;const w2=new WebSocket(URL_+encodeURIComponent(key));
-    const fail=function(r){if(done)return;done=true;swapping=false;try{w2.onclose=w2.onmessage=w2.onerror=null;w2.close()}catch(e){}dbg('session renewal failed ('+r+')');
+    const fail=function(r){if(done)return;done=true;swapping=false;try{w2.onclose=w2.onmessage=w2.onerror=null;w2.close()}catch(e){}dbg('session renewal failed ('+r+')');if(/1011|1007|1008/.test(String(r))){resumeHandle='';dbg('session: Gemini broke this session — the next start is a fresh one (her memory keeps the talk)')}
       if(ws===old&&(!old||old.readyState>1)&&!stopping){cleanup();if(tries<3){tries++;status('دوبارہ جڑ رہا ہے ('+tries+'/3)…');setTimeout(()=>{if(!stopping)start()},300)}}};
     const to=setTimeout(()=>fail('timeout'),10000);
     w2.onopen=function(){try{w2.send(JSON.stringify(setupMsg()))}catch(e){fail('send')}};
@@ -13263,6 +13266,34 @@ rctMatch=function(html,url,block,titles){if(!_rctMatch4.apply(this,arguments))re
   if(bad){dbg('recite: '+rsDomain(url)+' skipped — '+bad);return false}return true};
 /* poems kept from before this check can be the wrong ones: forget them once */
 try{if(!localStorage.getItem('mayra_recite_v4')){RCT.c={};localStorage.removeItem(RCT.K);localStorage.setItem('mayra_recite_v4','1')}}catch(e){}
+
+/* ==== RECITE5 (2026-12-22, his 10:03 log + screenshot) ====
+   A — «گھائل کر گئی نظر» came with the site's book list on top ("بچوں کے لیے … طویل نظم", "کلیاتِ منٹو کے نو حصوں میں سے
+       پہلا حصہ" ×9) and she read it all: lines about books / parts / site menus are taken out of the page first, and lines
+       that repeat one pattern (the same first words again and again) too.
+   B — «کوئی اچھی سی غزل» is not a title ("any nice ghazal"): searching it gave mixed lines and took long. Now no search:
+       she picks one real famous ghazal herself and asks for it by its real title, at once.
+   C — poems kept from before can be these wrong ones: forget them once. ==== */
+const RCT5_BOOK=/(کلیات|حصوں\s*میں\s*سے|طویل\s*نظم|کتاب|مصنف|ای[\s-]*بک|e-?book|پڑھیں|پڑھئے|ڈاؤن\s*لوڈ|download|مجموعہ|مجموعۂ|بچوں\s*کے\s*لیے|منتخب\s*(اشعار|کلام)|تعارف|سوانح|مزید\s*دیکھیں|ویڈیو|آڈیو|شیئر|لاگ\s*ان|rekhta|ریختہ)/i;
+function rct5Clean(block){if(!Array.isArray(block))return block;const keep=[];const head={};
+  const h5=l=>{const w=rct4Norm(l).split(' ').filter(Boolean);return w.length>=6?w.slice(0,5).join(' '):''};   // a long line whose first 5 words repeat: a list, not a poem («ہم دیکھیں گے» stays)
+  block.forEach(l=>{const w=h5(l);if(w)head[w]=(head[w]||0)+1});
+  for(const l of block){const t=String(l||'');if(!t.trim())continue;if(RCT5_BOOK.test(t))continue;
+    const w=h5(t);if(w&&head[w]>=3)continue;keep.push(l)}
+  const out=block.length-keep.length;if(out){block.length=0;keep.forEach(x=>block.push(x))}return out}
+const _rctMatch5=rctMatch;
+rctMatch=function(html,url,block,titles){const out=rct5Clean(block);
+  if(out)dbg('recite: '+rsDomain(url)+' — '+out+' lines of book lists / site menus taken out');
+  if(!block||block.length<2)return false;return _rctMatch5.apply(this,arguments)};
+const RCT5_ANY=new Set(['کوئی','کوی','اچھی','اچھا','سی','سا','ایک','غزل','نظم','شعر','اشعار','شاعری','سناؤ','سنا','سنائیں','سنائو','پیاری','خوبصورت','رومانوی','رومانٹک','اداس','دکھی','درد','بھری','والی','مجھے','koi','achi','acha','achhi','si','sa','ek','ghazal','gazal','nazm','sher','shayari','shairi','sunao','suna','pyari','khubsurat','romantic','udas','sad','dard','bhari','wali','mujhe','a','any','nice','good','beautiful','some','poem']);
+function rct5Generic(a){const all=[a.title,a.title_urdu,a.title_roman].filter(Boolean).join(' ');
+  const w=rct4Norm(all).split(' ').filter(Boolean);return w.length>0&&w.every(x=>RCT5_ANY.has(x))}
+const _toolR5=tool;
+tool=async function(n,a){
+  if(n==='recite_text'&&a&&!(+a.part>1)&&!a.url&&rct5Generic(a)){dbg('recite: «'+String(a.title||'').slice(0,30)+'» is not a title — she picks a real ghazal herself');
+    return{found:false,not_a_title:true,how:'He did not name a particular ghazal/poem — he just wants a nice one. Do NOT search for these words. Choose ONE real, well-known Urdu '+(a.kind||'ghazal')+' yourself that fits the mood (for example by Ghalib, Faiz, Faraz, Mir, Parveen Shakir, Jaun Elia), and call recite_text again right now with its REAL title (its first line) and the poet. Say nothing about searching.'}}
+  return _toolR5.apply(this,arguments)};
+try{if(!localStorage.getItem('mayra_recite_v5')){RCT.c={};localStorage.removeItem(RCT.K);localStorage.setItem('mayra_recite_v5','1')}}catch(e){}
 
 /* ==== TALK7 (2026-12-21, his 20:53 log and his words: "موقع کے حساب سے خود فیصلہ کرے") ==== */
 /* B — when he speaks during a poem / story, SHE decides from the moment what he wants. The old note forced her on

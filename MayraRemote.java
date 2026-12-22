@@ -319,7 +319,7 @@ public final class MayraRemote {
                 "You CAN answer in your own voice: when he asks for a voice / voice note / audio / awaaz mein, set voice true and write reply as the exact words you will say aloud " +
                 "(plain spoken words, no emojis, no links, no lists); the app sends it as a voice message to him in this same chat. Never say you cannot send a voice. " +
                 "Everything you answer goes back ONLY to him, in this same chat; the actions reply and sms are only for other people, and only when he clearly asks for that. " +
-                "You can only: tell him what is below (calls, messages, battery, internet, time), send an SMS for him, reply to someone's WhatsApp/SMS notification for him, look up a contact's number, " +
+                "You can only: tell him what is below (calls, messages, battery, internet, time), send an SMS for him, reply to someone's WhatsApp/SMS notification for him or send a WhatsApp message to anyone he names even with no new message from them (action reply: it opens that person's chat and sends it; use the same name as the chat you just showed him), look up a contact's number, " +
                 "send the phone's location, ring the phone loudly (to find it, even on silent), lock the screen, switch Do Not Disturb on/off (calls and messages stay silent; internet stays on), " +
                 "send him a SCREENSHOT in this chat (action screenshot, of: whatsapp_list | business_list | telegram_list | chat (+ name: the name or number as he said it, + alt: the same name also in Urdu script and in English / Roman letters, joined by | (name itself is ONE name only, never joined with |), e.g. \"ڈاکٹر بابس|Doctor Babs|Dr Babs\"; or + position: the chat's place in the list when he says \"the 2nd chat\") | screen), " +
                 "list his recent chats as text (action chats, app: whatsapp | business | telegram | sms, n up to 15), " +
@@ -329,7 +329,7 @@ public final class MayraRemote {
                 "Do NOT claim an action is done: list it in actions; the app does it and tells him the result itself.\n" +
                 "THIS SESSION SO FAR (oldest first):\n" + talk(chat) + "\n" +
                 "PHONE NOW: " + phoneState(c) + "\nRECENT NOTIFICATIONS (newest first):\n" + recentList(chat) +
-                "\nReply ONLY as JSON: {\"reply\":\"text for him\",\"heard\":\"if he sent a voice message: what he said, in one short line; else empty\",\"voice\":false,\"actions\":[{\"do\":\"sms\",\"to\":\"name or number\",\"text\":\"...\"},{\"do\":\"reply\",\"to\":\"person name as in the notifications\",\"text\":\"...\"},{\"do\":\"screenshot\",\"of\":\"whatsapp_list\",\"name\":\"\"},{\"do\":\"chats\",\"app\":\"sms\",\"n\":10},{\"do\":\"contact\",\"name\":\"...\"},{\"do\":\"location\"},{\"do\":\"ring\"},{\"do\":\"ring_stop\"},{\"do\":\"lock\"},{\"do\":\"dnd_on\"},{\"do\":\"dnd_off\"},{\"do\":\"power_off\"},{\"do\":\"search\",\"q\":\"what to look up, in English\"}]} " +
+                "\nReply ONLY as JSON: {\"reply\":\"text for him\",\"heard\":\"if he sent a voice message: what he said, in one short line; else empty\",\"voice\":false,\"actions\":[{\"do\":\"sms\",\"to\":\"name or number\",\"text\":\"...\"},{\"do\":\"reply\",\"to\":\"ONE name, as he said it or as in the notifications / the chat you just showed him\",\"alt\":\"same name in Urdu|Roman\",\"text\":\"...\"},{\"do\":\"screenshot\",\"of\":\"whatsapp_list\",\"name\":\"\"},{\"do\":\"chats\",\"app\":\"sms\",\"n\":10},{\"do\":\"contact\",\"name\":\"...\"},{\"do\":\"location\"},{\"do\":\"ring\"},{\"do\":\"ring_stop\"},{\"do\":\"lock\"},{\"do\":\"dnd_on\"},{\"do\":\"dnd_off\"},{\"do\":\"power_off\"},{\"do\":\"search\",\"q\":\"what to look up, in English\"}]} " +
                 "(for screenshot and chats: the app sends the picture / list itself; never for banking or payment apps) " +
                 "(for search, power_off, location, ring: keep reply short like \"Dekh Rahi Hoon\" — the app adds the result). " +
                 "(actions may be empty; set voice true when he asks for a voice answer, false otherwise).";
@@ -377,7 +377,8 @@ public final class MayraRemote {
             if (more != null) return more;
             if ("contact".equals(what)) {
                 List<String[]> l = null; String first = null;
-                for (String x : (a.optString("name", "") + "|" + a.optString("alt", "")).split("[|،,/]")) { x = x.trim(); if (x.isEmpty()) continue; if (first == null) first = x;
+                java.util.LinkedHashSet<String> nmz = new java.util.LinkedHashSet<>(); for (String x : (a.optString("name", "") + "|" + a.optString("alt", "")).split("[|،,/]")) if (!x.trim().isEmpty()) nmz.add(x.trim());
+                for (String x : romanFirst(nmz)) { if (first == null) first = x;
                     l = contacts(c, x); if (l == null || !l.isEmpty()) break; }
                 if (l == null) return "📇 Contacts Ki Ijazat Nahi";
                 if (l.isEmpty()) return "📇 \"" + (first == null ? "" : first) + "\" Naam Ka Contact Nahi Mila";
@@ -397,18 +398,23 @@ public final class MayraRemote {
                 return "✅ SMS Chala Gaya → " + name;
             }
             if ("reply".equals(what)) {
-                String to = a.optString("to", "").toLowerCase(Locale.ROOT), text = a.optString("text", "").trim();
-                if (to.isEmpty() || text.isEmpty()) return null;
+                String text = a.optString("text", "").trim();
+                // (2026-12-22 9:59) "Doctor Babs|Dr Babs|ڈاکٹر بابس" came as one name: each name alone
+                java.util.LinkedHashSet<String> tos = new java.util.LinkedHashSet<>();
+                for (String x : (a.optString("to", "") + "|" + a.optString("alt", "")).split("[|،,/]")) if (!x.trim().isEmpty()) tos.add(x.trim());
+                tos = romanFirst(tos);
+                if (tos.isEmpty() || text.isEmpty()) return null;
                 String chatWho = chat.substring(chat.indexOf('|') + 1);
                 MayraNotifyService.Ev best = null;
                 synchronized (MayraNotifyService.EVENTS) {
                     for (MayraNotifyService.Ev e : MayraNotifyService.EVENTS.values()) {
                         if (e.call || e.reply == null || e.who == null || e.who.equals(chatWho)) continue;
                         String w = e.who.toLowerCase(Locale.ROOT);
-                        if (w.contains(to) || to.contains(w)) best = e;
+                        for (String t0 : tos) { String to = t0.toLowerCase(Locale.ROOT); if (w.contains(to) || to.contains(w) || soundsLike(to, w)) { best = e; break; } }
                     }
                 }
-                if (best == null) return "❌ " + a.optString("to") + " Ka Koi Naya Message Nahi Jis Ka Jawab Diya Ja Sake";
+                // (2026-12-22 10:00) no new message from him: open his chat (the same way as for a screenshot) and write it there
+                if (best == null) return msgInChat(c, chat, tos, text);
                 Intent in = new Intent(); Bundle b = new Bundle();
                 for (RemoteInput ri : best.replyInputs) b.putCharSequence(ri.getResultKey(), text);
                 RemoteInput.addResultsToIntent(best.replyInputs, in, b);
@@ -419,6 +425,47 @@ public final class MayraRemote {
         return null;
     }
 
+
+    /* names in Roman / English letters first, then Urdu script (he: "pehle Roman, na mile to Urdu") */
+    static java.util.LinkedHashSet<String> romanFirst(java.util.Collection<String> in) {
+        java.util.LinkedHashSet<String> a = new java.util.LinkedHashSet<>(), b = new java.util.LinkedHashSet<>();
+        for (String x : in) { if (x.matches(".*[\\u0600-\\u06FF\\u0900-\\u097F].*")) b.add(x); else a.add(x); }
+        a.addAll(b); return a;
+    }
+    /* a WhatsApp message to someone with no new message from him: open his chat (header checked), type, Send */
+    static String msgInChat(Context c, String chat, java.util.Collection<String> names, String text) {
+        String pkg = chat.substring(0, chat.indexOf('|'));
+        if (!pkg.startsWith("com.whatsapp")) pkg = "com.whatsapp";
+        final String fp = pkg; final String[] who = {null};
+        String err = onScreen(c, () -> {
+            String e = null;
+            for (String n : names) { e = openChat(c, fp, n); if (e == null) { who[0] = n; break; } if (e.contains("Chats Hain")) break; }
+            if (e != null) return e;
+            String open = fgPkg(); return typeAndSend(new LiveScreen(open.startsWith("com.whatsapp") ? open : fp), text);
+        });
+        String first = names.iterator().hasNext() ? names.iterator().next() : "";
+        return err == null ? "✅ " + (who[0] == null ? first : who[0]) + " Ko WhatsApp Par Message Chala Gaya" : "❌ " + first + ": " + err;
+    }
+    /* in an open chat: the message box, the words, the Send button — and check the words went out */
+    static String typeAndSend(Screen sc, String text) {
+        List<String[]> l = null; String[] box = null;
+        for (int k = 0; k < 6 && box == null; k++) { if (k > 0) sc.sleep(400); l = sc.nodes(); if (l == null) continue;
+            for (String[] n : l) if (n[3].equals("1") && (n[2].endsWith(":id/entry") || norm(n[0]).equals("message") || norm(n[1]).equals("message"))) { box = n; break; }
+            if (box == null) for (String[] n : l) if (n[3].equals("1") && !n[2].contains("search")) { box = n; break; } }
+        if (box == null) return "Chat Mein Message Likhne Ki Jagah Nahi Mili — Kuch Nahi Bheja";
+        if (!sc.setText(box, text) && !sc.typeFocused(text)) return "Chat Mein Message Nahi Likh Saki — Kuch Nahi Bheja";
+        String[] send = null;
+        for (int k = 0; k < 6 && send == null; k++) { sc.sleep(350); l = sc.nodes(); if (l == null) continue;
+            for (String[] n : l) if (n[2].endsWith(":id/send") || norm(n[1]).equals("send")) { send = n; break; } }
+        if (send == null) return "Send Ka Button Nahi Mila — Message Likha Hai Par Bheja Nahi";
+        if (!sc.click(send)) return "Send Nahi Dab Saka";
+        String tail = norm(text); if (tail.length() > 25) tail = tail.substring(0, 25);
+        for (int k = 0; k < 8; k++) { sc.sleep(400); l = sc.nodes(); if (l == null) continue;
+            boolean boxEmpty = true, seen = false;
+            for (String[] n : l) { if (n[3].equals("1") && norm(n[0]).contains(tail)) boxEmpty = false; if (!n[3].equals("1") && norm(n[0]).startsWith(tail)) seen = true; }
+            if (boxEmpty && seen) return null; }
+        return "Send Dabaya, Lekin Chat Mein Message Nazar Nahi Aaya — Check Kar Lein";
+    }
 
     /* ===== (2026-12-21) screenshots and chat lists from far away — only to THIS chat, never banking / payment apps ===== */
     static volatile String SHOT_CHAT;
@@ -668,6 +715,7 @@ public final class MayraRemote {
                     java.util.LinkedHashSet<String> tries = new java.util.LinkedHashSet<>();
                     // (2026-12-22 9:10) she sent "Khizr Bhai|Khizr|خضر بھائی" as ONE name and WhatsApp searched all of it: each one alone
                     for (String x : (name + "|" + (alt == null ? "" : alt)).split("[|،,/]")) { String y = x.replaceAll("(?i)\\bbusiness\\b", "").trim(); if (!y.isEmpty()) tries.add(y); }
+                    tries = romanFirst(tries);
                     err = null; for (String t : tries) { err = openChat(c, pkg, t); if (err == null || err.contains("Chats Hain")) break; }
                     label = "\"" + tries.iterator().next() + "\" Ki Chat";
                 }
