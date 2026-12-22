@@ -511,6 +511,15 @@ public final class MayraRemote {
         return e2 != null ? e2 : e1;
     }
 
+    /* a short note of what the screen showed: how many typing boxes, the first ids / words (digits hidden) */
+    static String seen(List<String[]> l) {
+        if (l == null) return "WhatsApp ki screen nahi parh saki";
+        int boxes = 0; StringBuilder b = new StringBuilder();
+        for (String[] n : l) { if (n[3].equals("1")) boxes++;
+            if (b.length() < 120) { String id = n[2].contains(":id/") ? n[2].substring(n[2].indexOf(":id/") + 4) : ""; String t = n[0].isEmpty() ? n[1] : n[0];
+                if (t.length() > 18) t = t.substring(0, 18); if (!id.isEmpty() || !t.isEmpty()) b.append(id).append(t.isEmpty() ? "" : "=" + t).append(n[3].equals("1") ? "*" : "").append(", "); } }
+        return ("boxes " + boxes + ": " + b).replaceAll("\\d{4,}", "••••");
+    }
     /* WhatsApp's own search: type the name, open only the one chat whose name is that name, check its header */
     static String pickChatBySearch(Screen sc, String name) {
         String w = norm(name); if (w.isEmpty()) return "Kis Ki Chat? Naam Batayein";
@@ -530,7 +539,7 @@ public final class MayraRemote {
             if (box != null && sc.setText(box, name)) typed = true;
             else if (box != null && sc.typeFocused(name)) typed = true;
         }
-        if (!typed) return "WhatsApp Search Mein Naam Nahi Likh Saki";
+        if (!typed) return "WhatsApp Search Mein Naam Nahi Likh Saki (" + seen(l) + ")";
         List<String[]> exact = new ArrayList<>(), part = new ArrayList<>();
         String[] words = w.split(" ");
         for (int k = 0; k < 6 && exact.isEmpty(); k++) {
@@ -1066,14 +1075,24 @@ public final class MayraRemote {
     static void backOut(Screen sc) { for (int k = 0; k < 3; k++) { sc.back(); sc.sleep(350); } }
 
     /* the real screen, through Mayra's Accessibility service */
+    /* (2026-12-22 8:32, his log) the app's own window: when the search box opens the keyboard, the "active window"
+       may be the keyboard, not WhatsApp — then nothing was found to type in. Look through all windows for the app's. */
+    static AccessibilityNodeInfo appRoot(MayraAccessService s, String pkg) {
+        AccessibilityNodeInfo a = s.getRootInActiveWindow();
+        if (a != null && a.getPackageName() != null && pkg.equals(a.getPackageName().toString())) return a;
+        try { for (AccessibilityWindowInfo w : s.getWindows()) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r != null && r.getPackageName() != null && pkg.equals(r.getPackageName().toString())) return r; } } catch (Throwable ignored) {}
+        return null;
+    }
     static final class LiveScreen implements Screen {
         final String pkg; List<AccessibilityNodeInfo> live = new ArrayList<>(); List<String[]> out = new ArrayList<>();
         LiveScreen(String pkg) { this.pkg = pkg; PKG = pkg; }
         public List<String[]> nodes() {
             live = new ArrayList<>(); out = new ArrayList<>();
             MayraAccessService s = MayraAccessService.instance; if (s == null) return null;
-            AccessibilityNodeInfo root = s.getRootInActiveWindow(); if (root == null) return null;
-            CharSequence rp = root.getPackageName(); if (rp == null || !pkg.equals(rp.toString())) return null;
+            AccessibilityNodeInfo root = appRoot(s, pkg); if (root == null) return null;
             walk(root, 0); return out;
         }
         void walk(AccessibilityNodeInfo n, int depth) {
@@ -1120,8 +1139,7 @@ public final class MayraRemote {
         /* the box with the cursor, else the first visible box you can type in — search boxes too (this is for search) */
         AccessibilityNodeInfo editableNow() {
             MayraAccessService s = MayraAccessService.instance; if (s == null) return null;
-            AccessibilityNodeInfo root = s.getRootInActiveWindow(); if (root == null) return null;
-            CharSequence rp = root.getPackageName(); if (rp == null || !pkg.equals(rp.toString())) return null;
+            AccessibilityNodeInfo root = appRoot(s, pkg); if (root == null) return null;
             AccessibilityNodeInfo f = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
             if (f != null && f.isEditable()) return f;
             java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>(); q.add(root); int n = 0;
@@ -1204,34 +1222,25 @@ public final class MayraRemote {
         MayraAccessService s = MayraAccessService.instance;
         DisplayMetrics dm = s.getResources().getDisplayMetrics();
         float w = dm.widthPixels, h = dm.heightPixels;
-        // (2026-12-22 8:06, his log): the swipe stayed on the lock screen ("Device controls, Wallet, Fingerprint sensor") —
-        // it starts in the middle at the bottom, exactly where his moto g84 shows its fingerprint circle, and a touch
-        // there is taken as a finger, not a swipe. That is why it worked only sometimes, also before.
-        // Now: 1) Android's own way — a small invisible screen of ours asks the phone to show its PIN pad
-        // (KeyguardManager.requestDismissKeyguard); 2) only if that brings nothing, a swipe on the LEFT side, away from
-        // the fingerprint circle; 3) last, the old swipe. Never a second swipe over an open PIN pad.
-        Thread.sleep(500);
+        // (2026-12-22 8:06 log) the middle-bottom swipe starts on the moto g84's under-screen fingerprint circle and
+        // often does nothing. (8:31 log) Android's "show the PIN pad" request put an invisible screen of ours OVER the lock
+        // screen, and the swipes landed on it — removed. He says: a swipe up from the LEFT or RIGHT of the circle
+        // brings the PIN pad at once. So: wait until the screen is really on, then swipe left of the circle, then right
+        // of it, a little higher, then once more each — and stop the moment the PIN pad is up. Never swipe over the pad.
+        PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        for (int k = 0; k < 12 && pm != null && !pm.isInteractive(); k++) Thread.sleep(200);
+        Thread.sleep(700);
         if (!km.isKeyguardLocked()) return null;
         String k1 = (secret != null && !secret.isEmpty() && "pin".equals(kind)) ? secret.substring(0, 1) : "5";
-        boolean pad = false;
-        if (km.isKeyguardSecure()) {
-            try {
-                Intent ui = new Intent(c, MayraUnlockActivity.class);
-                ui.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
-                (s != null ? s : c).startActivity(ui);   // started from the accessibility service: allowed from the background
-                for (int k = 0; k < 14 && !pad; k++) { Thread.sleep(250); pad = !km.isKeyguardLocked() || hasKey(s, k1) || findPattern(s) != null; }
-                UNLOCK_STEP = pad ? "the phone's own PIN screen" : "";
-            } catch (Throwable e) { UNLOCK_STEP = "own PIN screen not allowed: " + e.getClass().getSimpleName(); }
-        }
-        if (!pad && km.isKeyguardLocked() && !bouncerShown(s)) {
-            swipe(s, w * 0.22f, h * 0.78f, w * 0.22f, h * 0.28f, 260);   // left side: away from the fingerprint circle
+        float[][] tries = {{0.25f, 0.80f, 0.30f}, {0.75f, 0.80f, 0.30f}, {0.25f, 0.70f, 0.20f}, {0.75f, 0.70f, 0.20f}};
+        boolean pad = false; UNLOCK_STEP = "";
+        for (int t = 0; t < tries.length && !pad && km.isKeyguardLocked(); t++) {
+            // only the real keys count as "the pad is up" (7:46 log: "Use fingerprint instead" was on the screen without any keys)
+            if (bouncerShown(s)) for (int k = 0; k < 6 && !pad; k++) { Thread.sleep(250); pad = hasKey(s, k1) || findPattern(s) != null; }
+            if (pad || hasKey(s, k1) || findPattern(s) != null) { pad = true; break; }
+            swipe(s, w * tries[t][0], h * tries[t][1], w * tries[t][0], h * tries[t][2], 300);
             for (int k = 0; k < 10 && !pad; k++) { Thread.sleep(250); pad = !km.isKeyguardLocked() || hasKey(s, k1) || findPattern(s) != null; }
-            if (pad) UNLOCK_STEP = "a swipe on the left side";
-        }
-        if (!pad && km.isKeyguardLocked() && !bouncerShown(s)) {
-            swipe(s, w / 2, h * 0.85f, w / 2, h * 0.3f, 280);            // the old swipe, last
-            for (int k = 0; k < 10 && !pad; k++) { Thread.sleep(250); pad = !km.isKeyguardLocked() || hasKey(s, k1) || findPattern(s) != null; }
-            if (pad) UNLOCK_STEP = "the old swipe";
+            UNLOCK_STEP = "swipe " + (t + 1) + (tries[t][0] < 0.5f ? " left" : " right") + (pad ? " ok" : "");
         }
         if (!km.isKeyguardLocked()) return null;
         if (!km.isKeyguardSecure()) { Thread.sleep(600); return km.isKeyguardLocked() ? "Lock Nahi Khula" : null; }
@@ -1270,7 +1279,7 @@ public final class MayraRemote {
         return false;
     }
     static volatile String UNLOCK_STEP = "";
-    static void unlockDone() { MayraUnlockActivity.closeIt(); }
+    static void unlockDone() { }
 
     static boolean hasKey(MayraAccessService s, String label) {
         for (AccessibilityNodeInfo r : roots(s)) if (findKey(r, label, 0) != null) return true;

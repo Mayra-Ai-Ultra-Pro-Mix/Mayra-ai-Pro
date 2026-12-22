@@ -106,10 +106,8 @@ if (!noUpd && mode !== 'plain') {
 // (2026-12-20) Mayra Remote (developer only): his own phone from a friend's WhatsApp / SMS
 // (it needs MayraAccessService, so only in the builds that have it; other builds get a do-nothing MayraRemote)
 if (mode === 'native' || mode === 'access') {
-  javaFiles.push('RemoteCore.java', 'MayraRemote.java', 'MayraRemotePlugin.java', 'MayraUnlockActivity.java');
+  javaFiles.push('RemoteCore.java', 'MayraRemote.java', 'MayraRemotePlugin.java');
   reg += '        registerPlugin(MayraRemotePlugin.class);\n';
-  // (2026-12-22) an invisible screen that asks Android itself to show the PIN pad (no swipe over the fingerprint circle)
-  if (!x.includes('.MayraUnlockActivity"')) x = x.replace('</application>', () => '    <activity android:name=".MayraUnlockActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:exported="false" android:excludeFromRecents="true" android:noHistory="true" android:showWhenLocked="true" android:turnScreenOn="true" android:taskAffinity="com.rjbilal.mayraai.unlock" android:launchMode="singleInstance" />\n</application>');
   if (!x.includes('android.permission.MANAGE_EXTERNAL_STORAGE"')) add += '    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n';
   if (!x.includes('android.permission.ACCESS_BACKGROUND_LOCATION"')) add += '    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />\n';   // (2026-12-20) "#M location" while the app is closed
 } else {
