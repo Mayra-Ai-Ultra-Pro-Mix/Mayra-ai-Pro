@@ -5826,7 +5826,7 @@ tool=async function(n,a){
   }
   return _toolWAV.apply(this,arguments)};
 const _sxWAV=sysExtra;
-sysExtra=function(){return _sxWAV.apply(this,arguments)+' WhatsApp voice notes: when he asks you to send someone a voice / وائس / voice message on WhatsApp (not a typed message), first say the message back to him in one short line and get his yes, then call whatsapp_voice; right after it, say only the message itself to that person, in your own voice and mood. If the tool asks which WhatsApp (normal or business), ask him and save it with whatsapp_accounts.'};
+sysExtra=function(){return _sxWAV.apply(this,arguments)+' WhatsApp voice notes: when he asks you to send someone a voice / وائس / voice message on WhatsApp (not a typed message), call whatsapp_voice at once when he has clearly said it is a voice note and who it is for and what it is about (no "voice or SMS?" question, no reading it back to him); ask only if the person or what to say is really unclear; right after it, say only the message itself to that person, in your own voice and mood. If the tool asks which WhatsApp (normal or business), ask him and save it with whatsapp_accounts.'};
 
 /* ==== (2026-11-27) boys and girls: jealousy is only ever about a girl. A boy's name (Haseeb, Imad, Waqas…), male
    grammar ("وہ بہت اچھا ہے", "وہ آیا"), family men, or an order to the phone ("حسیب کو میسج بھیجو") never makes her
@@ -10401,7 +10401,7 @@ async function vnAudioNormal(MA){let r=null;
 async function vnPrep(MA){
   const r=await vnAudioNormal(MA);try{if(r&&r.before!=null&&r.before!==0)dbg('voice note: phone was in call mode ('+r.before+') — switched to normal so WhatsApp can record')}catch(e){}
   try{if(VNP.vol==null&&MA&&MA.getVolume){const v=await MA.getVolume();if(v&&v.ok)VNP.vol=v.level}}catch(e){}
-  try{if(MA&&MA.setVolume&&!(VNP.vol!=null&&VNP.vol>=68&&VNP.vol<=75)){await MA.setVolume({level:72});dbg('voice note: volume set to 72% for a clean recording'+(VNP.vol!=null?' (was '+VNP.vol+'%)':''))}}catch(e){}}   /* (2026-12-10) 100% made it thin and broken ('ٹیم ٹیم'): the speaker sits right beside WhatsApp's mic */
+  try{if(MA&&MA.setVolume&&!(VNP.vol!=null&&VNP.vol>=88&&VNP.vol<=92)){await MA.setVolume({level:90});dbg('voice note: volume set to 90% for a loud, clean recording'+(VNP.vol!=null?' (was '+VNP.vol+'%)':''))}}catch(e){}}   /* (2026-12-10) 100% made it thin and broken ('ٹیم ٹیم'): the speaker sits right beside WhatsApp's mic */
 async function vnUnprep(){const MA=plug('MayraAccess');
   try{if(VNP.vol!=null&&MA&&MA.setVolume){await MA.setVolume({level:VNP.vol});dbg('voice note: volume back to '+VNP.vol+'% (as it was)')}}catch(e){}VNP.vol=null}
 const _vnArm1209=vnArm;
@@ -11143,6 +11143,7 @@ sysExtra=function(){return _sxVF.apply(this,arguments)+'\nVOLUME: never turn the
    Before a message, voice note, SMS or call goes to a saved contact, the contact's name must be in HIS words of the last
    minute. If it is not, she asks once: "Arif Shah ko bhejun?" — his next words decide. ==== */
 const NCK={pend:null};
+const VCW=/(voice|وائس|ویس|وئس|آواز|اواز|वॉइस|वाइस|आवाज़|आवाज|awaz|awaaz|vois)/i;   // (2026-12-22) he already said "voice": never ask voice or text
 function ncHeard(name,said){try{const stop=/^(bhai|bahi|bhaiya|bhi|ji|jee|sir|uncle|bro|baji|api|sahab|saab|you)$/i;
   const tg=cplain(name).replace(/\(.*?\)/g,' ').split(' ').filter(w=>w&&!stop.test(w)).map(w=>sk(w)).filter(t=>t.length>=2);if(!tg.length)return true;
   const ws=cplain(said).split(/[\s،,.!?؟۔]+/).filter(Boolean),tk=[];for(let i=0;i<ws.length;i++){tk.push(sk(ws[i]));if(i+1<ws.length)tk.push(sk(ws[i]+' '+ws[i+1]))}
@@ -11156,7 +11157,7 @@ tool=async function(n,a){a=a||{};
       const p=NCK.pend;
       if(p&&p.name===c.n&&Date.now()-p.at<120000&&HEARD.l.some(e=>e.t>p.at)){dbg('name check: he answered after "'+c.n+'?" — going on');NCK.pend=null}
       else{NCK.pend={name:c.n,at:Date.now()};dbg('name check: "'+c.n+'" is not in his words («'+said.slice(-70)+'») — asking him first');
-        return{status:'ask_user',sent:false,message:'NOTHING was sent. His words did not clearly have the name "'+c.n+'" (the phone heard: «'+said.slice(-90)+'»). Ask him in one short line: "'+c.n+' ko bhejun?"'+(n==='call_contact'?'':' and whether he wants a voice message or a typed message')+'. Call again only after he says yes; if he names someone else, use that name.'}}}}}catch(e){dbg('name check: '+e)}
+        return{status:'ask_user',sent:false,message:'NOTHING was sent. His words did not clearly have the name "'+c.n+'" (the phone heard: «'+said.slice(-90)+'»). Ask him in one short line: "'+c.n+' ko bhejun?"'+(n==='call_contact'||VCW.test(said)||n==='whatsapp_voice'?'':' and whether he wants a voice message or a typed message')+'. Call again only after he says yes; if he names someone else, use that name.'}}}}}catch(e){dbg('name check: '+e)}
   return _toolNC.apply(this,arguments)};
 /* ==== CLAIMCHECK (2026-12-19, his 23:57 log): she said "the prompt is typed, the picture is being made" while no tool had
    done it, and "downloaded" after taps the phone itself reported as NOT confirmed. Now every turn of hers is checked against
@@ -13345,6 +13346,8 @@ const _vnRecL=vnRecordPrepared;
 vnRecordPrepared=async function(t,who){
   const MA=plug('MayraAccess');
   if(!(MA&&MA.waVoiceLockNow)||!t||!t.b64)return _vnRecL.apply(this,arguments);
+  try{return await vnRecLong(MA,t,who)}finally{setTimeout(vnUnprep,600)}};   /* (2026-12-22 3:07 PM) volume and call mode back after it (this step was missing: both speakers after a note) */
+async function vnRecLong(MA,t,who){
   VN.phase='tts';VNT.active=true;
   try{if(ctx&&ctx.state!=='running')await ctx.resume()}catch(e){}
   const finish=function(res){VN.phase='';VN.locked=false;VNT.active=false;VN.app='';setTimeout(function(){vnMicRestore()},300);dbg('voice note: '+(res.ok?'sent to '+who:'not sent: '+(res.error||res.status)));return res};
@@ -13353,8 +13356,11 @@ vnRecordPrepared=async function(t,who){
   const startVoice=function(){if(stopped||playP)return;ctx.createBufferSource=function(){const x=_cbs();srcs.push(x);return x};
     try{playP=vnPlayPcm(t)}finally{setTimeout(function(){ctx.createBufferSource=_cbs},2500)}
     dbg('VOICE TIMING: her voice started '+(Date.now()-_a0)+' ms after the mic press began (WhatsApp is already recording)')};
-  const _a0=Date.now();const early=setTimeout(startVoice,700);
-  let arm=null;try{arm=await vnArm(MA)}catch(e){}
+  /* (3:07 PM) the 0.7 s are counted from the real press of WhatsApp's mic — not from the volume / keyboard steps before it
+     (she sometimes started talking before the mic was pressed) */
+  let _a0=Date.now(),early=null;
+  const MA2=new Proxy(MA,{get(tg,k){if(k==='waVoiceLockNow')return function(o){_a0=Date.now();clearTimeout(early);early=setTimeout(startVoice,700);return tg.waVoiceLockNow(o)};const v=tg[k];return typeof v==='function'?v.bind(tg):v}});
+  let arm=null;try{arm=await vnArm(MA2)}catch(e){}
   dbg('VOICE TIMING: pressing and locking the mic took '+(Date.now()-_a0)+' ms');
   if(!arm||!arm.ok){clearTimeout(early);stopped=true;srcs.forEach(x=>{try{x.stop()}catch(e){}});ctx.createBufferSource=_cbs;
     return finish({error:(arm&&arm.error)||((VN.app||'WhatsApp')+'\'s mic button could not be pressed, so nothing was sent'),message:'Tell him in one short line, in his language, exactly why it did not go (the reason above) and what he can do.'})}
@@ -13370,7 +13376,17 @@ vnRecordPrepared=async function(t,who){
       else{const rs=await vnRecState(MA);if(rs.send||rs.rec)sent=await vnFinishRec(MA,true);else sent='maybe'}}}catch(e){}
   if(sent===true)return finish({ok:true,status:'voice note sent',to:who,message:'It went. Tell him in a few natural words that the voice note reached '+who+'. No other comment.'});
   if(sent==='maybe')return finish({ok:false,status:'unclear',error:'Android let go of the mic early; WhatsApp may have sent a shorter note',message:'Tell him in one line to check the chat; offer to send again.'});
-  return finish({error:(VN.app||'WhatsApp')+' did not take the voice note, so nothing was sent',message:'Tell him in one short line it did not go and offer to try again.'})};
+  return finish({error:(VN.app||'WhatsApp')+' did not take the voice note, so nothing was sent',message:'Tell him in one short line it did not go and offer to try again.'})}
+/* after a voice note, while the talk is on: always back to call mode on the one bottom loudspeaker (echo cancel on) */
+const _vnUnprepL=vnUnprep;
+vnUnprep=async function(){if(VNP.mode==null&&live)VNP.mode=3;return _vnUnprepL.apply(this,arguments)};
+/* he clearly asked for a voice note and named the person: no "should I send it?" question */
+const _toolVNL2=tool;
+tool=async function(n,a){
+  try{if(n==='whatsapp_voice'&&a&&String(a.message||'').trim()&&a.confirmed!==true){const said=heardRecent(90000);
+    const nameOk=/\d{7,}/.test(String(a.number||'').replace(/\D/g,''))||(a.contact&&(()=>{const c=find(a.contact);return c?ncHeard(c.n,said):ncHeard(String(a.contact),said)})());
+    if(VCW.test(said)&&nameOk){a.confirmed=true;dbg('voice note: he clearly asked for a voice note to this person — no confirm question')}}}catch(e){}
+  return _toolVNL2.apply(this,arguments)};
 
 /* ==== TALK7 (2026-12-21, his 20:53 log and his words: "موقع کے حساب سے خود فیصلہ کرے") ==== */
 /* B — when he speaks during a poem / story, SHE decides from the moment what he wants. The old note forced her on
