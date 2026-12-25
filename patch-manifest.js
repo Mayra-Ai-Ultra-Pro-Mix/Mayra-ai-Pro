@@ -103,6 +103,14 @@ if (!noUpd && mode !== 'plain') {
   reg += '        registerPlugin(MayraUpdate.class);\n';
   if (!x.includes('android.permission.REQUEST_INSTALL_PACKAGES')) add += '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n';
 }
+// (2026-12-25) YouTube Automation (Premium): Google's own permission window + the official YouTube API, no screen taps.
+// Left out of native-noupd, so a problem with Google's sign-in library can never cost the whole app.
+if (mode === 'native' && !noUpd) {
+  const gf = 'android/app/build.gradle';
+  let g = fs.readFileSync(gf, 'utf8');
+  if (!g.includes('play-services-auth:')) { g = g.replace(/\ndependencies\s*\{/, m => m + '\n    implementation "com.google.android.gms:play-services-auth:21.6.0"'); fs.writeFileSync(gf, g); }
+  if (g.includes('play-services-auth:')) { javaFiles.push('MayraYouTube.java'); reg += '        registerPlugin(MayraYouTube.class);\n'; }
+}
 // (2026-12-20) Mayra Remote (developer only): his own phone from a friend's WhatsApp / SMS
 // (it needs MayraAccessService, so only in the builds that have it; other builds get a do-nothing MayraRemote)
 if (mode === 'native' || mode === 'access') {
