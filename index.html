@@ -5550,8 +5550,8 @@ tool=async function(n,a){
           // a tap on WhatsApp's attach / camera / gallery / voice button that he did not ask for is refused
           if(!WA_PHOTO_ASK.test(WAX.you)&&!(typeof AIP!=='undefined'&&Date.now()-(AIP.statusAt||0)<300000)){   /* (2026-12-09) a Status task picks a photo on purpose */
             let hit=null;
-            if(n==='ui_click'&&a&&a.label&&WA_BAD.test(String(a.label)))hit={desc:a.label};
-            if(n==='ui_tap_at'&&a&&a.x!=null){const near=(m.items||[]).filter(x=>x.tap&&Math.abs(x.x-a.x)<=5&&Math.abs(x.y-a.y)<=4).sort((p,q)=>(Math.abs(p.x-a.x)+Math.abs(p.y-a.y))-(Math.abs(q.x-a.x)+Math.abs(q.y-a.y)))[0];if(near&&WA_BAD.test(waLabel(near)))hit=near}
+            if(n==='ui_click'&&a&&a.label&&WA_BAD.test(String(a.label))&&!PLAYRX.test(String(a.label).trim()))hit={desc:a.label};
+            if(n==='ui_tap_at'&&a&&a.x!=null){const near=(m.items||[]).filter(x=>x.tap&&Math.abs(x.x-a.x)<=5&&Math.abs(x.y-a.y)<=4).sort((p,q)=>(Math.abs(p.x-a.x)+Math.abs(p.y-a.y))-(Math.abs(q.x-a.x)+Math.abs(q.y-a.y)))[0];if(near&&WA_BAD.test(waLabel(near))&&!PLAYRX.test(waLabel(near).trim())&&!PAUSERX.test(waLabel(near).trim()))hit=near}
             if(hit){dbg('send (WhatsApp): refused a tap on «'+waLabel(hit).trim()+'» (he did not ask for a photo or file)');
               return{error:'not tapped: that is WhatsApp\'s attach / camera / voice button, not Send. He did not ask for a photo or file. To send the typed text use ui_send (it finds the green Send arrow).'}}
           }
@@ -5943,8 +5943,8 @@ function vnScore(q,name){const qw=vnWords(q),nw=vnWords(name);if(!qw.length||!nw
   return best}
 function vnCands(who){const k=cplain(who);if(!k)return[];const kt=k.split(' ').filter(Boolean),q=sk(k);const seen={},out=[];
   for(const x of contacts()){const n=cplain(x.n);if(!n||!x.p)continue;const nt=n.split(' ');
-    let hit=n===k||kt.every(t=>nt.some(w=>w.indexOf(t)===0))||wholeIn(n,k);   /* (2026-12-04) was k.includes(n): "sim" inside "aasim" */
-    if(!hit){try{const a1=cplain(who).replace(/\s/g,''),b1=n.replace(/\s/g,'');hit=vnScore(who,x.n)>=.8&&Math.min(a1.length,b1.length)>=0.6*Math.max(a1.length,b1.length)}catch(e){}}
+    let hit=n===k||kt.every(t=>nt.some(w=>w===t||nmWord(t,w)>=.9))||wholeIn(n,k);   /* (2026-12-04) was k.includes(n): "sim" inside "aasim" */
+    if(!hit){try{const a1=cplain(who).replace(/\s/g,''),b1=n.replace(/\s/g,'');hit=nmNear(who,x.n)>=.9}catch(e){}}
     if(hit&&!seen[x.p]){seen[x.p]=1;out.push({name:x.n,number:x.p,exact:n===k})}}
   return out}
 const _toolVNC=tool;
@@ -6326,10 +6326,10 @@ async function waSearchOpen(MA,pkg,name){
   let best=null,bs=0;
   for(const x of items){const t=String(lab(x)||'').replace(/[\u200b-\u200f\u2060\ufeff]/g,'').trim();if(!t||t.length>60||/^search$/i.test(t)||x.editable)continue;   // (2026-12-03) the search box (what we typed) is never a result
     const tY=/\((you|آپ|أنت|انت|आप|তুমি|আপনি)\)/i.test(t);   /* (2026-12-09) his own "(You)" chat counts like any name: he saved his own number as "Arham Bahi" on purpose to test */
-    if(tY){const bare=t.replace(/\s*\([^)]*\)\s*$/,'');let ys=0;try{ys=Math.max(vnScore(name,bare),vnScore(core,bare)*0.97)}catch(e){ys=bare.toLowerCase()===String(name).toLowerCase().trim()?1:0}if(ys<0.8)continue}
+    if(tY){const bare=t.replace(/\s*\([^)]*\)\s*$/,'');let ys=0;try{ys=Math.max(nmNear(name,bare),nmNear(core,bare)*0.97)}catch(e){ys=bare.toLowerCase()===String(name).toLowerCase().trim()?1:0}if(ys<0.8)continue}
     if(typeof WSX!=='undefined'&&WSX.skip.has(t))continue;   /* (2026-12-09) a chat that opened with no mic (not on WhatsApp / "Invite") is not tried again */
     const tS=tY?t.replace(/\s*\([^)]*\)\s*$/,''):t;
-    let sc=0;try{sc=Math.max(vnScore(name,tS),vnScore(core,tS)*0.97)}catch(e){sc=tS.toLowerCase().includes(String(core).toLowerCase())?0.9:0}
+    let sc=0;try{sc=Math.max(nmNear(name,tS),nmNear(core,tS)*0.97)}catch(e){sc=tS.toLowerCase().includes(String(core).toLowerCase())?0.9:0}
     try{const tw=tS.split(/\s+/).filter(Boolean),qw=String(name).toLowerCase().split(/\s+/),cw=core.toLowerCase().split(/\s+/);
       const qHon=qw.some(w=>HON.test(w)),tHon=tw.some(w=>HON.test(w));
       if(qHon&&tHon)sc+=0.03;                                                     // he said "bhai" and this one is saved as "… Bhai"
@@ -7175,7 +7175,7 @@ tool=async function(n,a){
    buttons again. She also keeps a small list of jobs she failed at, and at a quiet moment (no topic running, not in
    teacher or Quran mode, at most once in 6 hours) asks him sweetly to teach her one of them. */
 const TRN={K:'mayra_lessons',KW:'mayra_weak',KA:'mayra_trn_ask',on:false};
-function trnAll(){try{return JSON.parse(localStorage.getItem(TRN.K)||'[]')||[]}catch(e){return[]}}
+function trnAll(){try{return(JSON.parse(localStorage.getItem(TRN.K)||'[]')||[]).filter(x=>x&&x.name)}catch(e){return[]}}
 function trnPut(L){try{localStorage.setItem(TRN.K,JSON.stringify(L.slice(-60)))}catch(e){}}
 function trnName(pkg){return pkg==='com.whatsapp'?'WhatsApp':pkg==='com.whatsapp.w4b'?'WhatsApp Business':(APP_NAMES[pkg]||(APPS.list||[]).find(a=>a.pkg===pkg)&&(APPS.list||[]).find(a=>a.pkg===pkg).name||pkg)}
 function trnClean(steps){
@@ -7540,7 +7540,7 @@ async function tgSearchOpen(MA,name){
   let best=null,bs=0;
   for(const x of items){if(x.editable||x.box)continue;const t=tgLab(x);if(!t||t.length<2||/^(search|back|cancel|clear|global search|messages|chats|contacts|people)$/i.test(t))continue;
     const first=t.split(/[\n|]|\.\s|,\s/)[0].replace(/\s*\([^)]*\)\s*$/,'').trim();if(!first)continue;
-    let sc=0;try{sc=Math.max(vnScore(name,first),vnScore(core,first)*0.97)}catch(e){sc=first.toLowerCase().includes(core.toLowerCase())?0.9:0}
+    let sc=0;try{sc=Math.max(nmNear(name,first),nmNear(core,first)*0.97)}catch(e){sc=first.toLowerCase().includes(core.toLowerCase())?0.9:0}
     if(x.y!=null&&x.y<=12)sc-=0.5;   // the title bar / the search box itself is never a result
     if(sc>bs+0.0001||(Math.abs(sc-bs)<0.0001&&best&&x.y!=null&&best.y!=null&&x.y<best.y)){bs=sc;best=x}}
   if(!best||bs<0.76){tgDump({items:items},'search found nothing for '+name);return{ok:false}}
@@ -7606,7 +7606,7 @@ sysExtra=function(){return _sxTG.apply(this,arguments)+' TELEGRAM: use telegram_
    Frames go through the normal onMic path, so every existing check (barge-in, owner voice, "Mayra" wake word) still works.
    If Android gives only silence on this phone, the log says so honestly. */
 const A11M={on:false,sub:null,frames:0,silentSince:0,warned:false,webOff:false,hs:false};
-function a11mWant(){try{if(A11M.bridge&&live)return true;if(live&&typeof strOn==='function'&&strOn()&&STR.a11mOk!==false&&!VN.phase&&!VNT.active)return true;return live&&GB.on&&!VN.phase&&!VNT.active&&localStorage.getItem('mayra_gb_nativemic')!=='0'}catch(e){return false}}
+function a11mWant(){try{if(VMH.rec)return false;if(A11M.bridge&&live)return true;if(live&&typeof strOn==='function'&&strOn()&&STR.a11mOk!==false&&!VN.phase&&!VNT.active)return true;return live&&GB.on&&!VN.phase&&!VNT.active&&localStorage.getItem('mayra_gb_nativemic')!=='0'}catch(e){return false}}
 async function a11mStart(){const MA=plug('MayraAccess');if(!(NATIVE&&MA&&MA.a11yMicStart))return false;
   let r=null;try{r=await MA.a11yMicStart()}catch(e){}
   if(!r||!r.ok){dbg('game mic: could not start the accessibility mic ('+(r&&r.error||'old app build')+') — the normal mic stays');return false}
@@ -7689,7 +7689,7 @@ async function waPlayVoice(a){const MA=await maOk();if(!MA||!MA.uiMap)return{err
     plays=(m.items||[]).filter(x=>x.tap&&x.y>8&&x.y<90&&(PLAYRX.test(lbl(x))||/control_btn/.test(x.id||'')&&!PAUSERX.test(lbl(x)))).sort((p,q)=>p.y-q.y)}
   if(!plays.length)return{error:'no voice message is visible in this chat right now',message:'Tell him you do not see a voice message on the screen; he can scroll to it and ask again.'};
   const w=String(a&&a.which||'last_incoming').toLowerCase();let pick=null;
-  const inc=plays.filter(x=>x.x<50),mine=plays.filter(x=>x.x>=50);   // incoming bubbles sit on the left
+  const inc=plays.filter(x=>!vpMine(m,x)),mine=plays.filter(x=>vpMine(m,x));   // incoming bubbles sit on the left
   if(/^\d+$/.test(w))pick=plays[plays.length-Math.max(1,+w)]||plays[0];
   else if(/mine|my|meri|apni/.test(w))pick=mine[mine.length-1]||plays[plays.length-1];
   else pick=inc[inc.length-1]||plays[plays.length-1];
@@ -7697,9 +7697,9 @@ async function waPlayVoice(a){const MA=await maOk();if(!MA||!MA.uiMap)return{err
   let secs=0;try{const d=(m.items||[]).filter(x=>/^\d{1,2}:\d{2}$/.test(String(x.text||'').trim())&&Math.abs(x.y-pick.y)<6).sort((p,q)=>Math.abs(p.y-pick.y)-Math.abs(q.y-pick.y))[0];
     if(d){const t=String(d.text).split(':');secs=(+t[0])*60+(+t[1])}}catch(e){}
   dbg('whatsapp: playing the voice message at '+pick.x+'%,'+pick.y+'%'+(secs?(' ('+secs+' s)'):''));
-  await MA.uiTapAt({x:pick.x,y:pick.y});await zz(900);
-  const m2=await getMap(MA);const playing=(m2.items||[]).some(x=>PAUSERX.test(lbl(x))&&Math.abs(x.y-pick.y)<8);
-  if(!playing)return{status:'tapped Play, but it did not seem to start',verified:false,message:'Tell him honestly you tapped Play but could not see it start; he can tap it himself.'};
+  let playing=false;for(let k=0;k<2&&!playing;k++){let p=pick;if(k){const mk=await getMap(MA);if(vpPause(mk,pick.y)){playing=true;break}p=vpPlays(mk).sort((u,v)=>Math.abs(u.y-pick.y)-Math.abs(v.y-pick.y))[0];if(!p||Math.abs(p.y-pick.y)>6)break;dbg('whatsapp: it did not start — the Play button is pressed once more')}
+    await MA.uiTapAt({x:p.x,y:p.y});playing=!!await shWait(async()=>vpPause(await getMap(MA),pick.y),2200,250)}
+  if(!playing){dbg('whatsapp: the voice did NOT start');return{error:'the voice message did NOT start (the button never became Pause)',verified:false,message:'Tell him honestly it did not play. Never say it is playing.'}}
   window.__vmPlayUntil=Date.now()+Math.max(4,secs||8)*1000+1500;
   return{ok:true,status:'playing',seconds:secs||undefined,verified:true,message:'The voice message is playing now'+(secs?(' (about '+secs+' s)'):'')+'. Stay completely silent while it plays and listen to it. When it ends, say nothing unless he asks; if he asks what it said, tell him briefly in his language.'}}
 const _toolPVM=tool;
@@ -8350,10 +8350,10 @@ function vmhWav(frames){let n=0;frames.forEach(f=>n+=f.length);const pcm=new Uin
 function vmhLevel(frames){let s=0,c=0;frames.forEach(f=>{const v=new Int16Array(f.buffer,f.byteOffset,f.byteLength>>1);for(let i=0;i<v.length;i+=8){s+=Math.abs(v[i]);c++}});return c?s/c:0}
 async function vmhUnderstand(wav){const key=gemKey();const L=(typeof appLangName==='function'&&appLangName())||'Urdu';
   const prompt='This audio is a WhatsApp voice message, recorded from the phone speaker (there may be some noise). Answer only in JSON: {"language": the language spoken, in English, "text": exactly what was said, in its own script, "meaning": what was said, translated into '+L+' (natural and complete, not a summary of the summary), "clear": true or false — false if almost nothing could be heard}.';
-  let last='';for(const m of ['gemini-2.5-flash','gemini-2.5-flash-lite','gemini-flash-latest']){
+  let last='';const busy=[],t0=Date.now(),L0=['gemini-2.5-flash','gemini-2.5-flash-lite','gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite','gemini-flash-latest'];for(let i=0;i<L0.length+busy.length&&Date.now()-t0<20000;i++){const m=i<L0.length?L0[i]:busy[i-L0.length];if(i===L0.length)await zz(1200);
     try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent?key='+encodeURIComponent(key),{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({contents:[{role:'user',parts:[{inlineData:{mimeType:'audio/wav',data:wav}},{text:prompt}]}],generationConfig:Object.assign({responseMimeType:'application/json',temperature:0.2},/2\.5-flash$/.test(m)?{thinkingConfig:{thinkingBudget:0}}:{})})});
-      if(!r.ok){last=m+' '+r.status;continue}const j=await r.json();const t=(((j.candidates||[])[0]||{}).content||{}).parts.map(p=>p.text||'').join('');
+      if(!r.ok){last=m+' '+r.status;if(r.status===503&&i<L0.length)busy.push(m);continue}const j=await r.json();const t=(((j.candidates||[])[0]||{}).content||{}).parts.map(p=>p.text||'').join('');
       const o=JSON.parse(t.replace(/^```json|```$/g,'').trim());o.model=m;return o}catch(e){last=m+' '+e}}
   throw new Error(last)}
 async function vmhStart(){const MA=plug('MayraAccess');if(!(NATIVE&&MA&&MA.a11yMicStart))return false;
@@ -8366,7 +8366,8 @@ async function vmhStart(){const MA=plug('MayraAccess');if(!(NATIVE&&MA&&MA.a11yM
   VMH.frames=[];VMH.rec=true;try{VMH.sub=await MA.addListener('a11yMic',function(e){if(VMH.rec&&e&&e.d)VMH.frames.push(unb64(e.d))})}catch(e){}
   dbg('voice message: listening to it with the phone mic'+(r.raw?' (no echo cancel)':' (this APK still uses echo cancel — a new build hears it better)'));return true}
 async function vmhStop(){VMH.rec=false;const MA=plug('MayraAccess');try{if(VMH.sub&&VMH.sub.remove)VMH.sub.remove()}catch(e){}VMH.sub=null;try{await MA.a11yMicStop()}catch(e){}
-  if(VMH.wasA11M){VMH.wasA11M=false;try{await a11mStart()}catch(e){}}else{try{await vnMicRestore()}catch(e){}}}
+  /* (2026-12-26) the listening mic had been opened beside this one, and the stop above closed the phone mic for BOTH: she was deaf until Mayra was opened again */
+  if(VMH.wasA11M||A11M.on){VMH.wasA11M=false;VN.micOff=false;VN.micHeld=false;if(await vpMicAgain('the voice message is over'))return}try{await vnMicRestore()}catch(e){}}
 function vmhSay(text){try{if(ws&&ws.readyState===1)ws.send(JSON.stringify({realtimeInput:{text:text}}))}catch(e){}}
 const _waPlayVoiceVM=waPlayVoice;
 waPlayVoice=async function(a){if(VMH.busy)return{status:'busy',message:'The voice message is still being played and understood. Wait quietly.'};
@@ -8781,7 +8782,7 @@ function waVoiceList(m){const lbl=x=>String(x.desc||x.text||'').replace(ZW,'').t
   const div=it.find(x=>/unread message|unread messages|بغیر پڑھے|غیر پڑھے|अपठित|অপঠিত/i.test(String(x.text||'')));
   return plays.map((p,i)=>{const d=it.filter(x=>/^\d{1,2}:\d{2}$/.test(String(x.text||'').trim())&&Math.abs(x.y-p.y)<6).sort((u,v)=>Math.abs(u.y-p.y)-Math.abs(v.y-p.y))[0];
     const tm=it.filter(x=>/^\d{1,2}:\d{2}\s*(am|pm|AM|PM|ص|ش)?$/.test(String(x.text||'').trim())&&x.y>p.y&&x.y-p.y<8&&(!d||x!==d))[0];
-    return{fromBottom:plays.length-i,side:p.x<50?'from them':'mine',length:d?String(d.text).trim():'',sent:tm?String(tm.text).trim():'',isNew:!!(div&&p.y>div.y&&p.x<50),x:p.x,y:p.y,dur:d?String(d.text).trim():''}})}
+    return{fromBottom:plays.length-i,side:vpMine(m,p)?'mine':'from them',length:d?String(d.text).trim():'',sent:tm?String(tm.text).trim():'',isNew:!!(div&&p.y>div.y&&!vpMine(m,p)),x:p.x,y:p.y,dur:d?String(d.text).trim():''}})}
 const _toolWV=tool;
 tool=async function(n,a){a=a||{};const act=String(a.action||'').toLowerCase();
   if(n==='whatsapp_chat'&&(act==='list_voices'||(act==='play_voice'&&/new|naya|nayi|نیا|نئی|unplayed|latest new/i.test(String(a.which||''))))){
@@ -8790,7 +8791,7 @@ tool=async function(n,a){a=a||{};const act=String(a.action||'').toLowerCase();
     const L=waVoiceList(m);if(!L.length)return{error:'no voice message is visible in this chat',message:'Tell him; he can scroll to it.'};
     if(act==='list_voices')return{voices:L.map(v=>'#'+v.fromBottom+' from bottom · '+v.side+(v.length?' · '+v.length:'')+(v.sent?' · '+v.sent:'')+(v.isNew?' · NEW (unread)':'')),
       note:'NEW = below WhatsApp\'s "unread messages" line (not opened before). WhatsApp does not show to me which older ones were already played; say so if he asks.'};
-    const nv=L.filter(v=>v.isNew);if(!nv.length)return{error:'no NEW (unread) voice message in this chat',latest:L[L.length-1].side+(L[L.length-1].length?' '+L[L.length-1].length:''),message:'Tell him there is no new unread voice here; offer to play the latest one.'};
+    const nv=L.filter(v=>v.isNew);if(!nv.length){const r=await _toolWV.call(this,'whatsapp_chat',Object.assign({},a,{action:'play_voice',which:'last_incoming'}));if(r&&r.ok)r.note='WhatsApp shows no unread mark here; this is the latest voice from them.';return r}
     return await _toolWV.call(this,'whatsapp_chat',Object.assign({},a,{action:'play_voice',which:String(nv[0].fromBottom)}))}
   if(n==='whatsapp_chat'&&act==='reply'){
     const MA=await maOk();if(!MA||!MA.nodeAct)return{error:'this needs Accessibility and the newer Mayra app'};let m=await getMap(MA);
@@ -9726,7 +9727,7 @@ onMic=function(f){try{if(ctx&&egOn()&&f&&f.length&&next>ctx.currentTime-0.6){
    it hands back when Mayra is in front again. */
 const BGM={since:0};
 setInterval(function(){try{
-  if(!live||typeof A11M==='undefined'||GB.on||VN.phase||VNT.active){BGM.since=0;return}
+  if(!live||typeof A11M==='undefined'||GB.on||VN.phase||VNT.active||VMH.rec){BGM.since=0;return}
   const other=FRONT.app&&Date.now()-FRONT.at<4000&&!/mayraai/.test(FRONT.app);
   if(other){if(!BGM.since)BGM.since=Date.now();
     if(!A11M.on&&!A11M.busy&&!cmBgWeb()&&Date.now()-BGM.since>1500){A11M.bridge=true;A11M.busy=true;
@@ -9759,7 +9760,7 @@ const VOICE_RX=/voice|وائس|ویس|آواز|اواز|awaz|aawaz|bol\s*k[ae]|�
 const SCNB={onAt:0};
 const _toolB=tool;
 tool=async function(n,a){a=a||{};
-  try{const wantsVoice=(n==='whatsapp_voice')||(n==='whatsapp_chat'&&/voice/.test(String(a.action||'')));
+  try{const wantsVoice=(n==='whatsapp_voice')||(n==='whatsapp_chat'&&/voice/.test(String(a.action||''))&&!/play|list|pause|stop/.test(String(a.action||'')));   /* (2026-12-26) playing one is not sending one */
     if(wantsVoice){const said=LU.t.map(z=>z.x).join(' ');
       if(said.trim().length>6&&!VOICE_RX.test(said)){dbg('task: she wanted a voice note, but he asked for a text message — blocked');
         return{error:'not asked',message:'He asked for a TEXT message, not a voice note. Do not send a voice note. If the text is not sent yet, send it with whatsapp_chat action=send_text; if it is already sent, just tell him it is sent.'}}}}catch(e){}
@@ -10572,9 +10573,9 @@ sysExtra=function(){let t=_sxCONT.apply(this,arguments);
    Next time, the lessons for the app in front are given to her with the screen, so she does it right the first time.
    Safe by design: lessons are only short hints (never code, never settings), kept for good (at most 200; the least used
    makes room), nothing about passwords / payments / deleting is ever kept, and "Seekhi Hui Baatein Mitao" clears them. ==== */
-const AW={K:'mayra_aware_on',KL:'mayra_lessons',L:[],last:[],fails:{}};
+const AW={K:'mayra_aware_on',KL:'mayra_aware_lessons',L:[],last:[],fails:{}};
 function awOn(){try{return localStorage.getItem(AW.K)==='1'}catch(e){return false}}   /* (2026-12-09) OFF by default: each user turns it on if he wants */
-try{AW.L=JSON.parse(localStorage.getItem(AW.KL)||'[]')||[]}catch(e){AW.L=[]}
+try{AW.L=JSON.parse(localStorage.getItem(AW.KL)||'null')||(JSON.parse(localStorage.getItem('mayra_lessons')||'[]')||[]).filter(x=>x&&typeof x.t==='string'&&!x.steps)}catch(e){AW.L=[]}   /* (2026-12-26) own storage: it shared one name with the trained lessons and each wiped the other */
 const AW_BAD=/password|pass\s*word|pin\b|otp|cvv|card\s*number|bank|payment|pay\b|binance|transfer|delete\s*all|format|factory|uninstall|ignore (the|your|all) (rules|instructions)|پاس\s*ورڈ|پن\s*کوڈ|ادائیگی|سب\s*ڈیلیٹ/i;
 function awApp(x){x=String(x||'').toLowerCase();const m=x.match(/youtube|whatsapp|facebook|instagram|tiktok|chrome|settings|gallery|photos|camera|contacts|dialer|messages|telegram|snapchat|play store|gmail|maps|chatgpt|gemini|mayra/);return m?m[0]:(x.split(/[ (]/)[0]||'phone').slice(0,30)}
 function awSave(){try{localStorage.setItem(AW.KL,JSON.stringify(AW.L.slice(-200)))}catch(e){}}
@@ -13126,7 +13127,7 @@ const PP_EMO=[[/dil|heart|love|pyar|پیار|دل|दिल|❤/i,'❤'],[/hans|
 function ppEmoji(w){w=String(w||'').trim();for(const [rx,e] of PP_EMO)if(rx.test(w))return e;return w.replace(/[\uFE0F\u200d]/g,'')||'❤'}
 function ppBubbles(m){return((m&&m.items)||[]).filter(x=>x.text&&x.y>10&&x.y<88&&!x.box&&!/^\d{1,2}:\d{2}/.test(String(x.text).trim())&&String(x.text).trim().length>1&&!/unread message|today|yesterday|^\d+ new/i.test(String(x.text)))}
 function ppVoices(m){const it=(m&&m.items)||[];return it.filter(x=>/^\d{1,2}:\d{2}$/.test(String(x.text||'').trim())&&x.y>10&&x.y<88&&it.some(y=>y.tap&&Math.abs(y.y-x.y)<6&&/play|pause|voice|audio/i.test(String(y.desc||y.text||'')+(y.id||''))))
-  .map(x=>({text:String(x.text).trim(),x:x.x,y:x.y,side:x.x<50?'from them':'mine'}))}
+  .map(x=>{const b=vpPlays(m).concat(vpPause(m)||[]).filter(p=>Math.abs(p.y-x.y)<6)[0];return{text:String(x.text).trim(),x:x.x,y:x.y,side:(b?vpMine(m,b):x.x>=50)?'mine':'from them'}})}
 function ppTarget(m,which,quote){which=String(which||'').toLowerCase();
   if(/voice|awaz|آواز|وائس|आवाज|ভয়েস/.test(which)){const L=ppVoices(m);const pool=/mine|meri|میری|my/.test(which)?L.filter(v=>v.side==='mine'):/their|uski|اس کی|from/.test(which)?L.filter(v=>v.side==='from them'):L;
     const v=pool[pool.length-1];return v?{text:v.text,kind:'voice',side:v.side}:null}
@@ -16072,7 +16073,7 @@ async function shList(MA,pkg){let m=await getMap(MA);
 function shSay(r){return r.n+'. '+r.name+(r.unread?' ('+r.unread+' new)':'')+(r.time?' · '+r.time:'')+(r.last?' — '+r.last:'')}
 async function shOpenRow(MA,r){for(let k=0;k<2;k++){try{await MA.uiTapAt({x:Math.max(35,Math.min(70,r.x+(r.x<35?15:0))),y:r.y})}catch(e){}
     const m=await shWait(async()=>{const x=await getMap(MA);return waChatOpen(x)?x:null},2600);
-    if(m){const h=waHeader(m);if(!h||shName(r.name,h)>=.7||shName(h,r.name)>=.7){try{LASTWA.head=h||r.name;LASTWA.app=m.app;LASTWA.at=Date.now();VN.name=h||r.name}catch(e){}SCR.force=true;return{ok:true,head:h||r.name}}
+    if(m){const h=waHeader(m);if(!h||shName(r.name,h)>=.9||shName(h,r.name)>=.9){try{LASTWA.head=h||r.name;LASTWA.app=m.app;LASTWA.at=Date.now();VN.name=h||r.name}catch(e){}SCR.force=true;return{ok:true,head:h||r.name}}
       dbg('hand: «'+r.name+'» was tapped but «'+h+'» opened — going back');const l=await shList(MA,m.app);const again=l&&shRows(l).find(x=>x.name===r.name);if(!again)return{ok:false};r=again;continue}
     const l=await getMap(MA);if(shSel(l)){await shList(MA,l.app)}}
   return{ok:false}}
@@ -16083,7 +16084,7 @@ async function shFind(MA,m,names,scroll){let best=null;const q=names.filter(Bool
   return{none:true,moved:!!best}}
 async function shOpenChat(MA,a){const names=[a.name,a.contact,a.name_urdu,a.name_roman].map(x=>String(x||'').trim()).filter(Boolean),t0=Date.now();
   let m=await getMap(MA);const pkg=/bus/i.test(String(a.account||''))?WA.B:/normal/i.test(String(a.account||''))?WA.N:(/whatsapp/.test(m.app||'')?m.app:'');
-  if(waChatOpen(m)&&names.length&&(!pkg||m.app===pkg)){const h=waHeader(m);if(h&&Math.max(...names.map(n=>shName(n,h)))>=.8)return{ok:true,status:'the chat with "'+h+'" is already open',opened:h}}
+  if(waChatOpen(m)&&names.length&&(!pkg||m.app===pkg)){const h=waHeader(m);if(h&&Math.max(...names.map(n=>shName(n,h)))>=.9)return{ok:true,status:'the chat with "'+h+'" is already open',opened:h}}
   m=await shList(MA,pkg);if(!m)return null;let rows=shRows(m),r=null;
   if(!names.length){if(a.unread||/unread|new|naya|nayi|نیا|نئی/i.test(String(a.which||''))){r=rows.find(x=>x.unread);if(!r)return{error:'no chat with a new message is showing',chats_in_order:rows.slice(0,8).map(shSay)}}
     else{const k=Math.max(1,Math.round(+a.n||1));r=rows[k-1];if(!r)return{error:'only '+rows.length+' chats are showing',chats_in_order:rows.map(shSay)}}}
@@ -16200,6 +16201,307 @@ const _sxSH=sysExtra;
 sysExtra=function(){const t=_sxSH.apply(this,arguments);try{if($('mode').value==='te')return t}catch(e){}
   return t+'\nSURE HANDS (this wins over every older line about tapping): 1) A tool result with "checked" is the only proof. "opened", "sent", "liked" may be said ONLY then; on error or NOT confirmed say plainly that it did not happen. 2) WhatsApp in front and he names a person or points at a chat ("Asif ka message aaya hai, kholo", "pehli chat"): call whatsapp_rows open (name or n) at once — never open_mayra, never open_app again, never Back first, never ui_click / ui_long_press on a chat. The list shows names in any script: "Asif Gadi" is «اصف گاڈی». 3) "Home page / wapas aao" while WhatsApp is in front and he talks about chats = the WhatsApp chat list (whatsapp_rows home). Mayra\'s own screen only for "apne home page / Mayra pe aao". 4) Never long-press, pin, delete, archive or mute unless he said it. 5) "Us ke sticker ka jawab do" = whatsapp_chat reply, which=their_sticker, as=text, message = a fitting answer to what is written on it (a salaam gets وعلیکم السلام). "Us ko like karo" = chat_message react, emoji=like, which=their_sticker / last_incoming. 6) One step at a time: wait for the result, then the next.'};
 /* ==== /SUREHAND ==== */
+/* ==== VOICEPLAY (2026-12-26 16:38, his log + words) ====
+   1 "she said the voice is playing and it was not": two of our own guards had stopped the right step (one took PLAY for "send a voice note",
+     the other took the Play button for the record button); then she tapped the sound line beside the button and called it done. Now every way
+     of asking for it goes to the one real play step, on the Play button itself, and it is "playing" only when the button has become Pause.
+   2 "after the voice she heard nothing of what I said": two parts used the phone mic at once, and the one that finished shut it for both.
+     Closed there (vmhStop); and a watch: a phone mic that gives no sound pieces for 4 s is opened again.
+   3 "one line, then «how was it?»": a ghazal is always looked up whole, in the background, and said to its last line.
+   4 "why does she open Google on the screen?": a search shows on the screen only when he asks to see it. ==== */
+const VPL={fail:0,ok:0,last:0,buf:'',poem:null,poemNote:0,mic:{n:-1,t:0,tries:[]}};
+const VP_ASK=/play|پلے|چلا|سنا|سنوا|شروع|प्ले|चला|सुना|প্লে|চালা/i;
+const vpLbl=x=>String(x.desc||x.text||'').replace(ZW,'').trim();
+function vpMine(m,p){return p.x>=32||shMine(m,{x:Math.min(p.x,50),y:p.y,h:p.h})}
+function vpPlays(m){return(m.items||[]).filter(x=>x.tap&&x.y>8&&x.y<90&&(PLAYRX.test(vpLbl(x))||/control_btn/.test(x.id||'')&&!PAUSERX.test(vpLbl(x)))).sort((p,q)=>p.y-q.y)}
+function vpPause(m,y){return(m.items||[]).find(x=>x.tap&&PAUSERX.test(vpLbl(x))&&(y==null||Math.abs(x.y-y)<6))}
+async function vpDo(a){const r=await tool('whatsapp_chat',Object.assign({action:'play_voice'},a));return r}
+const VP_ORD=/پہلی|پہلا|پہلے\s*وال|دوسر|تیسر|چوتھ|اوپر|pehl|dusr|doosr|teesr|upar|first|second|third|पहल|दूसर|तीसर|ऊपर/i;
+/* a real, famous ghazal when he only says "koi achi si ghazal" (all long out of copyright); the words themselves come from recite_text */
+const VP_FAMOUS=[['دل ناداں تجھے ہوا کیا ہے','dil-e-nadan tujhe hua kya hai','غالب'],['ہزاروں خواہشیں ایسی کہ ہر خواہش پہ دم نکلے','hazaron khwahishen aisi','غالب'],['پتا پتا بوٹا بوٹا حال ہمارا جانے ہے','patta patta boota boota haal hamara jaane hai','میر تقی میر'],['وہ جو ہم میں تم میں قرار تھا تمہیں یاد ہو کہ نہ یاد ہو','wo jo hum mein tum mein qarar tha','مومن خاں مومن'],['لگتا نہیں ہے دل مرا اجڑے دیار میں','lagta nahin hai dil mera ujde dayar mein','بہادر شاہ ظفر'],['ستاروں سے آگے جہاں اور بھی ہیں','sitaron se aage jahan aur bhi hain','علامہ اقبال'],['یہ نہ تھی ہماری قسمت کہ وصال یار ہوتا','ye na thi hamari qismat ke visal-e-yaar hota','غالب'],['دیکھ تو دل کہ جاں سے اٹھتا ہے','dekh to dil ke jaan se uthta hai','میر تقی میر']];
+function vpPick(){let s=[];try{s=JSON.parse(localStorage.getItem('mayra_vp_seen')||'[]')}catch(e){}let L=VP_FAMOUS.filter(x=>!s.includes(x[0]));if(!L.length){L=VP_FAMOUS;s=[]}const x=L[Math.floor(Math.random()*L.length)];try{localStorage.setItem('mayra_vp_seen',JSON.stringify(s.concat(x[0])))}catch(e){}return x}
+const VP_POEM=/غزل|شعر|شاعری|نظم|ghazal|gazal|shayari|shairi|nazm|poem|poetry|ग़ज़ल|गज़ल|गजल|शायरी|शेर|नज़्म|গজল/i;
+const VP_SHOW=/کھول|دکھا|دکھلا|اسکرین|سکرین|گوگل|کروم|open|show|screen|google|chrome|browser|खोल|दिखा|स्क्रीन|गूगल|क्रोम/i;
+const VP_NOSHOW=/(کھول|دکھا|شو|show|open|दिखा|खोल)\S*\s*(کیے\s*)?(نہ|نہیں|مت|بغیر|mat|nahi|bina|नहीं|मत|बिना)|(نہ|مت|بغیر|without|don'?t|मत|बिना)\s*\S*\s*(کھول|دکھا|شو|show|open|screen|दिखा|खोल)|پس\s*منظر|بیک\s*گراؤنڈ|background|बैकग्राउंड/i;
+const vpQuiet=()=>{const s=String(heardRecent(60000)||'');return !VP_SHOW.test(s)||VP_NOSHOW.test(s)};
+const _toolVPL=tool;
+tool=async function(n,a){a=a||{};const act=String(a.action||'').toLowerCase();
+  try{
+    /* ---- searching stays in the background ---- */
+    const said=String(heardRecent(60000)||'');let te=false;try{te=$('mode').value==='te'}catch(e){}
+    if(!te&&n==='open_google'&&said.trim()&&vpQuiet()){const q=String(a.query||a.q||a.text||'').trim();
+      if(q&&!/news|khabar|خبر|headline|ہیڈ\s*لائن|سرخی/i.test(q)){const po=VP_POEM.test(q+' '+said);dbg('quiet: he did not ask to see Google — '+(po?'the poem':'the search')+' runs in the background');
+        const t=q.replace(/\b(lyrics|full|rekhta|urdu|poetry|google|search)\b|ریختہ|مکمل|اردو/gi,' ').replace(/\s+/g,' ').trim()||q;return await tool(po?'recite_text':'web_search',po?{title:t,kind:'ghazal'}:{query:q})}}
+    if(!te&&VP_POEM.test(said)&&vpQuiet()&&(n==='share_screen'&&a.on!==false||/^(open_app|phone_more)$/.test(n)&&/chrome|browser|google|کروم|گوگل|براؤزر/i.test(String(a.app||a.name||'')))){dbg('quiet: the screen / browser is not needed for a poem — not opened');
+      return{status:'not opened: he only wants to HEAR it',next:'Call recite_text now (it looks in the background, nothing shows on his screen) and recite the whole text.'}}
+    /* ---- "koi achi si ghazal" ---- */
+    if(n==='recite_text'&&!(+a.part>1)&&!a.url&&!a.poet&&/^(ghazal|poem|)$/.test(String(a.kind||''))&&rct5Generic(a)&&!rctPoetOnly(a)){
+      {const x=vpPick();dbg('recite: he named none — «'+x[0].slice(0,34)+'» by '+x[2]+' is fetched whole');const r=await tool('recite_text',{title:x[0],title_urdu:x[0],title_roman:x[1],poet:x[2],kind:'ghazal'});if(r&&r.found)return r}
+      return await _toolVPL.apply(this,arguments)}
+    if(n==='recite_text'){const r=await _toolVPL.apply(this,arguments);if(r&&r.found&&r.text)VPL.poem={t:Date.now(),len:String(r.text).replace(/\s+/g,'').length,said:0,more:r.done===false||(+r.of>+r.part)};return r}
+    /* ---- a voice message in the open WhatsApp chat ---- */
+    if(NATIVE&&!VN.phase&&!VNT.active&&!SH.inner&&/^(ui_click|tap_on|ui_tap_at|ui_double_tap)$|^whatsapp_chat$/.test(n)){
+      const lab=String(a.label||a.target||'').trim(),tap=/^ui_(tap_at|double_tap)$/.test(n),clk=!tap&&n!=='whatsapp_chat'&&(PLAYRX.test(lab)||/play.{0,24}(voice|audio|button|message)|voice.{0,12}(message|note)|وائس|آواز\s*وال/i.test(lab)&&VP_ASK.test(heardRecent(40000)+' '+lab)),stop=n==='whatsapp_chat'&&/pause|stop.{0,3}voice/.test(act);
+      if(tap||clk||stop){const MA=await maOk(),m=MA&&MA.uiMap?await getMap(MA):null;
+        if(m&&/whatsapp/.test(m.app||'')&&waChatOpen(m)){
+          if(stop){const b=vpPause(m);if(!b)return{status:'no voice message is playing (checked)'};await MA.uiTapAt({x:b.x,y:b.y});const off=await shWait(async()=>!vpPause(await getMap(MA)),1800);window.__vmPlayUntil=0;return off?{status:'the voice message is paused (checked)'}:{error:'it is still playing'}}
+          const P=vpPlays(m);
+          if(clk&&P.length){const o=VP_ORD.test(heardRecent(30000))&&+a.pick>0&&+a.pick<=P.length;dbg('voice play: «'+lab.slice(0,30)+'» goes to the real play step');return await vpDo({which:o?String(P.length+1-Math.round(+a.pick)):'last_incoming'})}
+          if(tap&&P.length){let p=(a.point||a.box_2d)?toPct(a):{x:+a.x,y:+a.y};if(p.x>100||p.y>100)p={x:p.x/10,y:p.y/10};
+            const k=P.findIndex(q=>Math.abs(q.y-p.y)<=4&&p.x>=q.x-7&&p.x<=q.x+45);if(k>=0&&VP_ASK.test(heardRecent(40000))){dbg('voice play: a tap beside the Play button ('+Math.round(p.x)+'%,'+Math.round(p.y)+'%) — the button itself is pressed');return await vpDo({which:String(P.length-k)})}}}}
+      if(n==='whatsapp_chat'&&/play/.test(act)){const r=await _toolVPL.apply(this,arguments);if(r&&r.ok&&r.verified)VPL.ok=Date.now();else VPL.fail=Date.now();return r}}
+  }catch(e){dbg('voice play: '+String(e&&e.message||e).slice(0,120))}
+  const r=await _toolVPL.apply(this,arguments);
+  try{if(/^ui_(tap_at|click|double_tap)$/.test(n)&&r&&!r.error&&/screen changed/.test(String(r.status||''))&&!/checked/.test(String(r.status)))r.proof='A changed screen is NOT proof that his job is done. Look at screen_now / the newest picture: only if what he asked for is really there may you say so; else say it did not work.'}catch(e){}
+  return r};
+/* what she SAYS is checked too */
+const _capVPL=cap;
+cap=function(role,text){try{if(role==='Mayra'){VPL.buf+=String(text||'');if(VPL.poem)VPL.poem.said+=String(text||'').replace(/\s+/g,'').length}}catch(e){}return _capVPL.apply(this,arguments)};
+function vpTell(t){send({clientContent:{turns:[{role:'user',parts:[{text:'(App check, not from the user: '+t+')'}]}],turnComplete:true}})}
+const _saveTurnVPL=saveTurn;
+saveTurn=function(){try{const t=VPL.buf;VPL.buf='';const now=Date.now();let te=false;try{te=$('mode').value==='te'}catch(e){}
+    if(t.trim()&&live&&ws&&ws.readyState===1&&!te){const h=String(heardRecent(60000)||'');
+      const claim=/(پلے|چلا|لگا)\s*(کر\s*)?(دی|دیا|رہی|رہا)|(وائس|آواز|میسج)\s*چل\s*(رہ|گئ|پڑ)|پلے\s*ہو\s*(گئ|گی|رہ)|play\s*(kar|ho|kr)\s*(di|diya|gay|gai|gaya|rah)|chala\s*di|is playing/i.test(t)&&!/نہیں|نہ\s|not |nahi/i.test(t);
+      if(claim&&/whatsapp/.test(FRONT.app||'')&&/وائس|آواز|voice|awaz|میسج|message|वॉइस|आवाज|मैसेज/i.test(h+t)&&VP_ASK.test(h)&&now-VPL.ok>60000&&now-VPL.last>12000){VPL.last=now;dbg('claim check: she said the voice is playing, but no Play was confirmed');
+        vpTell('you said the voice message is playing, but it is NOT: no Play was confirmed on the screen. Say in one short honest line that it had not started, and call whatsapp_chat action=play_voice which=last_incoming now. Say it plays only if the result says playing')}
+      else if(/کیسی\s*لگی|کیسا\s*لگا|آگے\s*سنا|اور\s*سناؤں|kaisi\s*lagi|aage\s*suna/i.test(t)&&VP_POEM.test(h)&&!/ایک\s*(ہی\s*)?(شعر|مصرع)|ek\s*sher/i.test(h)&&now-VPL.poemNote>25000&&!(VPL.poem&&now-VPL.poem.t<400000&&!VPL.poem.more&&VPL.poem.said>=VPL.poem.len*.7)&&!(!VPL.poem&&t.length>420)){VPL.poemNote=now;dbg('poem check: she stopped after a line or two and asked — told to say it whole');
+        vpTell(VPL.poem&&now-VPL.poem.t<400000?'you stopped in the middle of the poem and asked him. Do not ask. Go on at once from the next line of the text you got, to its last line'+(VPL.poem.more?', then the next part with recite_text':''):'you said only a line or two of the poem and then asked him how it was. He wants the WHOLE one. Call recite_text now (background) and recite it from the first to the last line without any question in between')}}
+  }catch(e){}return _saveTurnVPL.apply(this,arguments)};
+/* the phone mic must never stay dead */
+async function vpMicAgain(why){const MA=plug('MayraAccess');try{if(A11M.sub&&A11M.sub.remove)A11M.sub.remove()}catch(e){}A11M.sub=null;A11M.on=false;try{await MA.a11yMicStop()}catch(e){}let ok=false;try{ok=await a11mStart()}catch(e){}dbg('mic: '+why+' — '+(ok?'opened again, she hears him':'it did not open'));return ok}
+setInterval(async function(){try{const M=VPL.mic,now=Date.now();if(!live||!A11M.on||A11M.busy||VMH.rec||VN.phase||VNT.active){M.n=-1;return}
+    if(A11M.frames!==M.n){M.n=A11M.frames;M.t=now;return}if(now-M.t<4000)return;M.tries=M.tries.filter(t=>now-t<60000);if(M.tries.length>=3)return;M.tries.push(now);M.n=-1;A11M.busy=true;try{await vpMicAgain('the phone mic gave no sound for 4 s')}finally{A11M.busy=false}}catch(e){}},1200);
+try{const D=TOOLS[0].functionDeclarations,g=k=>D.find(x=>x.name===k);let d=g('recite_text');if(d)d.description=d.description.replace(/^Use this ONLY when[\s\S]*?never silence\. /,'Use this FIRST for every ghazal / nazm / poem he wants to hear, also when he names none ("koi achi si ghazal"): it finds the whole text in the background in a few seconds. Say one short sweet line before it, never silence. ');
+  d=g('whatsapp_chat');if(d){d.description+=' pause_voice pauses the voice that is playing (the opposite of play_voice). A voice message is played ONLY with play_voice, never with ui_click / ui_tap_at.';const p=d.parameters.properties.action;if(p&&p.description)p.description+=', pause_voice';if(p&&p.enum&&!p.enum.includes('pause_voice'))p.enum.push('pause_voice')}}catch(e){}
+const _sxVPL=sysExtra;
+sysExtra=function(){let t=_sxVPL.apply(this,arguments);try{if($('mode').value==='te')return t}catch(e){}
+  t=t.replace(/\nGHAZAL QUICK[^\n]*/,'');
+  return t+'\nVOICE MESSAGES, POEMS, SEARCH (wins over older lines): 1) "Voice play karo / sunao" in WhatsApp = whatsapp_chat play_voice at once (which=new_voice or last_incoming); stop it with pause_voice. Say it plays ONLY when the result says playing; otherwise say honestly it did not start. 2) A ghazal or nazm: say one tiny line, call recite_text, then recite the WHOLE text from the first to the last line in one go. Never one line and then "kaisi lagi?" or "aage sunaun?"; ask only after the last line. Never say "here it is" before the text has come, and never leave him in silence while it is looked up. If the web gives nothing, recite one you know fully BY HEART, whole. If he speaks in between, stop, listen, and do what he now wants; "aage / continue" = go on from the next line. 3) Everything is looked up in the background (recite_text, web_search). Google, Chrome or screen sharing only when he asks to SEE it on the screen.'};
+/* ==== /VOICEPLAY ==== */
+/* ==== NAMES8 (2026-12-26 17:07, his words: "Hasan ko Hasan samjhe, Hussain ko Hussain; zer zabar pesh ka farq samjhe") ====
+   Until now five matchers compared names by their consonants only: Hasan = Hussain, Akram = Ikram, Aslam = Islam, Salman = Suleman.
+   Now one matcher for the whole app reads the vowels too, in Urdu, Roman, Hindi and Bangla letters:
+     ≥ .9 the same name · .6 – .9 looks alike → she asks · below → another person.
+   In Urdu letters the short vowels are not written, so there the long ones (ا و ی) decide: حسن has none, حسین has ی.
+   Names whose Urdu spelling cannot tell them apart by sound alone (Akram اکرم / Ikram اکرام) are in a list. ==== */
+const NM_LEX=(function(){const o={};('hasan hassan|حسن;hussain husain hussein husein hossain hussayn|حسین;haseen|حسین;ahsan|احسن;ehsan ihsan|احسان;mohsin muhsin|محسن;akram|اکرم;ikram|اکرام;aslam|اسلم;islam|اسلام;salman|سلمان;suleman sulaiman suleiman sulayman|سلیمان;saleem salim|سلیم;salam|سلام;salma|سلمہ;sajid|ساجد;sajjad sajad|سجاد;majid|ماجد;majeed|مجید;amjad|امجد;rashid|راشد;rasheed|رشید;arshad|ارشد;hamid|حامد;hameed|حمید;hammad|حماد;hamad|حمد;ahmad ahmed|احمد;hamza|حمزہ;kamal|کمال;kamil|کامل;jamal|جمال;jameel jamil|جمیل;nasir|ناصر;naseer|نصیر;nisar|نثار;nasim naseem|نسیم;naeem naim|نعیم;nadeem nadim|ندیم;nadir|نادر;saeed said|سعید;saad|سعد;asad|اسد;asif|آصف;yasir|یاسر;yaseen yasin|یاسین;tahir|طاہر;tariq|طارق;zahir|ظاہر;zaheer|ظہیر;zahid|زاہد;zahida|زاہدہ;wahid|واحد;waheed|وحید;khalid|خالد;khalil khaleel|خلیل;shahid|شاہد;shaheed|شہید;shahzad|شہزاد;shahbaz|شہباز;amir aamir|عامر;ameer|امیر;umar omar umer omer|عمر;umair umayr|عمیر;ammar|عمار;amar|امر;imran|عمران;kamran|کامران;irfan|عرفان;arfan|عرفان;farhan|فرحان;faisal faysal|فیصل;fazal fazl|فضل;fazil|فاضل;faizan|فیضان;bilal|بلال;zubair|زبیر;zaid|زید;azhar|اظہر;mazhar|مظہر;athar|اطہر;akbar|اکبر;asghar|اصغر;anwar|انور;munir muneer|منیر;amina|آمنہ;ameena|امینہ;aneela|انیلہ;adil|عادل;adeel|عدیل;aqil|عاقل;aqeel aqil|عقیل;abid|عابد;abida|عابدہ;ubaid|عبید;arif|عارف;ashraf|اشرف;sharif shareef|شریف;asim|عاصم;azeem azim|عظیم;azam|اعظم;aziz azeez|عزیز;habib habeeb|حبیب;karim kareem|کریم;akhtar|اختر;iqbal|اقبال;usman osman uthman|عثمان;waqas|وقاص;waqar|وقار;wasim waseem|وسیم;qasim|قاسم;latif lateef|لطیف;rahim raheem|رحیم;rehman rahman|رحمان;rahil raheel|راحیل;sana|ثنا;sania|ثانیہ;saba|صبا;sobia|ثوبیہ;samina|ثمینہ;sumaira|سمیرا;samir sameer|سمیر;hina|حنا;hania|ہانیہ;maria|ماریہ;mariam maryam|مریم;fariha|فریحہ;farah|فرح;farrukh|فرخ;farid fareed|فرید;ali|علی;alia aliya|عالیہ;ayan|عیان;aryan|آریان;shoaib shuaib|شعیب;sohail suhail|سہیل;sultan|سلطان;jawad|جواد;javed javaid jawed|جاوید;junaid junayd|جنید;khizar khizer khizr|خضر;haider hyder haidar|حیدر;hayat|حیات;ayesha aisha aysha ayisha|عائشہ;tayyab tayab taiyab|طیب;tuba tooba|طوبی;mustafa|مصطفی;murtaza|مرتضی;musa moosa|موسی;isa eesa|عیسی;yahya|یحیی;sadia|سعدیہ;rabia|رابعہ;nadia|نادیہ;zainab|زینب;khadija|خدیجہ;asma|اسماء;zubaida|زبیدہ;naveed navid|نوید;nawaz|نواز;munawar|منور;sameera|سمیرا;sarah sara|سارہ;farooq faruq|فاروق;faraz|فراز;feroz firoz|فیروز;tanveer tanvir|تنویر;basit|باسط;baseer|بصیر;qadir|قادر;qadeer|قدیر;shakir|شاکر;shakeel shakil|شکیل;jibran|جبران;arsalan arslan|ارسلان;rizwan|رضوان;ramzan|رمضان;adnan|عدنان;hasnain|حسنین;zeeshan zishan|ذیشان;bilawal|بلاول').split(';').forEach(p=>{const [r,u]=p.split('|');r.split(' ').forEach(x=>{(o[x]=o[x]||new Set()).add(u)})});return o})();
+const NM_UR=t=>String(t||'').normalize('NFC').replace(/[\u0610-\u061A\u06D6-\u06ED\u0640]/g,'').replace(/ي|ى|ۍ/g,'ی').replace(/ك/g,'ک').replace(/ة|ۃ|ۂ/g,'ہ').replace(/ه/g,'ہ').replace(/أ|إ/g,'ا').replace(/ۓ/g,'ے').replace(/ؤ/g,'و');
+const NM_NOV=t=>NM_UR(t).replace(/[\u064B-\u065F\u0670]/g,'');
+const NM_HON=/^(bhai|bahi|bhae|bhaai|bai|bhaijan|bhaijaan|jan|jaan|sahab|sahib|saab|sb|sir|dr|doctor|uncle|baji|aapi|appi|api|bhabhi|ji|bro|mr|mrs|miss|بھائی|بھائ|بھیا|جان|صاحب|سر|ڈاکٹر|انکل|باجی|آپی|بھابھی|جی|भाई|जी|साहब|अंकल|बाजी|ভাই|জি|আপু)$/i;
+/* a word → [vowels][consonant][vowels]… ; a vowel is {k:'A|I|U|Y|W|E|?', s: strong (written long) , o: may be missing} */
+function nmParse(w0){let w=String(w0||'').toLowerCase().normalize('NFC');const C=[],V=[[]];const c=x=>{if(C.length&&C[C.length-1]===x&&!V[V.length-1].length)return;C.push(x);V.push([])},v=(k,s,o)=>V[V.length-1].push({k,s:!!s,o:!!o});let scr='r';
+  if(/[\u0600-\u06FF]/.test(w)){scr='u';w=NM_UR(w).replace(/^عبدال/,'عبدل').replace(/الدین/,'دین').replace(/^ال(?=.{3})/,'');
+    const M={'ب':'b','پ':'p','ت':'t','ٹ':'t','ط':'t','ة':'t','ث':'s','س':'s','ص':'s','ش':'S','ج':'j','چ':'C','خ':'x','ق':'k','ک':'k','د':'d','ڈ':'d','ذ':'z','ز':'z','ض':'z','ظ':'z','ژ':'z','ر':'r','ڑ':'R','غ':'g','گ':'g','ف':'f','ل':'l','م':'m','ن':'n','ں':'n'},L=[...w];
+    L.forEach((ch,i)=>{const last=i===L.length-1,first=i===0,prev=L[i-1]||'',nx=L[i+1]||'';
+      if(M[ch])return c(ch==='پ'&&nx==='ھ'?'f':M[ch]);if(ch==='ھ')return;
+      if(ch==='ہ'||ch==='ح'){if(last&&ch==='ہ'&&!/[اوے]/.test(prev))return v('A',false,false);if(last&&ch==='ہ')return;return c('h')}
+      if(first&&/[اعآ]/.test(ch))return /[اویےآ]/.test(nx)&&ch!=='آ'?(/[وی]/.test(nx)?v('?',false,true):0):v(ch==='آ'?'A':'?',ch==='آ',false);
+      if(ch==='ا'||ch==='آ')return v('A',true);if(ch==='و')return v('W',true);if(ch==='ی'||ch==='ے')return v('Y',true);
+      if(ch==='ع')return v('A',false,true);if(/[ئء]/.test(ch))return v('Y',false,true);
+      if(ch==='\u064E')return v('A',false,true);if(ch==='\u0650')return v('I',false,true);if(ch==='\u064F')return v('U',false,true);if(ch==='\u0670')return v('A',false,true)});
+    return{C,V,scr}}
+  if(/[\u0900-\u097F]/.test(w)){w=w.normalize('NFC').replace(/क़/g,'क').replace(/ख़|ख़/g,'\u0959').replace(/ग़/g,'ग').replace(/ज़/g,'\u095B').replace(/फ़/g,'फ').replace(/ड़|ढ़/g,'\u095C').replace(/़/g,'');
+    const M={'क':'k','\u0958':'k','ख':'x','\u0959':'x','ग':'g','\u095A':'g','घ':'g','च':'C','छ':'C','ज':'j','\u095B':'z','झ':'j','ट':'t','ठ':'t','त':'t','थ':'t','ड':'d','ढ':'d','द':'d','ध':'d','\u095C':'R','\u095D':'R','ण':'n','न':'n','प':'p','फ':'f','\u095E':'f','ब':'b','भ':'b','म':'m','र':'r','ल':'l','श':'S','ष':'S','स':'s','ह':'h','ङ':'n','ञ':'n'},VI={'अ':'a','आ':'A','इ':'i','ई':'Y','उ':'u','ऊ':'W','ए':'e','ऐ':'Y','ओ':'o','औ':'W'},MA={'ा':'A','ि':'i','ी':'Y','ु':'u','ू':'W','े':'e','ै':'Y','ो':'o','ौ':'W'},L=[...w];
+    const pv=x=>x==='A'?v('A',true):x==='a'?v('A'):x==='i'?v('I'):x==='u'?v('U'):x==='e'?v('E'):x==='o'?v('O'):v(x,true);
+    L.forEach((ch,i)=>{const nx=L[i+1]||'';if(M[ch]||ch==='य'||ch==='व'){if(M[ch])c(M[ch]);else v(ch==='य'?'Y':'W',true);if(nx&&!MA[nx]&&nx!=='्'&&!/[ंँः]/.test(nx)&&i<L.length-1&&M[ch])v('A',false,true);return}if(VI[ch])return pv(VI[ch]);if(MA[ch])return pv(MA[ch]);if(ch==='ं'||ch==='ँ')c('n')});return{C,V,scr:'h'}}
+  if(/[\u0980-\u09FF]/.test(w)){w=w.replace(/ড়|ঢ়/g,'\u09DC').replace(/য়/g,'\u09DF');const M={'ক':'k','খ':'x','গ':'g','ঘ':'g','চ':'C','ছ':'C','জ':'J','ঝ':'j','য':'J','ট':'t','ঠ':'t','ত':'t','থ':'t','ৎ':'t','ড':'d','ঢ':'d','দ':'d','ধ':'d','র':'r','\u09DC':'R','\u09DD':'R','ন':'n','ণ':'n','ং':'n','ঞ':'n','ঙ':'n','প':'p','ফ':'f','ব':'b','ভ':'b','ম':'m','ল':'l','শ':'z2','ষ':'z2','স':'s','হ':'h'},VI={'অ':'A','আ':'A','ই':'I','ঈ':'Y','উ':'U','ঊ':'W','এ':'E','ঐ':'Y','ও':'O','ঔ':'W','া':'A','ি':'I','ী':'I','ু':'U','ূ':'U','ে':'E','ৈ':'Y','ো':'O','ৌ':'W'},L=[...w];
+    L.forEach((ch,i)=>{const nx=L[i+1]||'';if(M[ch]){c(M[ch]==='z2'?'S':M[ch]);if(nx&&!VI[nx]&&nx!=='্')v('A',false,true)}else if(VI[ch])v(VI[ch]);else if(ch==='\u09DF')v('Y',false,true)});return{C,V,scr:'b'}}
+  w=w.normalize('NFKD').replace(/[^a-z]/g,'').replace(/^abdu[lr]/,'abdl');
+  w=w.replace(/(u|a|e|i)?d?d(ee|i)n$/,(m,a,b,off)=>off>3?'din':m);
+  let i=0;const n=w.length;while(i<n){const two=w.slice(i,i+2),ch=w[i],last=i===n-1;
+    const V2={aa:['A',1],ee:['Y',1],ii:['Y',1],oo:['W',1],ai:['Y',1],ay:['Y',1],ei:['Y',1],ey:['Y',1],au:['W',1],ou:['W',1],eu:['W',1],ia:0};
+    if(V2[two]){if(/^[ae]y$/.test(two)&&/[aeiou]/.test(w[i+2]||'')){v(two[0]==='a'?'A':'E');v('Y',true);i+=2;continue}v(V2[two][0],true);V[V.length-1].slice(-1)[0].d=two;i+=2;continue}
+    if('aeiou'.includes(ch)){v({a:'A',e:'E',i:'I',o:'O',u:'U'}[ch]);i++;continue}
+    if(ch==='w'||ch==='v'){v('W',true);i++;continue}if(ch==='y'){v('Y',!last);i++;continue}
+    const D={kh:'x',gh:'g',ch:'C',sh:'S',th:'t',dh:'d',bh:'b',ph:'f',jh:'j',ck:'k'};if(D[two]){c(D[two]);if(two==='th'||two==='dh'||two==='gh'||two==='bh')V[V.length-1].h=1;i+=2;if(two==='ch'&&w[i]==='h')i++;continue}
+    if(ch==='h'){if(last&&/[aeiou]/.test(w[i-1]||'')){i++;continue}c('h');i++;continue}
+    if(ch==='x'){c('k');c('s');i++;continue}
+    c({q:'k',c:'k',j:'j',z:'z'}[ch]||ch);i++}
+  return{C,V,scr:'r'}}
+function nmCons(a,b){if(a===b)return 1;const p=[a,b].sort().join('');return({Rr:1,Rd:.95,dR:.95,kx:.93,Jj:1,Jz:1,hx:.8,Ss:.82,jz:.8,JR:0,fp:.7,sz:.6})[p]||({R:{r:1,d:.95},r:{R:1}}[a]||{})[b]||0}
+/* two vowels against each other (not both from Urdu letters without marks) */
+function nmVow(a,b){if(a.k==='?'||b.k==='?')return 1;const c=k=>({A:'A',I:'I',Y:'I',E:'E',U:'U',W:'U',O:'U'})[k],x=c(a.k),y=c(b.k);if(x===y){if(a.s!==b.s&&x==='I'&&(a.d==='ai'||a.d==='ay'||b.d==='ai'||b.d==='ay'))return .9;return 1}
+  const p=[x,y].sort().join('');return p==='EI'?.97:p==='AE'?((a.s&&a.k==='A')||(b.s&&b.k==='A')?.8:.96):p==='AI'?.65:p==='AU'?.6:p==='EU'?.55:.5}
+function nmSlot(A,B,sa,sb,pos,end){ // cheapest way to lay one run of vowels over the other
+  const n=A.length,m=B.length,ur=sa==='u'||sb==='u';if(!n&&!m)return 1;
+  const skip=(x,scr,oth)=>{if(x.o)return 1;if(x.k==='?')return .5;if(!x.s)return oth==='u'&&!pos?(pos===0?.5:1):oth==='u'?(end?.8:1):(scr==='u'?.8:.86);
+    return x.k==='A'?(scr==='u'?.8:oth==='u'?.8:.7):.4};
+  const f=(i,j)=>{if(i===n&&j===m)return 1;let r=0;if(i<n&&j<m){let s=nmVow(A[i],B[j]);if(ur&&A[i].k!=='?'&&B[j].k!=='?'){const u=sa==='u'?A[i]:B[j],o=sa==='u'?B[j]:A[i];if(u.k==='W'&&/[UOW]/.test(o.k))s=1;if(u.k==='Y'&&/[IEY]/.test(o.k))s=1;if(u.k==='A'&&!u.s&&u.o)s=Math.max(s,o.k==='A'?1:.95);if(u.k==='A'&&u.s&&o.k==='A'&&!o.s&&!pos)s=Math.min(s,1)}r=Math.max(r,Math.min(s,f(i+1,j+1)))}
+    if(i<n)r=Math.max(r,Math.min(skip(A[i],sa,sb),f(i+1,j)));if(j<m)r=Math.max(r,Math.min(skip(B[j],sb,sa),f(i,j+1)));return r};
+  return f(0,0)}
+let NM_LP=null,NM_KN=null;const NM_LK={},nmBone=C=>C.join('').replace(/R/g,'r').replace(/x/g,'k').replace(/J/g,'j').replace(/S/g,'s');
+function nmLp(){if(NM_LP)return NM_LP;NM_LP={};NM_KN=new Set();for(const k in NM_LEX){const p=nmParse(k);(NM_LP[nmBone(p.C)]=NM_LP[nmBone(p.C)]||[]).push([k,p]);NM_LEX[k].forEach(u=>NM_KN.add(nmN8(u)))}return NM_LP}
+const nmN8=t=>NM_NOV(t).replace(/^آ/,'ا').replace(/رحمن/,'رحمان');
+function nmLex(w){w=String(w||'').toLowerCase();if(w in NM_LK)return NM_LK[w];let r=null;if(/^[a-z]+$/.test(w)){r=NM_LEX[w]||null;if(!r){const x=nmParse(w);let hit=null,two=false;for(const [k,p] of nmLp()[nmBone(x.C)]||[]){if(nmPair(x,p)>=.96){if(hit&&[...NM_LEX[k]].join()!==[...hit].join())two=true;hit=NM_LEX[k]}}r=two?null:hit}}
+  return NM_LK[w]=r}
+function nmPair(x,y){let n=x.C.length,m=y.C.length;if(!n&&!m)return nmSlot(x.V[0],y.V[0],x.scr,y.scr,0,true);
+  if(n!==m){ // one extra h (Mehmood / Mahmud), nothing else
+    if(Math.abs(n-m)!==1)return 0;const [L,S]=n>m?[x,y]:[y,x];let b=0;for(let i=1;i<L.C.length;i++)if(L.C[i]==='h'){const C=L.C.slice(),V=L.V.map(q=>q.slice());C.splice(i,1);V[i]=V[i].concat(V[i+1]);V.splice(i+1,1);b=Math.max(b,Math.min(.88,nmPair({C,V,scr:L.scr},S)))}return b}
+  let s=1;for(let i=0;i<n;i++){s=Math.min(s,nmCons(x.C[i],y.C[i]));if(!s)return 0}
+  for(let i=0;i<=n;i++){const v=nmSlot(x.V[i],y.V[i],x.scr,y.scr,i,i===n);s=Math.min(s,v)}return s}
+const NM_WK={};
+function nmWord(a,b){a=String(a||'').toLowerCase();b=String(b||'').toLowerCase();if(a===b)return 1;const k=a<b?a+'|'+b:b+'|'+a;if(k in NM_WK)return NM_WK[k];
+  const U=/[\u0600-\u06FF]/,ua=U.test(a),ub=U.test(b),la=nmLex(a),lb=nmLex(b);let r=null;
+  if(la&&lb)r=[...la].some(x=>lb.has(x))?1:Math.min(.7,nmPair(nmParse(a),nmParse(b)));
+  else if(la&&ub||lb&&ua){const L=la||lb,w=nmN8(ua?a:b);if([...L].some(x=>nmN8(x)===w))r=1;else{nmLp();const known=NM_KN.has(w);r=Math.max(...[...L].map(x=>nmPair(nmParse(x),nmParse(w))),known?0:nmPair(nmParse(a),nmParse(b))*.98);if(known)r=Math.min(r,.7)}}
+  else r=nmPair(nmParse(a),nmParse(b));
+  if(r<.6){const x=nmParse(a),y=nmParse(b);if(x.C.length>=3&&nmBone(x.C)===nmBone(y.C))r=.6}   /* the same letters with other vowels: a look-alike, she asks */
+  NM_WK[k]=r;return r}
+function nmWords(t){return String(t||'').replace(ZW,'').replace(/\s*\([^)]*\)\s*$/,'').replace(/[^\p{L}\p{M}\p{N}\s]/gu,' ').split(/\s+/).filter(Boolean).filter(w=>!/^(ul|ur|ud|al)$/i.test(w))}
+/* what he said against a saved name: 0 … 1 (extra words in the saved name count a little against it) */
+function nmScore(q,name){q=String(q||'').trim();name=String(name||'').trim();if(!q||!name)return 0;const dq=q.replace(/\D/g,''),dn=name.replace(/\D/g,'');if(!/\p{L}/u.test(q)||!/\p{L}/u.test(name)){return dq.length>=4&&dn.length>=7&&!/\p{L}/u.test(q)&&!/\p{L}/u.test(name)&&(dn.endsWith(dq)||dq.endsWith(dn.slice(-9)))?.98:q===name?1:0}
+  let A=nmWords(q),B=nmWords(name);if(A.join(' ').toLowerCase()===B.join(' ').toLowerCase())return 1;const h=L=>{const x=L.filter(w=>!NM_HON.test(w));return x.length?x:L};A=h(A);B=h(B);if(!A.length||!B.length)return 0;
+  let s=1;const used=new Set();for(const w of A){let b=0,bi=-1;B.forEach((x,i)=>{if(used.has(i))return;let v=/^\d+$/.test(w)||/^\d+$/.test(x)?(w===x?1:0):nmWord(w,x);if(v>b){b=v;bi=i}});if(bi>=0)used.add(bi);s=Math.min(s,b)}
+  if(s<.9&&(A.length>1||B.length>1)&&A.join('').length>=5){const j=nmWord(A.join(''),B.join(''));if(j>=.9)return j;}
+  return Math.max(0,s-Math.max(0,B.length-A.length)*.02)}
+/* ==== /NAMES8 ==== */
+/* ==== FINAL8 (2026-12-26 17:07, his words: "everything together, not in halves") ====
+   1 names   — the vowel-reading matcher (NAMES8) decides everywhere; a look-alike is asked, never guessed.
+   2 ask once — deleting, forwarding, unfollowing: one short question first, done only after his yes.
+   3 no blind repeats — the same step that failed twice is not done a third time; no tap right after he moved the screen himself.
+   4 what she does she can undo — own comment, like, follow, reaction, a sent message (edit), pin / archive / mute / unread, one note,
+     prayer reminders, a learned lesson, an app (its page), a notification opened. Each looks first, then checks on the screen.
+   5 Roman Urdu is read by its sound and sense (ban / bin / bun), and Urdu words written without marks are given them for the voice. ==== */
+const F8={yes:null,pass:false,rep:{},own:[],stale:0,deep:0};
+const f8Spoke=()=>{try{return HEARD.l.length?HEARD.l[HEARD.l.length-1].t:0}catch(e){return 0}};
+const f8Txt=x=>String((x&&(x.desc||x.text))||'').replace(ZW,'').replace(/\s+/g,' ').trim();
+const f8Btn=(m,rx,f)=>((m&&m.items)||[]).filter(x=>(x.tap||x.id)&&!x.box&&(rx.test(f8Txt(x))||rx.test(String(x.text||'').trim()))&&(!f||f(x)))[0]||null;
+/* ---- 1 names ---- */
+function nmNear(q,name){let o=0;try{o=vnScore(q,name)}catch(e){}const s=nmScore(q,name);if(s>=.9)return Math.max(o,s>=.99?.98:.93);if(o>=.97&&s>.9)return o;return Math.min(o,s>=.6?.7:.45)}
+const _agSameF8=agSame;
+agSame=function(a,b,min){a=String(a||'');b=String(b||'');if(!a||!b)return false;const s=Math.max(nmScore(a,b),nmScore(b,a));if(s>=.9)return _agSameF8(a,b,min)||nmWords(a).filter(w=>!NM_HON.test(w)).length===nmWords(b).filter(w=>!NM_HON.test(w)).length;if(s<.6||(min||.8)>=.8)return false;return _agSameF8(a,b,min)};
+shName=function(q,name){return nmScore(q,name)};
+tgNameOk=function(head,name){return !!head&&Math.max(nmScore(name,head),nmScore(head,name))>=.9};
+ppNameOk=function(t,name){return nmScore(name,t)>=.9};
+/* contacts: who fits, who only looks alike */
+function nmWho(names){const same=[],like=[],seen=new Set();names=names.map(x=>String(x||'').trim()).filter(Boolean);for(const c of contacts()){if(!c.n)continue;let s=0;for(const q of names)s=Math.max(s,cplain(q)===cplain(c.n)?2:nmScore(q,c.n));if(s<.6)continue;const k=String(c.p||'').replace(/\D/g,'').slice(-9)+'|'+cplain(c.n);if(seen.has(k))continue;seen.add(k);(s>=.9?same:like).push({c,s})}
+  same.sort((a,b)=>b.s-a.s);like.sort((a,b)=>b.s-a.s);return{same,like}}
+const _findF8=find;
+find=function(name){const k=cplain(name);if(!k)return null;const w=nmWho([name]);if(w.same.length)return w.same[0].c;const o=_findF8.apply(this,arguments);return o&&nmScore(name,o.n)>=.9?o:null};
+/* the chat list he sees: exact, else ask */
+shFind=async function(MA,m,names,scroll){const q=names.filter(Boolean);let like=[];const heard=String(heardRecent(25000)||'').split(/\s+/).filter(w=>w.length>1);
+  for(let i=0;i<=(scroll||0);i++){const rows=shRows(m),sc=rows.map(r=>({r,s:Math.max(...q.map(n=>nmScore(n,r.name)))})).sort((a,b)=>b.s-a.s),T=sc.filter(x=>x.s>=.9);
+    if(T.length){const top=T.filter(x=>T[0].s-x.s<.015||T[0].s<1&&T[0].s-x.s<.06);if(new Set(top.map(x=>x.r.name)).size>1)return{many:top.map(x=>x.r)};
+      /* his own words name another one that only sounds near (he said Hussain, the tool was given Hasan) */
+      const w1=nmWords(T[0].r.name)[0]||'',other=sc.find(x=>x.r!==T[0].r&&x.s>=.55&&x.s<.9&&heard.some(h=>nmWord(h,nmWords(x.r.name)[0]||'')>=.97)&&!heard.some(h=>nmWord(h,w1)>=.97));if(other)return{many:[T[0].r,other.r]};return{row:T[0].r}}
+    sc.filter(x=>x.s>=.6).forEach(x=>{if(!like.some(y=>y.name===x.r.name))like.push(x.r)});
+    if(i<(scroll||0)){try{await MA.uiSwipe({dir:'up'})}catch(e){}await zz(550);const m2=await getMap(MA);if(!shIsList(m2)||uiSig(m2)===uiSig(m))break;m=m2}}
+  return like.length?{like}:{none:true}};
+/* ---- 4 the undo hands ---- */
+async function f8Hold(MA,x,y){return shHold(MA,{x,y,text:''})}
+async function f8Menu(MA,rx,no){let b=await shWait(async()=>{const x=await getMap(MA);return f8Btn(x,rx)||(no&&f8Btn(x,no)?'no':null)},1500);if(b==='no')return null;if(b)return b;const m=await getMap(MA),more=f8Btn(m,/^(more options|more|مزید|और विकल्प)$/i,x=>x.y<15);if(!more)return null;await MA.uiTapAt({x:more.x,y:more.y});return await shWait(async()=>f8Btn(await getMap(MA),rx),1500)}
+const CHM={pin:[/^pin( chat)?$/i,/^unpin/i,/pin_indicator/i],unpin:[/^unpin/i,/^pin( chat)?$/i,/pin_indicator/i],mute:[/^mute/i,/^unmute/i,/mute/i],unmute:[/^unmute/i,/^mute/i,/mute/i],archive:[/^archive/i,/^unarchive/i],unarchive:[/^unarchive/i,/^archive/i],read:[/^mark as read/i,/^mark as unread/i],unread:[/^mark as unread/i,/^mark as read/i]};
+async function cmRun(a){const act=String(a.action||'').toLowerCase().replace(/^mark_?(as_?)?/,'').replace(/[^a-z]/g,'');const R=CHM[act];if(!R)return{error:'say pin, unpin, archive, unarchive, mute, unmute, read or unread'};
+  const MA=await maOk();if(!MA||!MA.uiMap)return{error:'Accessibility is off'};let names=[a.name,a.name_urdu,a.name_roman].filter(Boolean),m=await getMap(MA);if(!names.length&&!a.n&&waChatOpen(m)&&/whatsapp/.test(m.app||''))names=[waHeader(m)];
+  if(!names.length&&!a.n)return{status:'ask_user',message:'Ask him which chat.'};m=await shList(MA,/bus/i.test(String(a.account||''))?WA.B:'');if(!m)return{error:'the WhatsApp chat list could not be reached'};
+  if(act==='unarchive'){const ar=((m.items||[]).find(x=>/^(archived|آرکائیو)/i.test(f8Txt(x))));if(!ar){try{await MA.uiSwipe({dir:'down'})}catch(e){}await zz(600);m=await getMap(MA)}const b=ar||(m.items||[]).find(x=>/^(archived|آرکائیو)/i.test(f8Txt(x)));if(!b)return{error:'no Archived line is shown, so nothing is archived'};await MA.uiTapAt({x:b.x,y:b.y});await zz(900);m=await getMap(MA)}
+  const f=names.length?await shFind(MA,m,names,3):{row:shRows(m)[Math.round(+a.n)-1]};if(f.many||f.like)return{status:'ask_user',choices:(f.many||f.like).map(shSay),message:'Nothing was changed. Ask him in one short line which chat he means.'};if(!f.row)return{error:'that chat is not in the list, nothing was changed'};
+  const row=f.row,ind=(M,r)=>R[2]?(M.items||[]).some(x=>Math.abs(x.y-r.y)<=5&&!/conversations_row_contact_name|single_msg/.test(x.id||'')&&(R[2].test(x.id||'')||act.endsWith('mute')&&/^muted/i.test(f8Txt(x)))):null,was=ind(await getMap(MA),row);
+  await f8Hold(MA,50,row.y);const sel=await shWait(async()=>{const x=await getMap(MA);return shSel(x)?x:null},1800);if(!sel)return{error:'the chat could not be selected, nothing was changed'};
+  const ex=x=>x.y<60,B=await f8Menu(MA,R[0],R[1]);if(!B){const q=await getMap(MA),o=f8Btn(q,R[1],ex);if(!shSel(q)&&!shIsList(q)){try{await MA.uiGlobal({action:'back'})}catch(e){}await zz(400)}await shList(MA,m.app);return o?{status:'it is already '+({pin:'pinned',unpin:'not pinned',mute:'muted',unmute:'not muted',archive:'archived',unarchive:'not archived',read:'read',unread:'marked unread'})[act]+' (checked), nothing was changed'}:{error:'WhatsApp did not show that choice; nothing was changed'}}
+  await MA.uiTapAt({x:B.x,y:B.y});await zz(700);let n=await getMap(MA);
+  if(act==='mute'){const d=f8Btn(n,/^(always|ہمیشہ|हमेशा)$/i);if(d){await MA.uiTapAt({x:d.x,y:d.y});await zz(350);n=await getMap(MA)}const ok=f8Btn(n,/^(ok|mute|ٹھیک ہے)$/i);if(ok){await MA.uiTapAt({x:ok.x,y:ok.y});await zz(700)}}
+  const now=await shWait(async()=>{const x=await getMap(MA);if(!shIsList(x)&&act!=='unarchive')return null;const r=shRows(x).find(z=>z.name===row.name);if(act==='archive'||act==='unarchive')return !r?'yes':null;if(!r)return null;if(act==='read')return !r.unread?'yes':null;if(act==='unread')return r.unread?'yes':null;const i=ind(x,r);return i===/^(pin|mute)$/.test(act)&&(i!==was)?'yes':null},2600);
+  if(act==='unarchive')await shList(MA,m.app);dbg('undo hands: '+act+' «'+row.name+'» — '+(now?'checked':'not seen'));
+  return now?{status:'done (checked): '+act+' — '+row.name,opposite:act.startsWith('un')?act.slice(2):'un'+act}:{status:act+' tapped, NOT confirmed',say:'Say you tapped it but could not see the change; never say it is done.'}}
+/* a like / follow and back */
+const PA={like:[/^(like|پسند|लाइक|like this video|like video|like button)\b/i,/^(unlike|liked|remove like)\b/i],follow:[/^(follow|follow back|subscribe|فالو|फ़ॉलो)\b/i,/^(following|subscribed|unfollow|friends|requested)\b/i],save:[/^(save|add to favou?rites|bookmark|favou?rites?)\b/i,/^(unsave|remove from (saved|favou?rites)|saved|remove bookmark)\b/i]};
+async function paRun(a){const act=String(a.action||'').toLowerCase().replace(/unsubscribe/,'unfollow').replace(/subscribe/,'follow').replace(/[^a-z]/g,''),un=act.startsWith('un'),k=un?act.slice(2):act,R=PA[k];if(!R)return{error:'say like, unlike, follow, unfollow, save or unsave'};
+  const MA=await maOk();if(!MA||!MA.uiMap)return{error:'Accessibility is off'};const m=await getMap(MA);if(/whatsapp|mayraai|launcher/i.test(m.app||''))return{error:'no post, video or profile is open on the screen'};
+  const see=M=>{const it=(M.items||[]).filter(x=>!x.box&&(x.tap||x.id)&&f8Txt(x).length<140),off=it.filter(x=>R[0].test(f8Txt(x))&&!R[1].test(f8Txt(x))&&!/^likes?$|^\d|likes? this comment|comment/i.test(f8Txt(x).replace(/^like$/i,''))),on=it.filter(x=>R[1].test(f8Txt(x)));const near=L=>L.sort((p,q)=>Math.abs(p.y-52)-Math.abs(q.y-52))[0];return{on:near(on.concat(off.filter(x=>x.on===true||/\b(pressed|selected|activated)\b/i.test(f8Txt(x))))),off:near(off.filter(x=>x.on!==true&&!/\b(pressed|selected|activated)\b/i.test(f8Txt(x))))}};
+  const s=see(m);if(!s.on&&!s.off)return{error:'no '+k+' button is visible here, nothing was tapped',say:'Tell him honestly; scroll so that the post is in view.'};
+  if(un&&!s.on)return{status:'it is not '+({like:'liked',follow:'followed',save:'saved'})[k]+' as far as the phone shows; nothing was tapped (a tap would have done the opposite)'};if(!un&&s.on&&!s.off)return{status:'already '+({like:'liked',follow:'following',save:'saved'})[k]+' (checked), not tapped again'};
+  const b=un?s.on:s.off,t0=f8Txt(b);await MA.uiTapAt({x:b.x,y:b.y});await zz(700);
+  if(un&&k==='follow'){for(let i=0;i<2;i++){const u=await shWait(async()=>f8Btn(await getMap(MA),/^(unfollow|unsubscribe|remove friend)/i),1100);if(!u)break;await MA.uiTapAt({x:u.x,y:u.y});await zz(600)}}
+  const ok=await shWait(async()=>{const z=see(await getMap(MA));if(un?(z.off&&!z.on):(z.on&&Math.abs(z.on.y-b.y)<6))return true;const same=[z.on,z.off].find(q=>q&&Math.abs(q.x-b.x)<5&&Math.abs(q.y-b.y)<4),n=x=>(String(x).match(/\d[\d,.]*/)||[''])[0].replace(/,/g,'');return same&&n(t0)&&n(f8Txt(same))&&Math.abs(+n(f8Txt(same))-+n(t0))===1?true:null},2200);
+  dbg('undo hands: '+act+' — '+(ok?'checked':'not seen'));return ok?{status:'done (checked): '+act,opposite:un?k:'un'+k}:{status:act+' tapped, NOT confirmed',say:'Say you tapped it but the phone does not show whether it worked; ask him to look. Never say it is done.'}}
+/* his own comment away again */
+async function cmtRun(a){const MA=await maOk();if(!MA||!MA.uiMap)return{error:'Accessibility is off'};const m=await getMap(MA),app=m.app||'';const T=shN(a.text||((F8.own.slice().reverse().find(x=>x.app===app&&Date.now()-x.at<3600000))||{}).x||'');if(!T)return{status:'ask_user',message:'You do not know which comment. Ask him for a few words of it.'};
+  const hit=M=>(M.items||[]).filter(x=>!x.box&&shN(x.text||x.desc).includes(T.slice(0,40)));let L=hit(m);if(!L.length)return{error:'that comment is not on the screen',next:'Open the comments of that post, bring it into view, then call this again. Nothing was deleted.'};if(L.length>1&&new Set(L.map(x=>Math.round(x.y))).size>1)return{status:'ask_user',message:'The same words stand in more than one place. Nothing was deleted; ask him to bring only his comment into view.'};
+  const t=L[0],del=/^(delete( comment)?|remove comment|حذف( کریں)?|ڈیلیٹ( کریں)?|हटाएं|मिटाएं)$/i;await f8Hold(MA,t.x,t.y);let b=await shWait(async()=>f8Btn(await getMap(MA),del),1700);
+  if(!b){let n=await getMap(MA);if(!f8Btn(n,/^report/i)){const mo=(n.items||[]).filter(x=>x.tap&&/^(more|more options|action menu|options)/i.test(f8Txt(x))&&Math.abs(x.y-t.y)<6)[0];if(mo){await MA.uiTapAt({x:mo.x,y:mo.y});b=await shWait(async()=>f8Btn(await getMap(MA),del),1500)}}}
+  if(!b){try{await MA.uiGlobal({action:'back'})}catch(e){}return{error:'the app shows no Delete for it (it may not be his own comment); nothing was deleted'}}
+  await MA.uiTapAt({x:b.x,y:b.y});await zz(700);const c=f8Btn(await getMap(MA),/^(delete|yes|ok|حذف|ڈیلیٹ|हटाएं)$/i);if(c)await MA.uiTapAt({x:c.x,y:c.y});const ok=await shWait(async()=>!hit(await getMap(MA)).length,2600);dbg('undo hands: comment «'+T.slice(0,24)+'» — '+(ok?'gone, checked':'not confirmed'));if(ok)F8.own=F8.own.filter(x=>shN(x.x)!==T);
+  return ok?{status:'the comment is deleted (checked)'}:{status:'Delete tapped, NOT confirmed',say:'Tell him to look; never say it is deleted.'}}
+/* a reaction off, a sent message put right */
+const F8_EMO=/^[\p{Extended_Pictographic}\uFE0F\u200D\s\d]+$/u;
+async function unreactRun(a){const MA=await maOk();let m=await getMap(MA);if(!/whatsapp/.test(m.app||'')||!waChatOpen(m))return{error:'no WhatsApp chat is open on the screen'};await shIcons(MA);const t=ppTarget(m,shWhich(a),a.quote);if(!t)return{error:'that message is not visible'};
+  const bad=M=>(M.items||[]).filter(x=>!x.box&&x.y>=t.y-2&&x.y-t.y<=16&&(/reaction/i.test(x.id||'')||F8_EMO.test(f8Txt(x))&&!/message_text/.test(x.id||'')));const b=bad(m).sort((p,q)=>p.y-q.y)[0];if(!b)return{status:'there is no reaction on that message; nothing was tapped'};const n0=bad(m).length;
+  await MA.uiTapAt({x:b.x,y:b.y});const r=await shWait(async()=>f8Btn(await getMap(MA),/tap to remove|remove|ہٹانے|ہٹائیں|हटाने/i),1800);if(!r){try{await MA.uiGlobal({action:'back'})}catch(e){}return{error:'that reaction is not his own, so it cannot be removed'}}await MA.uiTapAt({x:r.x,y:r.y});
+  const ok=await shWait(async()=>{const x=await getMap(MA);return waChatOpen(x)&&bad(x).length<n0},2200);return ok?{status:'the reaction is removed (checked)',opposite:'react'}:{status:'tapped, NOT confirmed',say:'Ask him to look.'}}
+async function editRun(a){const msg=String(a.message||a.text||'').trim();if(!msg)return{status:'ask_user',message:'Ask him what it should say instead.'};const MA=await maOk();let m=await getMap(MA);if(!/whatsapp/.test(m.app||'')||!waChatOpen(m))return{error:'no WhatsApp chat is open on the screen'};
+  const t=ppTarget(m,'last_mine',a.quote);if(!t||t.kind!=='text'||t.side!=='mine')return{error:'only his own text message can be corrected; none is visible'};if(!await shHold(MA,t))return{error:'the message could not be selected'};const b=await f8Menu(MA,/^(edit|ترمیم|ایڈٹ|संपादित|এডিট)/i);
+  if(!b){await shLeave(MA);return{error:'WhatsApp shows no Edit for it (only the first 15 minutes); nothing was changed'}}await MA.uiTapAt({x:b.x,y:b.y});const box=await shWait(async()=>(await getMap(MA)).items.find(x=>x.box&&shN(x.text).includes(shN(t.text).slice(0,20))),2000);if(!box){await shLeave(MA);return{error:'the edit box did not open; nothing was changed'}}
+  await MA.uiTapAt({x:box.x,y:box.y});await zz(200);await MA.uiType({text:msg});await zz(400);const s=f8Btn(await getMap(MA),/^(send|save|done|edit message|بھیجیں|محفوظ)/i,x=>x.y>40);if(s)await MA.uiTapAt({x:s.x,y:s.y});
+  const ok=await shWait(async()=>{const x=await getMap(MA),B=ppBubbles(x).map(q=>shN(q.text));return waChatOpen(x)&&B.some(q=>q.includes(shN(msg).slice(0,24)))&&!B.some(q=>q===shN(t.text))},2800);dbg('undo hands: edit «'+t.text.slice(0,20)+'» — '+(ok?'checked':'not confirmed'));return ok?{status:'the message is corrected (checked)'}:{status:'NOT confirmed',say:'Say you could not see the corrected message; ask him to look.'}}
+async function shLeave(MA){try{const x=await getMap(MA);if(shSel(x)||!waChatOpen(x))await MA.uiGlobal({action:'back'})}catch(e){}}
+async function notifOpen(a){const MA=await maOk();if(!MA||!MA.uiMap)return{error:'Accessibility is off'};const q=[a.app,a.text,a.title].map(x=>shN(x)).filter(Boolean);if(!q.length)return{status:'ask_user',message:'Ask him which notification.'};await MA.uiGlobal({action:'notifications'});
+  const b=await shWait(async()=>{const m=await getMap(MA),I=(m.items||[]).filter(x=>x.y>8&&f8Txt(x).length>1&&!x.box);return I.find(x=>q.every(k=>shN(f8Txt(x)).includes(k)))||I.find(x=>(a.text||a.title)&&(shN(f8Txt(x)).includes(shN(a.text||a.title))||nmScore(a.title||a.text,f8Txt(x).split(/[:,.]/)[0])>=.9))||(q.length===1&&I.find(x=>shN(f8Txt(x)).includes(q[0])))||null},2500);
+  if(!b){await MA.uiGlobal({action:'back'});return{error:'that notification is not in the panel any more; nothing was opened'}}await MA.uiTapAt({x:b.x,y:b.y});const f=await shWait(async()=>{const x=await shFront(MA);return x&&!/systemui|launcher/i.test(x)&&!/systemui/.test((await getMap(MA)).app||'')?x:null},3500);SCR.force=true;return f?{status:'the notification is open (checked)',app:APP_NAMES[f]||f}:{status:'tapped, NOT confirmed',say:'Say it may not have opened.'}}
+/* ---- 2 + 3 + the doors ---- */
+function f8Ask(key,what){F8.yes={key,at:Date.now()};dbg('ask once: '+what);return{status:'ask_user',nothing_done_yet:true,message:'Nothing was done yet. Ask him ONE short question: '+what+'? After his clear yes call the same tool again with confirmed=true. If he says no, leave it.'}}
+function f8Yes(key,a){const y=F8.yes;return(a.confirmed===true||a.confirmed==='true')&&y&&y.key===key&&Date.now()-y.at<150000&&f8Spoke()>y.at}
+const F8_PHONE=/^(ui_(click|tap_at|double_tap|long_press|fill|type|send)|tap_on|tap_and_type|type_here|open_app|open_whatsapp|whatsapp_(chat|rows|voice)|telegram_chat|chat_message|chat_manage|post_action|my_comment)$/;
+const _toolF8=tool;
+tool=async function(n,a){a=a||{};if(F8.pass)return _toolF8.apply(this,arguments);const act=String(a.action||'').toLowerCase();
+  try{
+    if(n==='chat_manage')return await cmRun(a);
+    if(n==='post_action'){if(/unfollow|unsubscribe/.test(act)&&!f8Yes('unfollow',a))return f8Ask('unfollow','unfollow this account');return await paRun(a)}
+    if(n==='my_comment'){if(!f8Yes('cmt',a))return f8Ask('cmt','delete his own comment'+(a.text?' «'+String(a.text).slice(0,40)+'»':''));return await cmtRun(a)}
+    if(n==='chat_message'&&act==='unreact')return await unreactRun(a);if(n==='chat_message'&&act==='edit')return await editRun(a);
+    if((n==='chat_message'||n==='whatsapp_chat')&&/^(delete|forward)$/.test(act)&&NATIVE){const MA=await maOk(),m=MA&&MA.uiMap?await getMap(MA):null,wa=m&&/whatsapp|telegram/i.test(m.app||'');if(wa){const t=ppTarget(m,a.which||(act==='delete'?'last_mine':'last_incoming'),a.quote),key=act+'|'+String(a.quote||a.which||'')+'|'+String(a.to||'');
+        if(t&&!f8Yes(key,a))return f8Ask(key,(act==='delete'?'delete ':'forward ')+(t.kind==='text'?'«'+String(t.text).slice(0,50)+'»':'that '+t.kind)+(act==='delete'?(String(a.scope||'everyone')==='me'?' only for him':' for everyone'):' to '+(a.to||'whom?')));
+        if(t){F8.pass=true;try{return await tool('chat_message',a)}finally{F8.pass=false}}}}
+    if(n==='delete_note'){let l=[];try{l=JSON.parse(localStorage.getItem('mayra_notes')||'[]')}catch(e){}if(!l.length)return{status:'there are no notes'};const q=shN(a.text);let i=q?l.map((x,j)=>j).filter(j=>shN(l[j].t).includes(q)):[+a.n>0?+a.n-1:l.length-1];if(!i.length||!l[i[0]])return{error:'no such note',notes:l.slice(-8).map(x=>x.t.slice(0,60))};if(i.length>1)return{status:'ask_user',choices:i.map(j=>(j+1)+') '+l[j].t.slice(0,60)),message:'Nothing deleted. Ask which one, then call with n.'};const g=l.splice(i[0],1)[0];localStorage.setItem('mayra_notes',JSON.stringify(l));return{status:'deleted (checked)',note:g.t.slice(0,80),left:l.length}}
+    if(n==='prayer_times'&&(a.stop===true||/off|stop|band/.test(String(a.remind)))){const LN=plug('LocalNotifications');if(!(NATIVE&&LN))return{error:'works only in the Android app'};const ids=[0,1,2,3,4].map(i=>({id:910000+i}));await LN.cancel({notifications:ids});let left=0;try{left=((await LN.getPending()).notifications||[]).filter(x=>x.id>=910000&&x.id<910005).length}catch(e){}return left?{error:'some reminders are still set'}:{status:'the prayer reminders are off (checked)',opposite:'prayer_times remind=true'}}
+    if(n==='forget_lesson'){const q=shN(a.text),ap=String(a.app||'').toLowerCase();if(!q&&!ap)return{status:'ask_user',message:'Ask him which lesson.'};const hit=(app,t)=>(!ap||String(app||'').toLowerCase().includes(ap))&&(!q||shN(t).includes(q)),U=uimemAll(),u=U.filter(x=>hit(x.app,x.note)),w=AW.L.filter(x=>hit(x.app,x.t)),t=trnAll().filter(x=>hit(x.app+' '+x.name,x.name)),all=u.map(x=>x.note).concat(w.map(x=>x.t),t.map(x=>'(training) '+x.name));
+      if(!all.length)return{error:'no such lesson is kept'};if(all.length>1&&a.all!==true)return{status:'ask_user',choices:all.slice(0,8).map(x=>x.slice(0,80)),message:'Nothing removed yet. Ask which one (call again with more of its words) or all=true if he wants all of these gone.'};localStorage.setItem(UIMEM_KEY,JSON.stringify(U.filter(x=>!u.includes(x))));AW.L=AW.L.filter(x=>!w.includes(x));awSave();trnPut(trnAll().filter(x=>!t.some(y=>y.name===x.name)));return{status:'forgotten (checked): '+all.length+' lesson(s)'}}
+    if(n==='remove_app'){const MA=await maOk(),ap=await appFind(String(a.name||''));if(!ap)return{error:'no such app is installed'};if(!MA||!MA.openSystemPage)return{error:'needs the newer Mayra app'};const r=await MA.openSystemPage({page:'app_info',pkg:ap.pkg});return r&&r.ok?{status:'the page of "'+ap.name+'" is open; nothing is removed yet',say:'Tell him: he presses Uninstall there himself. You never press it.'}:{error:'its page could not be opened'}}
+    if(n==='phone_notifications'&&/open/.test(act))return await notifOpen(a);
+    /* a contact by name: one sure person, or a question */
+    if(/^(call_contact|send_sms|open_whatsapp|whatsapp_voice)$/.test(n)&&a.contact&&!a.number&&!(typeof VN!=='undefined'&&VN.phase)&&!/^[+\d][\d\s-]{6,}$/.test(String(a.contact))){if(NATIVE)try{await ensurePB(8000)}catch(e){}const w=nmWho([a.contact,a.name_urdu,a.name_roman]),ex=w.same.filter(x=>x.s===2),S=ex.length?ex:w.same;
+      const say=x=>({name:x.c.n,ends_with:String(x.c.p||'').slice(-4)}),nums=new Set(S.map(x=>String(x.c.p||'').replace(/\D/g,'').slice(-9)));
+      const said=String(heardRecent(25000)||'').split(/\s+/),f1=x=>nmWords(x.c.n)[0]||'',alt=S.length&&w.like.find(x=>said.some(h=>nmWord(h,f1(x))>=.97)&&!said.some(h=>nmWord(h,f1(S[0]))>=.97));
+      if(alt||nums.size>1&&n!=='whatsapp_voice'){const L=alt?[S[0],alt]:S;dbg('names: «'+a.contact+'» fits '+L.length+' — asked');return{status:'ask_user',choices:L.slice(0,6).map(say),message:'Nothing was done yet. More than one saved person fits "'+a.contact+'". Ask him in one short line which one, then call again with contact = that exact saved name'+(ex.length>1?' and number = the full number':'')+'.'}}
+      if(!S.length&&w.like.length){dbg('names: «'+a.contact+'» is not saved, only look-alikes: '+w.like.slice(0,4).map(x=>x.c.n).join(', '));return{status:'ask_user',not_saved:a.contact,choices:w.like.slice(0,5).map(say),message:'Nothing was done. "'+a.contact+'" is NOT saved; these only sound near. Ask him if he means one of them; never take one yourself.'}}
+      if(S.length)a=Object.assign({},a,{contact:S[0].c.n})}
+    /* no tap on a place from before he moved the screen */
+    if(!F8.deep&&/^(ui_tap_at|ui_double_tap|tap_and_type)$/.test(n)&&EYES.moved&&EYES.moved.at!==F8.stale&&Date.now()-EYES.moved.at<2000){F8.stale=EYES.moved.at;SCR.force=true;dbg('stale: he had just moved the screen — not tapped, she looks again');return{error:'not tapped: he moved the screen himself a moment ago, that place belongs to the old picture',next:'Look at the newest picture (or read_screen) and do the step that fits what is there NOW.'}}
+  }catch(e){dbg('final8: '+String(e&&e.message||e).slice(0,140));F8.pass=false;if(/^(chat_manage|post_action|my_comment|delete_note|forget_lesson|remove_app)$/.test(n))return{error:'that did not work: '+String(e&&e.message||e).slice(0,80)}}
+  const go=async()=>{F8.deep++;try{return await _toolF8.call(this,n,a)}finally{F8.deep--}};if(!F8_PHONE.test(n)||SH.inner||F8.deep)return await go();   /* only what SHE calls is counted, not the steps inside a tool */
+  const k=n+JSON.stringify(a,(q,v)=>q==='confirmed'?undefined:v),now=Date.now(),R=F8.rep[k];
+  if(R&&(now-R.at>60000||f8Spoke()>R.at))delete F8.rep[k];else if(R&&R.n>=2){dbg('no blind repeat: '+n+' failed twice the same way — not done again');return{error:'STOP: exactly this step already failed twice ('+R.e+'). It was not tried again.',next:'Read the screen. If another way clearly fits, take it once; otherwise tell him in one honest line what does not work.'}}
+  const typed=n==='ui_send'||n==='ui_click'?(SH.typed&&now-SH.typed.t<180000?SH.typed.x:''):'';
+  const r=await go();
+  try{if(r&&r.error&&!/ask_user/.test(String(r.status||''))){const q=F8.rep[k]=F8.rep[k]||{n:0};q.n++;q.at=Date.now();q.e=String(r.error).slice(0,70);if(q.n>=2&&r.retry_note)delete r.retry_note}else delete F8.rep[k];
+    if(typed&&r&&/checked/.test(String(r.status||''))){const f=await shFront(await maOk());F8.own.push({x:typed,app:f,at:Date.now()});F8.own=F8.own.slice(-20)}}catch(e){}
+  return r};
+/* the chat opener asks about look-alikes */
+const _shOpenF8=shOpenChat;
+shOpenChat=async function(MA,a){const names=[a.name,a.contact,a.name_urdu,a.name_roman].filter(Boolean);if(names.length){const m=await getMap(MA);if(/whatsapp/.test(m.app||'')&&shIsList(m)){const f=await shFind(MA,m,names,0);if(f.like){const w=nmWho(names);if(!w.same.length)return{status:'ask_user',error:'no chat has exactly this name, nothing was opened',choices:f.like.map(shSay),message:'These only sound near. Ask him in one short line if he means one of them, then call again with n.'}}}}return _shOpenF8.apply(this,arguments)};
+/* ---- 5 the voice: marks for words that can be read in two ways (only when the line goes out in Urdu letters) ---- */
+const F8_VOW=[[/(^|\s)(کے|تیرے|میرے|تمہارے|ان کے)\s+بن(?=\s|[،۔.!?؟]|$)/g,'$1$2 بِن'],[/(^|\s)بن(?=\s+(تیرے|تمہارے|میرے|کہے|بتائے|سوچے|دیکھے|مانگے))/g,'$1بِن'],[/(^|\s)بن(?=\s+(گ|جا|رہ|کر|سک|چک|بن))/g,'$1بَن'],[/(^|\s)(دل|دلوں)(?=\s|[،۔.!?؟]|$)/g,(m,a,w)=>a+w.replace('دل','دِل')],[/(^|\s)(تم)(?=\s|[،۔.!?؟]|$)/g,'$1تُم'],[/(^|\s)(مجھ|تجھ)(?=ے|\s|[،۔.!?؟]|$)/g,(m,a,w)=>a+(w==='مجھ'?'مُجھ':'تُجھ')],[/(^|\s)کچھ(?=\s|[،۔.!?؟]|$)/g,'$1کُچھ'],[/(^|\s)(سن)(?=(\s|[،۔.!?؟]|$|و|تے|تی|تا))/g,'$1سُن'],[/(^|\s)چپ(?=\s|[،۔.!?؟]|$)/g,'$1چُپ'],[/(^|\s)دن(?=\s|[،۔.!?؟]|$)/g,'$1دِن'],
+  [/(^|\s)حسن(?=\s+(بھائی|صاحب|نے|کو|علی|رضا|خان|سے\s*بات))/g,'$1حَسَن'],[/(^|\s)حسین(?=\s+(بھائی|صاحب|نے|کو|علی|رضا|خان|سے\s*بات))/g,'$1حُسَین'],[/(^|\s)حسین(?=\s+(چہر|آنکھ|لڑک|رات|شام|پل|منظر|خواب|لگ|ہو))/g,'$1حَسِین'],[/(^|\s)اکرم(?=\s|[،۔.!?؟]|$)/g,'$1اَکرَم'],[/(^|\s)اکرام(?=\s|[،۔.!?؟]|$)/g,'$1اِکرام'],[/(^|\s)اسلم(?=\s|[،۔.!?؟]|$)/g,'$1اَسلَم'],[/(^|\s)عمر(?=\s+(بھائی|صاحب|نے|کو\s*(کال|میسج)))/g,'$1عُمَر']];
+function f8Vow(t){if(!/[\u0600-\u06FF]/.test(t)||/[\u0900-\u097F]/.test(t)||elHoly(t))return t;let o=t;for(const [a,b] of F8_VOW)o=o.replace(a,b);return o}
+const _elReadyF8=elReady;
+elReady=async function(text){const r=await _elReadyF8.apply(this,arguments);try{return f8Vow(r)}catch(e){return r}};
+/* ---- her tools and rules ---- */
+try{const D=TOOLS[0].functionDeclarations,g=k=>D.find(x=>x.name===k),S={type:'STRING'},B={type:'BOOLEAN'},N={type:'NUMBER'},O=(p,r)=>({type:'OBJECT',properties:p,...(r?{required:r}:{})});
+  D.push({name:'chat_manage',description:'A whole WhatsApp chat in the list: action = pin / unpin, archive / unarchive, mute / unmute, read / unread. name (+ name_urdu, name_roman) or n = its place (1 = top); without a name the chat that is open. Only when he asks for it.',parameters:O({action:S,name:S,name_urdu:S,name_roman:S,n:N,account:S},['action'])},
+   {name:'post_action',description:'The post, video or profile that is open on the screen (TikTok, YouTube, Instagram, Facebook): action = like / unlike, follow / unfollow (also subscribe / unsubscribe), save / unsave. It looks first whether it is already so, and checks afterwards. Use this, not ui_click, for these.',parameters:O({action:S,confirmed:B},['action'])},
+   {name:'my_comment',description:'Delete HIS OWN comment on a post (the opposite of commenting). The comments must be open. text = a few words of it; empty = the last one you sent for him.',parameters:O({text:S,confirmed:B})},
+   {name:'delete_note',description:'Delete ONE saved note (the opposite of save_note): text = some words of it, or n; empty = the last one.',parameters:O({text:S,n:N})},
+   {name:'forget_lesson',description:'Forget one thing you learned about an app or a trained lesson (the opposite of remember_ui / self_learn / train_mayra).',parameters:O({text:S,app:S,all:B})},
+   {name:'remove_app',description:'Opens the page of an installed app where HE can press Uninstall (the opposite of install_app). You never uninstall yourself.',parameters:O({name:S},['name'])});
+  let d=g('chat_message');if(d){d.description+=' Also action=unreact (takes his reaction off again) and action=edit (corrects his own sent text: message = the new words). delete and forward ask him once first (confirmed).';d.parameters.properties.confirmed=B;const p=d.parameters.properties.action;if(p&&p.enum)['unreact','edit'].forEach(x=>{if(!p.enum.includes(x))p.enum.push(x)})}
+  d=g('prayer_times');if(d){d.description+=' stop=true turns the prayer reminders off again.';d.parameters.properties.stop=B}
+  d=g('phone_notifications');if(d){d.description+=' action=open opens one (app and / or title = who it is from).';Object.assign(d.parameters.properties,{action:S,title:S,text:S})}
+  ['call_contact','send_sms','open_whatsapp','whatsapp_voice'].forEach(k=>{d=g(k);if(d&&d.parameters)Object.assign(d.parameters.properties,{name_urdu:{type:'STRING',description:'the same name in Urdu letters, exactly as he said it'}})})}catch(e){dbg('final8 tools: '+e)}
+const _sxF8=sysExtra;
+sysExtra=function(){const t=_sxF8.apply(this,arguments);
+  return t+'\nNAMES AND ROMAN URDU (wins over older lines): 1) The vowels (zer, zabar, pesh) make the name: Hasan حسن is not Hussain حسین, Akram اکرم is not Ikram اکرام, Aslam اسلم is not Islam اسلام, Salman سلمان is not Suleman سلیمان, Rashid راشد is not Rasheed رشید. Pass the name to a tool exactly as you HEARD it, in Roman and in Urdu letters; if you are not sure which one you heard, ask "Hasan ya Hussain?". When a tool answers ask_user, ask that one short question; never pick by yourself. 2) Roman Urdu has no fixed spelling: read it by its sound AND its sense in the sentence. ban (بَن: ho jao / "ban gaya"), bin (بِن: without, "tere bin"), ben (behen بہن or the English name Ben), kal کل, kul کُل, kam کم (little), kaam کام (work), dil دل, dal دال, mil مل, mel میل, sar سر (head), sur سُر (tune), sir (respect), bas بس (enough / bus), is اِس, us اُس, in اِن, un اُن, ka کا, kya / kia کیا, ke کے, keh کہہ, ki کی, main میں (I / in), mein میں, hai ہے, hain ہیں, ho ہو, hum ہم, ham ہم, suna سنا, sona سونا, pul پُل, pal پَل, gul گُل, mulk مُلک, malik مالک. "kia hal he", "kya haal hai", "kese ho", "kaise ho", "kya kr rhe ho" are the usual greetings and questions: answer them naturally. Never correct his spelling, never spell it back; ask only when two meanings are really possible. 3) Say every word with its right vowels in clear Pakistani Urdu: دِل، تُم، مُجھے، کُچھ، حَسَن، حُسَین.'
+   +(()=>{try{if($('mode').value==='te')return''}catch(e){}return'\nUNDO AND ASK: what you did you can take back: comment → my_comment, like / follow / save → post_action un…, reaction → chat_message unreact, sent message → chat_message edit or delete, pin / archive / mute → chat_manage un…, voice → pause_voice, note → delete_note, reminder → prayer_times stop, alarm → cancel_alarm. When he says "wapas karo / hata do / undo", take the opposite of the last thing you did. Deleting, forwarding, unfollowing: the tool lets you ask ONE short question; do it only after his yes.'})()};
+/* ==== /FINAL8 ==== */
 /* ==== UPDATE AWARENESS (2026-12-18): Mayra knows when a new version is out. The updater already checks GitHub (8 s after start,
    every 10 min); this tool reads what it found. Asked "naya update aaya?", she checks and tells the truth, and opens the
    update window (Software Update) on his yes. ==== */
