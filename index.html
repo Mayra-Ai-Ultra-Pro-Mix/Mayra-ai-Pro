@@ -3021,7 +3021,7 @@ function bgBarge(spk){
     return true;
   }
   // normal mode: silence her at once; the server confirms (interrupted) and the audio is cleared
-  BG.duck=true;try{if(outG&&ctx)outG.gain.setTargetAtTime(+$('vol').value*0.9,ctx.currentTime,0.05)}catch(e){}   /* (2026-12-10) he heard her volume drop on every noise: barely any dip now */   /* (2026-12-08) softer, not silent: noise does not cut her words */
+  BG.duck=true;   /* (2026-12-26) her volume is not touched by a sound any more */   /* (2026-12-10) he heard her volume drop on every noise: barely any dip now */   /* (2026-12-08) softer, not silent: noise does not cut her words */
   clearTimeout(BG.dt);BG.dt=setTimeout(bgUnduck,1700);
   return false;
 }
@@ -3043,7 +3043,7 @@ onMic=function(f){
 };
 // the words the user said arrived: if she was silenced for them, clear her audio for good
 const _cvcB=checkVoiceCommand;
-checkVoiceCommand=function(tx){if(BG.duck&&String(tx||'').trim()){BG.self=true;try{flush()}finally{BG.self=false}bgUnduck()}return _cvcB.apply(this,arguments)};
+checkVoiceCommand=function(tx){if(BG.duck&&String(tx||'').trim()&&!cmHers(tx)){BG.self=true;try{flush()}finally{BG.self=false}bgUnduck()}return _cvcB.apply(this,arguments)};
 
 /* ---- 2) screen sharing: Mayra always knows if it is on, and turns it on herself ---- */
 const SCR={starting:false,auto:false,lastAsk:0,lastUi:0,force:false,noted:null};
@@ -4756,7 +4756,7 @@ onMic=function(f){
         MG.buf.push(f);if(MG.buf.length>14)MG.buf.shift();
         if(MG.hot>=((window.__singing&&window.__singing())?1.0:(soft?0.4:0.34))){
           MG.open=true;MG.hot=0;MG.held=0;dbg('mic: the user is talking over her, passing it on');
-          const b=MG.buf.splice(0);b.forEach(x=>{try{_onMicG(x)}catch(e){}});try{if(!A11M.on&&!hvOff())hvStop('his voice over her (normal mic)')}catch(e){}return;
+          const b=MG.buf.splice(0);b.forEach(x=>{try{_onMicG(x)}catch(e){}});return;
         }
         if(MG.noise>3&&Date.now()-MG.lastLog>20000){MG.lastLog=Date.now();MG.noise=0;dbg('mic: a noise (not a voice) while she spoke was ignored')}
         if(MG.hot===0&&MG.held>0){if(Date.now()-MG.lastLog>20000){MG.lastLog=Date.now();dbg('mic: a short sound while she spoke was kept from cutting her off')}MG.held=0}
@@ -10782,9 +10782,8 @@ try{const d=TOOLS[0].functionDeclarations.find(f=>f.name==='ai_photo');if(d)d.de
    No words (it was her own echo, a horn, a beep) → her sentence plays to the end instead of being cut. ==== */
 const IH={at:0,n:0};
 function ihHold(){try{if(!ctx||!(nodes.length>0&&next>ctx.currentTime+0.3))return false;
-  if(Date.now()-(BG.last||0)<3000||(typeof HV!=='undefined'&&Date.now()-HV.noteAt<1500)||Date.now()-(EG.last||0)<3000||(typeof micLvl==='number'&&micLvl>0.25)||(EG.hot||0)>0.05||(typeof A11M!=='undefined'&&(A11M.hot||0)>0.05))return false;   /* (2026-12-09 b) the phone heard him (or a voice is building up): stop at once */
+  /* (2026-12-26 13:03) a sound is never proof that it is him (nine false stops in 90 s): she always waits for his WORDS now */
   IH.at=Date.now();IH.n++;dbg('barge: Gemini stopped her, but no words from him yet — her voice goes on until his words come');
-  const t0=IH.at;const iv=setInterval(function(){try{if(IH.at!==t0){clearInterval(iv);return}if((BG.last||0)>t0||(EG.last||0)>t0||(typeof micLvl==='number'&&micLvl>0.25)){clearInterval(iv);IH.at=0;dbg('barge: the phone heard him now — she stops');flush()}}catch(e){clearInterval(iv)}},120);setTimeout(function(){clearInterval(iv)},1600);
   setTimeout(function(){if(IH.at&&Date.now()-IH.at>=1400){IH.at=0;dbg('barge: no words came — it was not him, her sentence went on')}},1500);
   return true}catch(e){return false}}
 const _capIH=cap;
@@ -12669,17 +12668,13 @@ sysExtra=function(){return _bgtSx.apply(this,arguments)
    (d) YouTube: the video's duration ("4 minutes") was taken as its title. */
 const LS={hot2:0,drop:false,dropAt:0,n:0};
 egDuck=function(){try{BG.duck=true;LS.hot2=0;LS.deep=false;EG.open=Math.max(EG.open||0,Date.now()+2400);
-  if(outG&&ctx)outG.gain.setTargetAtTime(+$('vol').value*0.9,ctx.currentTime,0.08);   /* a short noise: only a small dip (as before) */
   clearTimeout(BG.dt);BG.dt=setTimeout(function(){EG.open=0;bgUnduck()},2400)}catch(e){}};
 function lsHear(f){try{if(!f||!f.length||!ctx||LS.drop)return;if(!(nodes.length>0&&next>ctx.currentTime+0.15))return;
   let en=0;for(let i=0;i<f.length;i+=8)en+=f[i]*f[i];const lv=Math.min(1,Math.sqrt(en/(f.length/8))*7),sec=f.length/ctx.sampleRate;
   const thr2=LS.deep?Math.max(0.4,(A11M.eAvg==null?0.3:A11M.eAvg)*2.2):Math.max(0.5,(A11M.eAvg==null?0.3:A11M.eAvg)*3);
   if(lv>thr2&&!echoLikely())LS.hot2+=sec;else LS.hot2=Math.max(0,LS.hot2-sec*0.5);   /* (2026-12-16) echo of her own voice never stops her */
-  if(!LS.deep&&LS.hot2>=0.45){LS.deep=true;EG.open=Math.max(EG.open,Date.now()+2000);clearTimeout(BG.dt);BG.dt=setTimeout(function(){EG.open=0;bgUnduck()},2000);
-    try{outG.gain.setTargetAtTime(+$('vol').value*0.35,ctx.currentTime,0.06)}catch(e){}dbg('barge: he is still talking — her voice goes low so Gemini hears him')}
-  if(LS.hot2>=1.0){LS.hot2=0;LS.drop=typeof HV!=='undefined'?HV.gen:true;LS.dropAt=Date.now();LS.n++;
-    dbg('barge: he kept talking over her lowered voice — she stops herself (Gemini had not stopped her)');
-    BG.self=true;try{flush()}finally{BG.self=false}bgUnduck();EG.open=Date.now()+2500}}catch(e){}}
+  if(LS.hot2>=0.45){LS.hot2=0;EG.open=Math.max(EG.open,Date.now()+2000)}   /* he may be talking: Gemini listens on. Her voice is neither lowered nor stopped by a sound (2026-12-26 13:03) */
+}catch(e){}}
 const _lsPlay=play;
 play=function(u){if(LS.drop){if(Date.now()-LS.dropAt<12000)return;LS.drop=false}return _lsPlay.apply(this,arguments)};
 const _lsFlush=flush;
@@ -13677,7 +13672,7 @@ cap=function(role,text){try{
     if(role==='Mayra'){SW.her.push({t:Date.now(),x:String(text||'')});if(SW.her.length>80)SW.her.shift()}
     else if(role==='You'){const now=Date.now();if(now-SW.uttAt>2500)SW.utt='';SW.uttAt=now;SW.utt=(SW.utt+' '+String(text||'')).trim();
       const u=swNorm(SW.utt);
-      if(u&&swSpeaking()&&!SW.drop&&!swIsEcho(u)){
+      if(u&&swSpeaking()&&!SW.drop&&!swIsEcho(u)&&!cmHers(u)){
         if(swIsStop(u))swStop('he said "'+u.slice(0,30)+'"');
         else if(SW.held&&now-SW.held<8000&&u.replace(/\s/g,'').length>=2)swStop('his words came after Gemini had stopped her');
         else if(u.replace(/\s/g,'').length>=2&&typeof HV!=='undefined'&&(now-HV.seen<3500||now-(MG.lastLoud||0)<3500)&&!hvOff()&&!cmHers(u))hvStop('his words while she spoke')}}
@@ -14658,7 +14653,6 @@ function aeMsg(ev){const m=ev.data;try{
         if(hv&&(!AE.open||!AE.mg)){MG.buf.length=0;MG.open=true;AE.mg=true;AE.open=Math.max(AE.open||0,Date.now()+1200);if(Date.now()-(AE.openLog||0)>20000){AE.openLog=Date.now();dbg('echo guard: his voice over her — passed on to Gemini at once')}
           const q=AE.pb.splice(0);q.forEach(function(x){try{_onMicAE.call(null,x)}catch(z){}})}
         if(hv)AE.open=Math.max(AE.open,Date.now()+1200);
-        hvCheck(d,e,m.i,hv);
         if(!AE.open&&AE.hot>=0.18){AE.open=Date.now()+1200;AE.nOpen=(AE.nOpen||0)+1;if(Date.now()-(AE.openLog||0)>20000){AE.openLog=Date.now();dbg('echo guard: his voice over her — passed on to Gemini')}
           const q=AE.pb.splice(0);q.forEach(function(x){try{_onMicAE.call(null,x)}catch(z){}})}
         if(AE.open){if(loud)AE.open=Date.now()+700;try{_onMicAE.call(null,g)}catch(e2){}return}
@@ -15799,8 +15793,9 @@ sysExtra=function(){const t=_sxELS.apply(this,arguments);try{if($('mode').value=
    point — only Gemini could, and Gemini has often finished its reply while the ElevenLabs voice is still speaking, so it never did;
    (2) behind the shield a second, older gate asked for a LOUD voice before anything went to Gemini (~2 s; a soft voice never);
    (3) after a stop her next answer could be thrown away with the old one.
-   Now the phone itself decides: a human voice that is clearly not the leftover of hers → she stops at once (about 0.4 s), a shorter
-   word → her voice dips and it goes to Gemini at once, whose words stop her. If it was only a noise, she goes on from there. ==== */
+   (2026-12-26 13:03) First the phone itself stopped her on a voice-like sound: on his phone that gave nine false stops in 90 s, and a
+   "go on" note after each made her say the same line again and again. Now a sound only opens the way to Gemini; she stops when his WORDS
+   come (or when Gemini starts a new answer to him). No sound can stop her, lower her, or make her repeat. ==== */
 const HV={win:[],fl:[],seen:0,stopAt:0,noteAt:0,dip:0,gen:false,modelAt:0,rec:0,n:0,DIP:.22,STOP:.26};
 function hvOff(){try{return !live||(typeof VN!=='undefined'&&VN.phase)||(typeof VNT!=='undefined'&&VNT.active)||AD.paused||GB.on||TSP.on||Date.now()<(window.__psGreetGuard||0)}catch(e){return !live}}
 /* how much a piece sounds like a voice (it repeats itself 80-400 times a second): 0 … 1 */
@@ -15819,18 +15814,15 @@ function hvHear(d,e){if(hvOff()){HV.win=[];return 0}
   if(sum>=.1)HV.seen=now;if(w>0)HV.le=HV.le?HV.le*.7+e*.3:e;
   if(sum>=HV.STOP*k)return 2;return sum>=HV.DIP*k?1:0}
 function hvStop(why){if(Date.now()-HV.stopAt<700||!swSpeaking())return false;HV.stopAt=Date.now();HV.n++;HV.win=[];
-  let at='';try{at=(EL.active&&EL.jobs[0]&&EL.jobs[0].text)||SW.her.map(x=>x.x).join('')}catch(e){}HV.at=String(at||'').slice(-160);
-  BG.last=Date.now();swStop(why);try{bgUnduck()}catch(e){}hvRecover();return true}
-/* a cough, the TV, a horn: no words of his came and Gemini has nothing to answer → she goes on from where she was */
-function hvRecover(){clearTimeout(HV.rec);const t0=HV.stopAt;HV.rec=setTimeout(function(){try{
-    if(!live||HV.stopAt!==t0||swSpeaking()||(QW.userAt||0)>t0||HV.modelAt>t0||Date.now()-HV.seen<1200||hvOff())return;
-    dbg('barge: no words came after the stop — it was a noise, she goes on');
-    send({realtimeInput:{text:'[App note, not from the user: you stopped because of a noise; he did not say anything. Go on naturally from where your voice stopped'+(HV.at?' (about here: «'+HV.at+'»)':'')+', without starting again and without mentioning this note.]'}})}catch(e){}},4500)}
+  BG.last=Date.now();swStop(why);try{bgUnduck()}catch(e){}return true}
 /* is Gemini still sending the reply she was speaking? Only then the rest of it must be thrown away after a stop. */
 const _handleHV=handle;
 handle=async function(d){try{const t=typeof d==='string'?d:(d instanceof Blob?await d.text():new TextDecoder().decode(d));d=t;
     if(t.indexOf('serverContent')>=0){if(/"(modelTurn|outputTranscription)"/.test(t)){HV.gen=true;if(!(SW.drop||LS.drop))HV.modelAt=Date.now()}
-      if(/"(generationComplete|turnComplete|interrupted)"\s*:\s*true/.test(t))HV.gen=false}}catch(e){}
+      if(/"(generationComplete|turnComplete|interrupted)"\s*:\s*true/.test(t))HV.gen=false;
+      /* Gemini was stopped, her old voice went on — and now a new answer comes: the old one ends here, but only if he really said words */
+      if(HV.intr&&/"(modelTurn|outputTranscription)"/.test(t)){const him=RC5.him&&RC5.him.t>HV.intr-4000;HV.intr=0;if(him&&swSpeaking()){dbg('barge: her new answer is here — the old one ends');flush()}}
+      if(/"interrupted"\s*:\s*true/.test(t)){const x=await _handleHV.call(this,d);HV.intr=swSpeaking()?Date.now():0;return x}}}catch(e){}
   return _handleHV.call(this,d)};
 /* the developer face check (0.9 s of work each time) ran every 3 s even on a shared screen and held the mic up: on a shared screen now
    only every 15 s and never while someone speaks; with the camera it waits for a pause (at most 8 s) */
@@ -15851,7 +15843,7 @@ dfFeed=function(b64){try{const now=Date.now();if(live&&!DF.greeted&&!camStream&&
    C — on the phone mic (B, or Both Speakers on) her leftover can sound like him: she never stops on a sound alone. She gets quiet for a
        moment: her own echo gets quiet with her, his voice does not. Words that are only her own last words are not taken as his. ==== */
 try{localStorage.removeItem('mayra_mic_deaf')}catch(e){}
-const CMIC={K:'mayra_callmic',clean:null,lv:[],fl:[],win:[],pre:[],clk:0,open:0,kept:false,alive:0,zero:0,bgWeb:false,an:null,buf:null,since:0,ret:0,noTwo:false,said:''};
+const CMIC={raw:[],ec:false,K:'mayra_callmic',clean:null,lv:[],fl:[],win:[],pre:[],clk:0,open:0,kept:false,alive:0,zero:0,bgWeb:false,an:null,buf:null,since:0,ret:0,noTwo:false,said:''};
 try{if(localStorage.getItem(CMIC.K)==='1')CMIC.clean=true}catch(e){}
 function cmLive(){try{return !!(stream&&stream.getAudioTracks().some(t=>t.readyState==='live'))}catch(e){return false}}
 function cmSay(k,t){if(CMIC.said!==k){CMIC.said=k;dbg(t)}}
@@ -15859,19 +15851,28 @@ function cmSay(k,t){if(CMIC.said!==k){CMIC.said=k;dbg(t)}}
 function cmMeasure(r){if(!(outNow()>.02)||!swSpeaking())return;CMIC.lv.push(r);if(CMIC.lv.length>220)CMIC.lv.shift();if(CMIC.lv.length<24||CMIC.lv.length%8)return;
   const q=CMIC.lv.slice().sort((a,b)=>a-b)[Math.floor(CMIC.lv.length*.3)];
   if(q<.0012){if(CMIC.clean!==true){CMIC.clean=true;try{localStorage.setItem(CMIC.K,'1')}catch(e){}}cmSay('clean','mic: the phone itself takes her voice out (call mode) — any voice in the mic now is him')}
-  else if(q>.004&&CMIC.clean!==false){CMIC.clean=false;try{localStorage.removeItem(CMIC.K)}catch(e){}cmSay('echo','mic: this phone lets her voice into the call mic — the echo shield works here')}}
+  else if(q>.02&&CMIC.clean!==false){CMIC.clean=false;try{localStorage.removeItem(CMIC.K)}catch(e){}cmSay('echo','mic: this phone lets her voice into the call mic — the echo shield works here')}}
 const _onMicCM=onMic;
 function cmDown(f){const R=ctx.sampleRate/16000,n=Math.floor(f.length/R),o=new Float32Array(n);for(let i=0;i<n;i++){const a=Math.floor(i*R),b=Math.max(a+1,Math.floor((i+1)*R));let s=0;for(let k=a;k<b;k++)s+=f[k];o[i]=s/(b-a)}return o}
 function cmPass(f){f.__ae=true;return _onMicCM.call(window,f)}
-function cmGate(f,e){const now=Date.now(),dur=f.length/ctx.sampleRate;
+function cmGate(f,e){const now=Date.now(),dur=f.length/ctx.sampleRate;CMIC.raw.push([performance.now(),Math.sqrt(e)]);if(CMIC.raw.length>120)CMIC.raw.shift();
   if(!swSpeaking()){const s=CMIC.win.reduce((a,x)=>a+x[1],0);if(CMIC.pre.length&&!(CMIC.open>now)&&s>=.04)CMIC.pre.forEach(x=>cmPass(x));CMIC.pre=[];CMIC.win=[];CMIC.open=0;return cmPass(f)}
   CMIC.fl.push(e);if(CMIC.fl.length>150)CMIC.fl.shift();const q=CMIC.fl.length>20?Math.min(1e-5,CMIC.fl.slice().sort((a,b)=>a-b)[Math.floor(CMIC.fl.length*.5)]):0;let w=0;
-  if(e>Math.max(2.5e-6,q*12)){w=Math.min(1,Math.max(0,(hvVoiced(cmDown(f))-.55)/.25));if(e>1e-4)w=Math.max(w,.5)}
-  CMIC.clk+=dur;CMIC.win.push([CMIC.clk,dur*w]);while(CMIC.win.length&&CMIC.clk-CMIC.win[0][0]>=.45)CMIC.win.shift();const sum=CMIC.win.reduce((a,x)=>a+x[1],0),k=(window.__singing&&window.__singing())?1.4:1;
-  if(sum>=.08*k){HV.seen=now;HV.noteAt=now;if(!(CMIC.open>now)){if(now-(CMIC.logAt||0)>20000){CMIC.logAt=now;dbg('mic: his voice over her — to Gemini at once')}MG.buf.length=0;MG.open=true;CMIC.open=now+1200;const p=CMIC.pre.splice(0);p.forEach(x=>cmPass(x))}else CMIC.open=now+1200}
-  if(sum>=.2*k&&!hvOff()){MG.open=true;hvStop('his voice over her (call mic)');MG.open=true;return cmPass(f)}
+  /* while some of her own sound leaks into the mic, only what is clearly louder than that leak can be him */
+  const lk=cmEcho()&&CMIC.fl.length>20?CMIC.fl.slice().sort((a,b)=>a-b)[Math.floor(CMIC.fl.length*.85)]*2:0;
+  if(e>Math.max(q<1e-8?2.5e-5:5e-5,q*12,lk)){w=Math.min(1,Math.max(0,(hvVoiced(cmDown(f))-.55)/.25));if(e>6e-4)w=Math.max(w,.5)}
+  CMIC.clk+=dur;CMIC.win.push([CMIC.clk,dur*w]);while(CMIC.win.length&&CMIC.clk-CMIC.win[0][0]>=.5)CMIC.win.shift();const sum=CMIC.win.reduce((a,x)=>a+x[1],0);
+  /* loud, voice-like and lasting: it goes to Gemini with the half second before it. If the mic follows her own sound it must last longer.
+     Nothing is stopped here: only his words stop her. */
+  const need=((window.__singing&&window.__singing())?.32:.18)*(CMIC.ec?1.6:1);
+  if(sum>=need){HV.seen=now;if(!(CMIC.open>now)){if(now-(CMIC.logAt||0)>20000){CMIC.logAt=now;dbg('mic: a voice over her — Gemini listens (she stops when his words come)')}MG.buf.length=0;MG.open=true;CMIC.open=now+800;const p=CMIC.pre.splice(0);p.forEach(x=>cmPass(x))}else CMIC.open=now+800}
   if(CMIC.open>now){MG.open=true;return cmPass(f)}
-  CMIC.pre.push(f);if(CMIC.pre.length>9)CMIC.pre.shift();MG.open=false;MG.hot=0;const r=cmPass(new Float32Array(f.length));MG.buf.length=0;return r}
+  CMIC.pre.push(f);if(CMIC.pre.length>12)CMIC.pre.shift();MG.open=false;MG.hot=0;const r=cmPass(new Float32Array(f.length));MG.buf.length=0;return r}
+/* does the raw mic rise and fall with her own sound (0-900 ms later)? Compared over the last 2.5 s, before any gate */
+function cmEcho(){try{const n=performance.now();if(n-(CMIC.ecAt||0)<200)return CMIC.ec;CMIC.ecAt=n;const M=CMIC.raw.filter(x=>x[0]>n-2500);if(M.length<20)return CMIC.ec=false;let best=-1;
+    for(let L=0;L<=900;L+=30){let c=0,sa=0,sb=0,aa=0,bb=0,ab=0;for(const x of M){const q=adgAt(x[0]-L);if(!q||q.p<=.002)continue;const a=Math.log(x[1]+3e-4),b=Math.log(q.pr+3e-3);c++;sa+=a;sb+=b;aa+=a*a;bb+=b*b;ab+=a*b}
+      if(c<16)continue;const va=aa/c-(sa/c)**2,vb=bb/c-(sb/c)**2;if(va<.02||vb<.02)continue;const r=(ab/c-sa*sb/c/c)/Math.sqrt(va*vb);if(r>best)best=r}
+    CMIC.corr=best;return CMIC.ec=best>=.55}catch(e){return false}}
 onMic=function(f){try{if(live&&ctx&&f&&f.length&&!f.__ae&&!A11M.on&&!VN.phase&&!VN.micOff&&!VNT.active&&!AD.paused&&!mediaBusy){
       let s=0,c=0;for(let i=0;i<f.length;i+=2){s+=f[i]*f[i];c++}const e=s/c;if(!MUTE.on)cmMeasure(Math.sqrt(e));if(CMIC.clean===true)return cmGate(f,e)}}catch(x){}
   return _onMicCM.apply(this,arguments)};
@@ -15892,16 +15893,12 @@ setInterval(async function(){try{if(!live||!ctx){CMIC.kept=false;CMIC.bgWeb=fals
     else if(CMIC.bgWeb&&other&&!A11M.on){if(!CMIC.z){CMIC.z=ctx.createAnalyser();CMIC.z.fftSize=2048;CMIC.zs=null}if(CMIC.zs!==src){CMIC.zs=src;src.connect(CMIC.z)}
       const b=CMIC.buf||(CMIC.buf=new Float32Array(2048));CMIC.z.getFloatTimeDomainData(b);let nz=0;for(let i=0;i<b.length;i+=4)if(b[i]!==0)nz++;
       if(nz)CMIC.zero=0;else if(!swSpeaking())CMIC.zero++;if(CMIC.zero>30){CMIC.bgWeb=false;CMIC.zero=0;dbg('mic: Android has silenced the call mic behind this app — the phone mic listens')}}}catch(e){}},100);
-/* C — her own last words written as his (phone mic only) */
-function cmHers(t){try{if(!A11M.on||A11M.hs)return false;const u=swNorm(t);if(swIsStop(u))return false;const w=ec8Raw(t);if(!w.length||w.length>5)return false;const now=Date.now(),her=new Set();EC8.her.forEach(x=>{if(now-x.t<20000)ec8Raw(x.text).forEach(y=>her.add(y))});return w.every(x=>her.has(x))}catch(e){return false}}
-/* "is that him or my own echo?": her voice goes down for a moment; after the time her sound needs to come back into the mic, look again */
-function hvCheck(d,e,i,hv){const t=i/16000,now=Date.now();
-  if(HV.ck){const c=HV.ck;if(t<c.from&&now-c.at<2500)return;
-    if(t>=c.from){const dur=d.length/16000;c.len+=dur;if(e>Math.max(1e-5,c.e*.2))c.sum+=dur*Math.min(1,Math.max(0,(hvVoiced(d)-.7)/.15))}
-    if(c.sum>=.14){HV.ck=null;hvStop('his voice over her')}else if(c.len>=.5||now-c.at>=2500||!swSpeaking()){HV.ck=null;HV.win=[];HV.rest=now+1200;clearTimeout(BG.dt);bgUnduck();if(now-(HV.ckLog||0)>15000){HV.ckLog=now;dbg('barge: it was her own echo, not him — she goes on')}}
-    return}
-  if(hv!==2||now<(HV.rest||0)||!swSpeaking())return;const n=ctx.currentTime;HV.ck={at:now,from:n+(AE.locked?AE.D/16000:.6)+.13,len:0,sum:0,e:HV.le||e};
-  try{BG.duck=true;clearTimeout(BG.dt);outG.gain.setTargetAtTime(+$('vol').value*.16,n,.025);BG.dt=setTimeout(bgUnduck,2600)}catch(x){}}
+/* C — her own last words, heard back and written as his. Phone mic: up to 5 words that she all just said. Call mic: 1-2 words, only while she
+   is speaking. "ruko / bas / suno …" are his, unless she herself said just that in the last 6 s. */
+function cmHers(t){try{if(A11M.on?A11M.hs:!ec8Near())return false;const u=swNorm(t),w=ec8Raw(t);if(!w.length||w.length>(A11M.on?5:2))return false;const now=Date.now(),win=swIsStop(u)?6000:20000,her=new Set();
+    EC8.her.forEach(x=>{if(now-x.t<win)ec8Raw(x.text).forEach(y=>her.add(y))});return w.every(x=>her.has(x))}catch(e){return false}}
+const _ec8JudgeCM=ec8Judge;
+ec8Judge=function(t){try{if(swIsStop(swNorm(t))&&!cmHers(t))return 'him'}catch(e){}return _ec8JudgeCM.apply(this,arguments)};   /* "ruko" is not held back for a second look */
 /* the recording: on the phone mic his voice (hers already taken out) goes into the video too */
 /* the recording: his voice came only from the normal mic, so on the phone mic he was missing in the video. Now his voice (with hers
    already taken out by the echo shield) goes into the recording there too — also while he is muted for her, as before. */
