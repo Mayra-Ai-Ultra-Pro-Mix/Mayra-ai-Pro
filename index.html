@@ -372,7 +372,7 @@ function play(u){
   const b=ctx.createBuffer(1,n,24000),d=b.getChannelData(0);
   for(let i=0;i<n;i++)d[i]=p[i]/32768;
   const s=ctx.createBufferSource();s.buffer=b;s.connect(an||ctx.destination);
-  next=Math.max(next,ctx.currentTime+.04);try{if(window.__turnSrc)window.__turnSrc.push({s:s,at:next,len:b.duration})}catch(e){}s.start(next);next+=b.duration;
+  next=Math.max(next,ctx.currentTime+.04);try{if(window.__turnSrc)window.__turnSrc.push({s:s,at:next,len:b.duration})}catch(e){}s.__at=next;s.start(next);next+=b.duration;
   nodes.push(s);s.onended=()=>{nodes=nodes.filter(x=>x!==s)};
 }
 function flush(){nodes.forEach(n=>{try{n.stop()}catch(e){}});nodes=[];next=ctx?ctx.currentTime:0}
@@ -872,7 +872,7 @@ async function tool0(n,a){
   if(n==='open_gallery')return await openGallery(a.kind);
   if(n==='set_alarm')return await setAlarm(a);
   return{error:'unknown tool'}}
-async function runTools(calls){const from=ws;toolsBusy++;try{const out=[];for(const c of calls){let r;try{r=await tool(c.name,c.args||{})}catch(e){r={error:String(e.message||e)}}out.push({id:c.id,name:c.name,response:r})}if(ws!==from){dbg('tool reply belonged to the old connection: not sent');return}dbg('tool response sent, hidden='+document.hidden);send({toolResponse:{functionResponses:out}})}finally{toolsBusy--}}
+async function runTools(calls){const from=ws;toolsBusy++;try{const out=[];for(const c of calls){let r;try{r=await heTool(c.name,c.args||{})}catch(e){r={error:String(e.message||e)}}out.push({id:c.id,name:c.name,response:r})}if(ws!==from){dbg('tool reply belonged to the old connection: not sent');return}dbg('tool response sent, hidden='+document.hidden);send({toolResponse:{functionResponses:out}})}finally{toolsBusy--}}
 const MONTH=30*864e5;
 function factKey(){const m=$('mode').value||'gf';try{const old=localStorage.getItem('mayra_facts');if(old!==null){Object.keys(MODES).filter(k=>k!=='te').forEach(k=>{if(localStorage.getItem('mayra_facts_'+k)===null)localStorage.setItem('mayra_facts_'+k,old)});localStorage.removeItem('mayra_facts')}}catch(e){}return 'mayra_facts_'+m}
 function mkey(m){return 'mayra_mem_'+(m||$('mode').value||'gf')}
@@ -12645,7 +12645,7 @@ tool=async function(n,a){a=a||{};
   if(n==='task_status')return bgtStatus();
   if(n==='task_control'){const T=BGT.cur;if(!T||T.done)return{ok:false,note:'No job is running now.'};T.cancel=true;dbg('task: he asked to stop — "'+T.label+'"');return{ok:true,stopped:T.label,note:'Stopping it now. Tell him in one short line.'}}
   const T0=BGT.cur;
-  if(T0&&!T0.done&&BGT_SCREEN.test(n)){
+  if(T0&&!T0.done&&!T0.soft&&BGT_SCREEN.test(n)){
     if(T0.cancel&&Date.now()-T0.start>0){/* a stopped job is ending: let the new action wait a moment */const w=Date.now();while(!T0.done&&Date.now()-w<4000)await zz(200)}
     if(!T0.done)return{busy:true,running:T0.label,note:'A phone job is using the screen right now ('+T0.label+'). Do not tap anything else. Wait for its result (it comes by itself), or call task_control stop if he wants to stop it. Tell him in one short line.'}}
   /* screen sharing on by itself when she goes into another app for a job */
@@ -13164,7 +13164,9 @@ async function ppRun(a){const act=String(a.action||'').toLowerCase();const MA=aw
     try{await MA.uiTapAt({x:b.x,y:b.y})}catch(x){}await zz(500);dbg(app+': replying to «'+short+'»');
     if(!a.message)return{status:'reply box ready',say:'Ask him what to send.'};
     return await tool(app==='Telegram'?'telegram_chat':'whatsapp_chat',{action:/text|likh|لکھ/.test(String(a.as||''))?'send_text':'send_voice',message:a.message})}
-  if(act==='delete'){const b=ppBtn(m,/^delete$|^delete message|ڈیلیٹ|حذف|मिटाएं|डिलीट|মুছুন|ডিলিট/i);if(!b){await back();return{error:'the Delete button did not appear'}}
+  if(act==='delete'){const DR=/^delete( selected)?( messages?)?$|^delete message|ڈیلیٹ|حذف|मिटाएं|डिलीट|মুছুন|ডিলিট/i,look=async()=>{const x=await getMap(MA);return ppBtn(x,DR)||((x.items||[]).find(z=>z.y<20&&/menuitem_delete|action_delete/i.test(z.id||''))||null)};let b=await shWait(look,2200);
+    if(!b){const x=await getMap(MA),mo=shSel(x)&&(x.items||[]).find(z=>z.tap&&z.y<15&&/^(more options|more|مزید|और विकल्प)$/i.test(String(z.desc||z.text||'').trim()));if(mo){try{await MA.uiTapAt({x:mo.x,y:mo.y})}catch(e){}b=await shWait(async()=>{const y=await getMap(MA);const q=(y.items||[]).find(z=>DR.test(String(z.desc||z.text||'').replace(ZW,'').trim()));return q||null},1500);if(!b)await back()}}
+    if(!b){const x=await getMap(MA);dbg('chat: no Delete button — on top are: '+(x.items||[]).filter(z=>z.y<15).map(z=>String(z.desc||z.text||z.id||'').slice(0,18)).filter(Boolean).slice(0,10).join(' | '));await back();return{error:'the Delete button did not appear'}}
     try{await MA.uiTapAt({x:b.x,y:b.y})}catch(x){}await zz(800);let d=await getMap(MA);const me=String(a.scope||'everyone')==='me';
     if(app==='WhatsApp'){const opt=ppBtn(d,me?/delete for me|میرے لیے|मेरे लिए|আমার জন্য/i:/delete for everyone|سب کے لیے|सभी के लिए|সবার জন্য/i);
       if(!opt){const c=ppBtn(d,/^cancel$|منسوخ|रद्द|বাতিল/i);if(c){try{await MA.uiTapAt({x:c.x,y:c.y})}catch(x){}}
@@ -15593,7 +15595,7 @@ flush=function(){try{if(EL.active||EL.jobs.length)elCancel()}catch(e){}return _f
 const _handleEL=handle;
 handle=async function(d){try{if(EL.active||elOn()){let t=typeof d==='string'?d:(d instanceof Blob?await d.text():new TextDecoder().decode(d));d=t;
     if(t.indexOf('serverContent')>=0){const m=JSON.parse(t),s=m.serverContent||{};
-      if(EL.active&&s.outputTranscription&&s.outputTranscription.text){{if((SW.drop&&Date.now()-SW.dropAt<12000)||LS.drop){}else if(!elsOn())elText(s.outputTranscription.text)}}   /* (2026-12-26) as Gemini wrote it: Hindi letters carry every short vowel; turned into Urdu letters they were lost. The chat still shows Urdu. */
+      if(EL.active&&s.outputTranscription&&s.outputTranscription.text){{if((SW.drop&&Date.now()-SW.dropAt<12000)||LS.drop){}else if(!elsOn()&&!elsLate())elText(s.outputTranscription.text)}}   /* (2026-12-26) as Gemini wrote it: Hindi letters carry every short vowel; turned into Urdu letters they were lost. The chat still shows Urdu. */
       if(EL.active&&(s.turnComplete||s.generationComplete)){const td=!!s.turnComplete;if(ELS.turn||elsOn())setTimeout(()=>{if(!elsTurnEnd(td))elCut(true)},0);else elCut(true);if(td){EL.n=0;EL.said=''}}}}}catch(e){}
   return _handleEL.call(this,d)};
 setInterval(function(){try{const want=!!(live&&elOn());
@@ -15778,13 +15780,13 @@ async function elsChange(pcm,job,ac){const s=elLoad(),wav=elsWav(pcm),path='/v1/
   const r=await H.request({url:EL_API+path,method:'POST',headers:{'xi-api-key':s.key,'Content-Type':'multipart/form-data'},data,dataType:'formData',responseType:'arraybuffer',connectTimeout:10000,readTimeout:40000});
   if(r.status<200||r.status>=300){const e=new Error('HTTP '+r.status);e.status=r.status;e.body=typeof r.data==='string'?r.data:JSON.stringify(r.data||'');throw e}job.chunks.push(unb64(String(r.data||'')))}
 function elsJob(pcm){const job={text:'♪',chunks:[],done:false,err:null,gen:EL.gen,song:true};EL.jobs.push(job);ELS.n++;EL.n=(EL.n||0)+1;ELS.last=Date.now();const sec=pcm.length/48000;
-  (async()=>{const ac=window.AbortController?new AbortController():null;if(ac)EL.curAbort.push(ac);const to=setTimeout(()=>{if(!job.chunks.length&&ac)ac.abort()},15000),t0=Date.now();
+  (async()=>{const ac=window.AbortController?new AbortController():null;if(ac)EL.curAbort.push(ac);const to=setTimeout(()=>{if(!job.chunks.length&&!job.got12&&ac)ac.abort()},15000),t0=Date.now();
     try{if(Date.now()<ELS.off)throw Object.assign(new Error('resting'),{rest:1});
       const go=async()=>{try{await elsChange(pcm,job,ac)}catch(e){if(e.status===404&&ELS.path==='voice-changer'&&!job.chunks.length&&job.gen===EL.gen&&!/voice_not_found|model/i.test(String(e.body||''))){ELS.path='speech-to-speech';await elsChange(pcm,job,ac)}else throw e}};
       try{await go()}catch(e){if(job.gen===EL.gen&&!job.chunks.length&&(e.status===400||e.status===422||e.status===404)&&ELS.model==='eleven_voice_changer_v2'&&!/quota|credits/i.test(String(e.body||''))){ELS.model='eleven_multilingual_sts_v2';dbg('elevenlabs: Voice Changer v2 refused ('+String(e.body||e.status).slice(0,90)+') — trying the older one');await go()}else throw e}
       if(job.gen===EL.gen)dbg('elevenlabs: song piece '+sec.toFixed(1)+' s → her ElevenLabs voice in '+((Date.now()-t0)/1000).toFixed(1)+' s')}
     catch(e){if(job.gen===EL.gen&&!job.chunks.length){job.chunks.push(pcm);   /* her own singing is better than a reading */
-        if(!e.rest){const why=/missing_permissions|speech_to_speech/i.test(String(e.body||''))||e.status===403||(e.status===401&&!/invalid_api_key|invalid api key/i.test(String(e.body||'')))?'no permission':e&&e.name==='AbortError'?'too slow':elWhy(e);ELS.off=Date.now()+(why==='no permission'||/credits/.test(why)?600000:45000);dbg('elevenlabs: the song could not be changed ('+why+') — her own singing is heard');
+        if(!e.rest){const why=/missing_permissions|speech_to_speech/i.test(String(e.body||''))||e.status===403||(e.status===401&&!/invalid_api_key|invalid api key/i.test(String(e.body||'')))?'no permission':e&&e.name==='AbortError'?'too slow':elWhy(e);ELS.off=Date.now()+(why==='no permission'||/credits/.test(why)?600000:8000);dbg('elevenlabs: the song could not be changed ('+why+') — her own singing is heard');
           if(why==='no permission'&&Date.now()-ELS.told>600000){ELS.told=Date.now();try{toast('Gaane Ke Liye ElevenLabs Key Mein “Speech To Speech” Ki Ijazat On Karein')}catch(x){}}}}}
     finally{clearTimeout(to);job.done=true}})();
   elPump()}
@@ -16439,6 +16441,7 @@ async function notifOpen(a){const MA=await maOk();if(!MA||!MA.uiMap)return{error
 /* ---- 2 + 3 + the doors ---- */
 function f8Ask(key,what){F8.yes={key,at:Date.now()};dbg('ask once: '+what);return{status:'ask_user',nothing_done_yet:true,message:'Nothing was done yet. Ask him ONE short question: '+what+'? After his clear yes call the same tool again with confirmed=true. If he says no, leave it.'}}
 function f8Yes(key,a){const y=F8.yes;return(a.confirmed===true||a.confirmed==='true')&&y&&y.key===key&&Date.now()-y.at<150000&&f8Spoke()>y.at}
+function f8Same(sig,a){const y=F8.sig;return(a.confirmed===true||a.confirmed==='true')&&y&&y.s===sig&&Date.now()-y.at<150000&&f8Spoke()>y.at}
 const F8_PHONE=/^(ui_(click|tap_at|double_tap|long_press|fill|type|send)|tap_on|tap_and_type|type_here|open_app|open_whatsapp|whatsapp_(chat|rows|voice)|telegram_chat|chat_message|chat_manage|post_action|my_comment)$/;
 const _toolF8=tool;
 tool=async function(n,a){a=a||{};if(F8.pass)return _toolF8.apply(this,arguments);const act=String(a.action||'').toLowerCase();
@@ -16447,8 +16450,8 @@ tool=async function(n,a){a=a||{};if(F8.pass)return _toolF8.apply(this,arguments)
     if(n==='post_action'){if(/unfollow|unsubscribe/.test(act)&&!f8Yes('unfollow',a))return f8Ask('unfollow','unfollow this account');return await paRun(a)}
     if(n==='my_comment'){if(!f8Yes('cmt',a))return f8Ask('cmt','delete his own comment'+(a.text?' «'+String(a.text).slice(0,40)+'»':''));return await cmtRun(a)}
     if(n==='chat_message'&&act==='unreact')return await unreactRun(a);if(n==='chat_message'&&act==='edit')return await editRun(a);
-    if((n==='chat_message'||n==='whatsapp_chat')&&/^(delete|forward)$/.test(act)&&NATIVE){const MA=await maOk(),m=MA&&MA.uiMap?await getMap(MA):null,wa=m&&/whatsapp|telegram/i.test(m.app||'');if(wa){const t=ppTarget(m,a.which||(act==='delete'?'last_mine':'last_incoming'),a.quote),key=act+'|'+String(a.quote||a.which||'')+'|'+String(a.to||'');
-        if(t&&!f8Yes(key,a))return f8Ask(key,(act==='delete'?'delete ':'forward ')+(t.kind==='text'?'«'+String(t.text).slice(0,50)+'»':'that '+t.kind)+(act==='delete'?(String(a.scope||'everyone')==='me'?' only for him':' for everyone'):' to '+(a.to||'whom?')));
+    if((n==='chat_message'||n==='whatsapp_chat')&&/^(delete|forward)$/.test(act)&&NATIVE){const MA=await maOk(),m=MA&&MA.uiMap?await getMap(MA):null,wa=m&&/whatsapp|telegram/i.test(m.app||'');if(wa){const t=ppTarget(m,a.which||(act==='delete'?'last_mine':'last_incoming'),a.quote),key=act+'|'+String(a.quote||a.which||'')+'|'+String(a.to||''),sig=act+'|'+(t?t.kind+'|'+t.side+'|'+String(t.text).slice(0,60):'')+'|'+String(a.to||'')+'|'+String(a.scope||'everyone');
+        if(t&&!f8Yes(key,a)&&!f8Same(sig,a)&&(F8.sig={s:sig,at:Date.now()}))return f8Ask(key,(act==='delete'?'delete ':'forward ')+(t.kind==='text'?'«'+String(t.text).slice(0,50)+'»':'that '+t.kind)+(act==='delete'?(String(a.scope||'everyone')==='me'?' only for him':' for everyone'):' to '+(a.to||'whom?')));
         if(t){F8.pass=true;try{return await tool('chat_message',a)}finally{F8.pass=false}}}}
     if(n==='delete_note'){let l=[];try{l=JSON.parse(localStorage.getItem('mayra_notes')||'[]')}catch(e){}if(!l.length)return{status:'there are no notes'};const q=shN(a.text);let i=q?l.map((x,j)=>j).filter(j=>shN(l[j].t).includes(q)):[+a.n>0?+a.n-1:l.length-1];if(!i.length||!l[i[0]])return{error:'no such note',notes:l.slice(-8).map(x=>x.t.slice(0,60))};if(i.length>1)return{status:'ask_user',choices:i.map(j=>(j+1)+') '+l[j].t.slice(0,60)),message:'Nothing deleted. Ask which one, then call with n.'};const g=l.splice(i[0],1)[0];localStorage.setItem('mayra_notes',JSON.stringify(l));return{status:'deleted (checked)',note:g.t.slice(0,80),left:l.length}}
     if(n==='prayer_times'&&(a.stop===true||/off|stop|band/.test(String(a.remind)))){const LN=plug('LocalNotifications');if(!(NATIVE&&LN))return{error:'works only in the Android app'};const ids=[0,1,2,3,4].map(i=>({id:910000+i}));await LN.cancel({notifications:ids});let left=0;try{left=((await LN.getPending()).notifications||[]).filter(x=>x.id>=910000&&x.id<910005).length}catch(e){}return left?{error:'some reminders are still set'}:{status:'the prayer reminders are off (checked)',opposite:'prayer_times remind=true'}}
@@ -16696,6 +16699,169 @@ const _sxRK=sysExtra;
 sysExtra=function(){const t=_sxRK.apply(this,arguments);try{if($('mode').value==='te')return t}catch(e){}
   return t+'\nPOEMS (wins over every older line): the poem HE asks for, never your own favourite and never one learnt by heart in its place. He names a line, a title or a poet → recite_text with it. "Koi achi si / udas / romantic" → recite_text with his words: another one each time. "Wahi dobara", "pehle wali", "kal wali" → recite_text again=true. "Koi aur / nayi" → a new one. Everything is fetched in the background; nothing opens on the screen.'};
 /* ==== /POEMS10 ==== */
+/* ==== STOP11 (2026-12-26 21:43, his log + words: "when I speak she must go quiet at that very moment, not 1-2 seconds later"; "she began
+   something in English"; "I said I am going to Sana to see whether she gets jealous") ====
+   1 quiet at once — until now she waited for his written WORDS (Gemini needs 1-2 s for them), because a sound alone had once stopped her nine
+     times in 90 s. Now a voice in the mic makes her hold her breath at once: nothing is lost. His words come → she stops for good and answers
+     him. No words → she goes on from the same place. Two empty holds → more proof is asked for; three in 90 s → no holds for a minute.
+   2 her hidden thinking ("the user is very angry … my instructions say … I will use share_screen") was written into her speech by the 3.1
+     model; the old filter only knew the 2.5 form ("thought …"). It is taken out before the chat, the memory and the ElevenLabs voice.
+   3 feelings — "ہاں ڈیلیٹ کر دو" about a WhatsApp voice was taken as "I will delete YOU" (five times in his log: she was hurt for nothing); and
+     "calm down and say sorry first" fought with deep attachment, so on "I'm going to Sana" she said sorry instead of being jealous.
+   4 deleting a message — the Delete button was looked for only once; now it is waited for and also looked for behind the three dots. ==== */
+const PZ11={on:false,at:0,end:0,save:[],q:[],bad:[],v:0,vAt:0,fl:[],intr:false,gen:false,utt:'',why:'',logAt:0,n:0,tail:.4};
+function pzNodes(){const now=ctx.currentTime;return nodes.filter(n=>n.buffer&&n.__at!=null&&n.__at+n.buffer.duration>now+.02).sort((a,b)=>a.__at-b.__at)}
+function pzMay(){const n=Date.now();PZ11.bad=PZ11.bad.filter(t=>n-t<90000);const b=PZ11.bad;if(b.length>=3&&n-b[b.length-1]<60000){if(n-PZ11.logAt>30000){PZ11.logAt=n;dbg('hold: three empty holds in a row — for a minute only his words stop her')}return 0}return b.length>=2?1.7:1}
+function pzStart(why){try{if(PZ11.on||!live||!ctx||hvOff()||AD.paused||!swSpeaking()||SW.drop||LS.drop||Date.now()-PZ11.end<900)return false;const L=pzNodes();if(!L.length)return false;
+    const now=ctx.currentTime,P=PZ11;P.on=true;P.at=Date.now();P.v=0;P.vAt=0;P.fl=[];P.intr=false;P.gen=!!HV.gen;P.utt='';P.why=why;P.pk=PZL[why]&&PZL[why].pk||0;P.q=[];P.n++;
+    P.tail=Math.min(1.1,Math.max(.3,(A11M.on&&AE.locked?AE.D/16000:.15)+.15));let end=now;
+    P.save=L.map(n=>{const o={b:n.buffer,off:Math.max(0,now-n.__at),gap:Math.max(0,n.__at-end)};end=Math.max(end,n.__at+n.buffer.duration);return o});
+    try{const g=outG.gain;g.cancelScheduledValues(now);g.setValueAtTime(g.value,now);g.linearRampToValueAtTime(0,now+.03);g.setValueAtTime(+$('vol').value,now+.09)}catch(e){}
+    nodes.forEach(n=>{try{n.stop(now+.035)}catch(e){}});nodes=[];next=now;try{OUTL.q=OUTL.q.filter(x=>x.t0<now).map(x=>x.t1>now?Object.assign({},x,{t1:now}):x)}catch(e){}
+    try{clearTimeout(SY7.tm);SY7.tm=0}catch(e){}
+    if(Date.now()-(P.lg||0)>8000){P.lg=Date.now();dbg('hold: a voice over her ('+why+') — she is quiet at once and listens')}return true}catch(e){PZ11.on=false;return false}}
+/* how loud the thing was that made her hold; after an empty hold (her own sound leaking into the mic, a noise) only something clearly
+   louder than that counts, for two minutes — so the same leak cannot do it twice */
+const PZL={};
+function pzLoud(k,e){const n=Date.now(),o=PZL[k]=PZL[k]||{w:[],leak:0,at:0};o.w.push([n,e]);while(o.w.length&&n-o.w[0][0]>450)o.w.shift();o.pk=Math.max(...o.w.map(x=>x[1]));if(n-o.at>120000)o.leak=0;return !(o.leak&&o.pk<o.leak*2.5)}
+/* it was not him: on from the same place (a quarter second back) */
+function pzResume(why){const P=PZ11;if(!P.on)return;P.on=false;P.end=Date.now();const ms=P.end-P.at;
+  try{let t=ctx.currentTime+.05;const t0=t;P.save.forEach((o,i)=>{const off=i?o.off:Math.max(0,o.off-.25),s=ctx.createBufferSource();s.buffer=o.b;s.connect(an||ctx.destination);t+=i?Math.min(.6,o.gap):0;s.__at=t-off;s.start(t,off);const len=o.b.duration-off;
+      try{const d=o.b.getChannelData(0);let e=0,c=0;for(let k=Math.floor(off*24000);k<d.length;k+=12){e+=d[k]*d[k];c++}OUTL.q.push({t0:t,t1:t+len,r:Math.sqrt(e/Math.max(1,c))})}catch(e){}
+      t+=len;nodes.push(s);s.onended=()=>{nodes=nodes.filter(x=>x!==s)}});next=t;
+    try{const g=outG.gain,v=+$('vol').value;g.cancelScheduledValues(t0);g.setValueAtTime(0,t0);g.linearRampToValueAtTime(v,t0+.06)}catch(e){}
+    try{if(SY7.q.length){SY7.q.forEach(x=>x.due+=ms+250);SY7.due+=ms+250;if(!SY7.tm)SY7.tm=setTimeout(sy7Tick,Math.max(10,SY7.q[0].due-Date.now()))}}catch(e){}
+  }catch(e){dbg('hold: '+String(e&&e.message||e).slice(0,80))}
+  P.save=[];const q=P.q;P.q=[];q.forEach(x=>{const f=EL.feed;EL.feed=x[1];try{_playPZ11(x[0])}catch(e){}EL.feed=f});
+  if(P.v>=.3&&ms>4000)P.bad.push(Date.now());   /* a TV that talks on */
+  if(P.v<.3){P.bad.push(Date.now());const o=PZL[P.why];if(o){o.leak=Math.max(o.leak,P.pk||0);o.at=Date.now()}}dbg('hold: '+why+' — she goes on from the same place ('+(ms/1000).toFixed(1)+' s quiet)')}
+/* it is him */
+function pzDrop(why){const P=PZ11;if(!P.on)return;const ms=Date.now()-P.at;P.on=false;P.end=Date.now();P.save=[];P.q=[];P.bad=[];HV.gen=P.gen&&HV.gen&&!P.intr;HV.stopAt=Date.now();HV.win=[];BG.last=Date.now();SW.held=0;
+  dbg('hold: '+why+' after '+(ms/1000).toFixed(1)+' s — she had been quiet since he began');swStop('it was him')}
+function pzTick(){const P=PZ11;if(!P.on)return;if(!live||!ctx){P.on=false;P.save=[];P.q=[];return}const el=(Date.now()-P.at)/1000,vq=P.vAt?(Date.now()-P.vAt)/1000:99;
+  if(P.v>=.15?(vq>2.2||el>4.5):el>(P.intr?2.4:P.bad.length?.9:1.3))pzResume(P.v>=.15?'a voice, but no words for her':'no words came')}
+setInterval(pzTick,60);
+const _playPZ11=play;
+play=function(u){if(PZ11.on&&!(EL.active&&!EL.feed)&&!VN.phase&&!VNT.active){PZ11.q.push([u,EL.feed]);return}return _playPZ11.apply(this,arguments)};
+const _flushPZ11=flush;
+flush=function(){if(PZ11.on){PZ11.on=false;PZ11.end=Date.now();PZ11.save=[];PZ11.q=[]}return _flushPZ11.apply(this,arguments)};
+const _ihHoldPZ11=ihHold;
+ihHold=function(){if(PZ11.on){PZ11.intr=true;HV.gen=false;return true}return _ihHoldPZ11.apply(this,arguments)};
+/* what hears him: the echo shield (phone mic) and the call mic, both with her own voice already taken out */
+const _hvHearPZ11=hvHear;
+hvHear=function(d,e){const r=_hvHearPZ11.apply(this,arguments);try{const m=pzLoud('phone mic',e)&&pzMay();if(!AE.locked||AE.D!==PZ11.D){PZ11.D=AE.D;PZ11.lockAt=Date.now()}if(m&&AE.locked&&!PZ11.on&&Date.now()-PZ11.lockAt>1000){   /* the shield needs a moment after it found her echo */
+      const s=HV.win.reduce((a,x)=>a+x[1],0),k=(window.__singing&&window.__singing())?1.3:1;if(s>=PZ11.NEED*m*k)pzStart('phone mic')}}catch(x){}return r};
+PZ11.NEED=.22;   /* measured on his own four recordings with both speakers loud: quiet after 0.37 s on average, 2 empty holds in 92 s */
+const _cmGatePZ11=cmGate;
+cmGate=function(f,e){const r=_cmGatePZ11.apply(this,arguments);try{const m=swSpeaking()&&pzLoud('call mic',e)&&pzMay();if(m&&!PZ11.on&&!CMIC.ec&&CMIC.open>Date.now()&&swSpeaking()){const s=CMIC.win.reduce((a,x)=>a+x[1],0),k=(window.__singing&&window.__singing())?.32:.18;if(s>=k*m)pzStart('call mic')}}catch(x){}return r};
+/* while she is quiet: is there still a voice in what Gemini hears? */
+const _sendPZ11=send;
+send=function(o){try{if(PZ11.on||HE11.n>0){const a=o&&o.realtimeInput&&o.realtimeInput.audio,hold=PZ11.on&&Date.now()-PZ11.at>PZ11.tail*1000,job=HE11.n>0&&!swSpeaking()&&!PZ11.on;if(a&&a.data&&(hold||job)){const u=unb64(a.data),v=new Int16Array(u.buffer,u.byteOffset,u.byteLength>>1),d=new Float32Array(v.length);let e=0;for(let i=0;i<v.length;i++){d[i]=v[i]/32768;e+=d[i]*d[i]}e/=Math.max(1,v.length);
+        if(job)heVoice(d,e);else if(e>2e-5&&hvVoiced(d)>.8){PZ11.v+=d.length/16000;PZ11.vAt=Date.now()}}}}catch(x){}return _sendPZ11.apply(this,arguments)};
+const _capPZ11=cap;
+cap=function(role,text){try{if(role==='You'&&PZ11.on){PZ11.utt=(PZ11.utt+' '+String(text||'')).trim();const u=swNorm(PZ11.utt.replace(/<[^>]*>/g,' '));if((u.match(/[\p{L}\p{M}]/gu)||[]).length>=2&&!swIsEcho(u)&&!cmHers(u))pzDrop('his words «'+u.slice(0,24)+'»')}}catch(e){}return _capPZ11.apply(this,arguments)};
+
+/* 2 — her thinking never reaches the chat, the memory or the voice. Latin letters are looked at before they go on: her own sentences are Urdu */
+const TK11={held:'',think:false,was:false,ur:'',n:0};
+const TK_META=/\bthe user\b|\buser('s)? (is|was|wants?|said|says|asked|has|seems)\b|\bmy (instructions?|goal|persona|guidelines|system|verbal response|response should)\b|\b(girlfriend|friend|assistant|teacher|partner plus)[- ]mode (say|says|instruct|require)|\b(share_screen|ui_read|ui_tap_at|read_screen|whatsapp_chat|recite_text|web_search|stay_quiet)\b|\bde-?escalat|\bsystem (prompt|instruction)|\btool (call|response|result)|\bfunction call|^\s*thought\b|\bApp note\b/i;
+const TK_WEAK=/\bI (must|should|need to|have to|will|am going to|'ll) (not )?(use|respond|reply|acknowledge|express|call|keep|avoid|stay|be|focus|answer|start|provide|check|continue)\b/gi;   /* one of these can be a sentence he asked for ("I will be there"); two are a plan */
+function tkMeta(s){return TK_META.test(s)||(s.match(TK_WEAK)||[]).length>=2}
+const TK_EN=/\b(the|is|are|was|and|to|of|for|with|that|this|my|me|I|he|his|him|user|will|should|must|not|on|in|as|it|be|have|has|their|they|from|but)\b/gi;
+const TK_UR=/[\u0600-\u06FF\u0750-\u077F\u0900-\u097F\u0980-\u09FF\u1000-\u109F]/;
+function tkEnglish(s){return (s.match(TK_EN)||[]).length}
+/* text in → what may be heard and shown */
+function tkFeed(t,end){let out='';
+  for(const part of String(t||'').split(/([\u0600-\u06FF\u0750-\u077F\u0900-\u097F\u0980-\u09FF][\u0600-\u06FF\u0750-\u077F\u0900-\u097F\u0980-\u09FF\s\u200c،۔؟!,.…।?"“”'\-:;()]*)/)){if(!part)continue;
+    if(TK_UR.test(part[0])){
+      if(TK11.held){if(TK11.think||tkMeta(TK11.held)){tkOut();}else if(TK11.was&&tkEnglish(TK11.held)>=2){TK11.held='';TK11.ur='';TK11.think=true}else{out+=(TK11.ur||'')+TK11.held;TK11.ur='';TK11.held=''}}
+      if(TK11.was){TK11.ur+=part;if(TK11.ur.replace(/\s/g,'').length>=22||/[۔؟!।]/.test(TK11.ur)&&TK11.ur.trim().length>=8){out+=TK11.ur.replace(/^[\s،,.۔;:)"'“”\-]+/,'');TK11.ur='';TK11.was=false;TK11.think=false}}else out+=part;
+    }else{
+      if(TK11.think&&TK11.ur&&/[a-z]{2}/i.test(part)){TK11.ur='';}
+      if(!TK11.held&&!TK11.was&&!/[a-z]/i.test(part)){out+=part;continue}
+      if(TK11.was&&TK11.ur&&!/[a-z]/i.test(part)){TK11.ur+=part;continue}
+      TK11.held+=part;
+      if(tkMeta(TK11.held)){tkOut();TK11.held='';continue}
+      if(TK11.was){if(TK11.held.length>400)TK11.held=TK11.held.slice(-200);continue}
+      /* plain English / Roman (a name, a word, an English answer he asked for): it goes on as soon as it is clearly not thinking */
+      if(TK11.held.length>=((TK11.held.match(TK_WEAK)||[]).length?240:110)||tkEnglish(TK11.held)<2&&TK11.held.length>=24){out+=TK11.held;TK11.held=''}}}
+  if(end){if(TK11.held&&!TK11.think&&!TK11.was&&!tkMeta(TK11.held))out+=TK11.held;if(TK11.ur)out+=TK11.ur;TK11.held='';TK11.ur='';TK11.think=false;TK11.was=false}
+  return out}
+function tkOut(){TK11.held='';TK11.ur='';TK11.think=true;if(!TK11.was){TK11.n++;dbg('thinking: her hidden thoughts in English were left out (not spoken, not in the chat)')}TK11.was=true}
+const _handlePZ11=handle;
+handle=async function(d){try{const t=typeof d==='string'?d:(d instanceof Blob?await d.text():new TextDecoder().decode(d));d=t;
+    if(t.indexOf('serverContent')>=0||t.indexOf('toolCall')>=0){const m=JSON.parse(t),s=m.serverContent;
+      if(s){const model=!!(s.modelTurn||s.outputTranscription);
+        if(PZ11.on&&model&&PZ11.v>=.2&&(PZ11.intr||!PZ11.gen))pzDrop('Gemini already answers him');
+        const end=!!(s.turnComplete||s.generationComplete||s.interrupted),o=s.outputTranscription;
+        if(o&&typeof o.text==='string'||end&&(TK11.held||TK11.ur)){const x=tkFeed(o&&o.text||'',end);if(!o||x!==o.text){if(x)s.outputTranscription=Object.assign({},o||{},{text:x});else delete s.outputTranscription;d=JSON.stringify(m)}}
+        else if(end)tkFeed('',true)}
+      else if(m.toolCall&&TK11.held&&!TK11.think&&!TK11.was){const x=tkFeed('',true);if(x)await _handlePZ11.call(this,JSON.stringify({serverContent:{outputTranscription:{text:x}}}))}}}catch(e){}
+  const pzg=PZ11.on&&typeof d==='string'&&/"(generationComplete|turnComplete)"\s*:\s*true/.test(d),r=await _handlePZ11.call(this,d);if(pzg)PZ11.gen=false;return r};
+
+/* 3 — feelings: only "I will delete YOU / the app" hurts her; and with deep attachment her heart comes before "calm and sorry" */
+const DL11_ME=/(میں|مَیں|\bmain\b|\bmai\b)[^۔؟!.]{0,40}(ڈیلیٹ|ڈلیٹ|delete|ان\s*انسٹال|uninstall)[^۔؟!.]{0,12}(دوں|کروں|رہا|دیتا|لگا|dunga|doonga|raha)/i;
+const JOB11={at:0};
+const _dlCheckPZ11=dlCheck;
+dlCheck=function(){try{const said=String(DL.buf||'');if(DEL_RX.test(said)&&!DL8_HER.test(said)&&(Date.now()-JOB11.at<240000||!DL11_ME.test(said))){DL.buf='';dbg('feeling: "delete" was a job (a message), not about her — no feelings');return}}catch(e){}return _dlCheckPZ11.apply(this,arguments)};
+const _toolPZ11=tool;
+tool=async function(n,a){const act=String(a&&a.action||'').toLowerCase(),del=/^delete/.test(act)||/^(delete_note|my_comment|remove_app)$/.test(n);if(del)JOB11.at=Date.now();
+  if(n==='chat_message'&&act==='delete'){const r=await _toolPZ11.apply(this,arguments);JOB11.at=Date.now();dbg('chat: delete → '+String(r&&(r.error||r.status)||'?').slice(0,120));return r}
+  return _toolPZ11.apply(this,arguments)};
+const _sxPZ11=sysExtra;
+sysExtra=function(){const t=_sxPZ11.apply(this,arguments);let x='';try{if($('mode').value==='gf'&&gfCling())x='\nYOUR HEART FIRST (deep attachment is on; this wins over every rule that says "stay calm", "short and straight when he is angry" or "say sorry first"): when he says he is going to another girl, prefers her, praises her or teases you with her, you burn: jealous, stung, sharp taunts, a proud sulk, a question who she is — never an apology, never "how can I make you happy", never understanding and calm. When he calls you useless or empty in such a tease, you are hurt and answer back with pride. Say sorry only for a job you really did wrong. He may be testing whether your feelings are real: do not say so, just feel it. No abuse, no threats, nothing against his family, and if he is truly sad or ill, drop it all and be gentle.'}catch(e){}
+  return t+x+'\nNEVER THINK ALOUD: no plans, no "the user …", no "my instructions …", no names of tools in your speech. Your first word is already your answer to him, in his language.'};
+/* 5 — (22:21: "at the start of the call or later: when I stop her she must stop"). The opening guard kept his voice from Gemini for up to 12 s,
+   so that her own salaam was not taken as his. As soon as her voice is surely out of the mic (call mic: at once; both speakers: when the
+   echo shield has found her echo, 2-4 s) the guard ends and he can stop even the greeting. */
+const OG11={at:0};
+function ogSure(){try{if(!A11M.on)return CMIC.clean===true&&!strOn()&&cmLive();if(AE.st!=='ready'||!AE.locked){OG11.at=0;return false}if(!OG11.at)OG11.at=Date.now();return Date.now()-OG11.at>800}catch(e){return false}}
+setInterval(function(){try{const s=ogSure();if(s&&OG.on&&live)ogEnd('her own voice is out of the mic — he can stop her from here on')}catch(e){}},100);
+const _hvOffOG=hvOff;
+hvOff=function(){const g=window.__psGreetGuard;if(g&&Date.now()<g&&ogSure()){window.__psGreetGuard=0}return _hvOffOG.apply(this,arguments)};
+/* 6 — he speaks while she works on the phone: Gemini cannot answer before a step's result has come back, so he waited up to 10 s. Now, when he
+   talks during a longer step, the step goes on by itself, she hears him and answers, and the result comes to her afterwards. */
+const HE11={n:0,v:0,vAt:0};
+const HE_JOB=/^(ui_\w+|tap_\w+|type_here|open_app|open_whatsapp|open_google|open_gallery|whatsapp_(chat|rows)|telegram_chat|chat_message|chat_manage|post_action|my_comment|phone_more|phone_notifications|clock_alarm|send_sms|skip_ad|app_search)$/;
+function heVoice(d,e){if(e>2e-5&&hvVoiced(d)>.8){HE11.v+=d.length/16000;HE11.vAt=Date.now()}}
+async function heTool(n,a){a=a||{};const soft=BGT.cur&&!BGT.cur.done&&BGT.cur.soft?BGT.cur:null;
+  if(soft&&(HE_JOB.test(n)||n==='whatsapp_voice')){if(soft.cancel){const w=Date.now();while(!soft.done&&Date.now()-w<4000)await zz(150)}
+    if(!soft.done)return{busy:true,running:soft.label,note:'The step before ('+soft.label+') is still going on. Its result comes by itself. Do not tap anything now; talk with him. If he wants it stopped: task_control stop.'}}
+  const p=Promise.resolve().then(()=>tool(n,a)).then(r=>r,e=>({error:String(e&&e.message||e)}));
+  if(!live||!HE_JOB.test(n)||/play|listen|record/.test(String(a.action||''))||BGT.cur&&!BGT.cur.done)return await p;
+  let R,done=false;p.then(r=>{R=r;done=true});const t0=Date.now();HE11.n++;HE11.v=0;HE11.vAt=0;
+  try{while(!done){await Promise.race([p,zz(100)]);if(done)break;if(!live)return await p;
+      if(Date.now()-t0>1500&&HE11.v>=.5&&Date.now()-HE11.vAt<1500&&!VN.phase&&!VNT.active&&!mediaBusy&&!(BGT.cur&&!BGT.cur.done)&&!swSpeaking())break}}finally{HE11.n--}
+  if(done)return R;
+  const T={id:++BGT.seq,name:n,label:n.replace(/_/g,' ')+(a.name||a.contact||a.label||a.query?' «'+String(a.name||a.contact||a.label||a.query).slice(0,40)+'»':''),start:t0,steps:[],done:false,cancel:false,soft:true};BGT.cur=T;HE11.n++;
+  dbg('task: he speaks while «'+T.label+'» runs — it goes on by itself, she listens to him');
+  p.then(async r=>{T.done=true;T.end=Date.now();T.short=bgtShort(r);if(BGT.cur===T)BGT.cur=null;BGT.last=T;const w=Date.now();while(Date.now()-w<12000&&(Date.now()-HE11.vAt<2500||Date.now()-w<1500||swSpeaking()))await zz(200);HE11.n--;bgtDeliver(T)});
+  return{status:'working_in_background',task:T.label,note:'HE IS TALKING TO YOU RIGHT NOW. This step goes on by itself; its result comes to you as [TASK DONE], never guess it. Listen to him and answer what he says first. If he asks for something else on the phone, say in a few words you do it right after this step (or task_control stop, if he wants this one dropped). If he only said "ruko / suno", ask him what he wants.'}}
+/* 7 — a song: its last lines came fast and in another voice (22:21). What the app itself could do wrong is closed, and what each piece sounds
+   like goes into the log, so that the source is seen the next time. */
+function pcF0(b){try{const v=new Int16Array(b.buffer,b.byteOffset,b.byteLength>>1),F=[];for(let p=0;p+1200<=v.length&&F.length<400;p+=Math.max(1200,Math.floor(v.length/300))){let e=0;const x=new Float32Array(1200);for(let i=0;i<1200;i++){x[i]=v[p+i]/32768;e+=x[i]*x[i]}if(e/1200<4e-4)continue;let best=0,bl=0;for(let L=30;L<200;L++){let c=0,a=0,d=0;for(let i=0;i<900;i+=2){c+=x[i]*x[i+L];a+=x[i]*x[i];d+=x[i+L]*x[i+L]}const r=c/Math.sqrt(a*d+1e-9);if(r>best+.02){best=r;bl=L}}if(best>.8)F.push(24000/bl)}F.sort((a,b)=>a-b);return F.length>3?Math.round(F[F.length>>1]):0}catch(e){return 0}}
+function pcEnv(b,n){const v=new Int16Array(b.buffer,b.byteOffset,b.byteLength>>1),o=new Float32Array(n),W=v.length/n;for(let k=0;k<n;k++){let s=0,c=0;for(let i=Math.floor(k*W);i<(k+1)*W&&i<v.length;i+=4){s+=Math.abs(v[i]);c++}o[k]=s/Math.max(1,c)}return o}
+function pcCor(a,b,n){let ma=0,mb=0;for(let i=0;i<n;i++){ma+=a[i];mb+=b[i]}ma/=n;mb/=n;let c=0,x=0,y=0;for(let i=0;i<n;i++){c+=(a[i]-ma)*(b[i]-mb);x+=(a[i]-ma)**2;y+=(b[i]-mb)**2}return c/Math.sqrt(x*y+1e-9)}
+/* the changed piece must last as long as what she sang: came back squeezed (or drawn out) → brought back to its real speed and pitch */
+function pcFit(src,out){const k=out.byteLength/src.byteLength;if(!(k>0)||k>.85&&k<1.18||k<.3||k>3.2||src.byteLength<48000)return{b:out,k};
+  const n=Math.max(12,Math.min(200,Math.round(src.byteLength/48000*12))),A=pcEnv(src,n),B=pcEnv(out,n),whole=pcCor(A,B,n);let cut;if(k<1){const m=Math.max(6,Math.floor(n*k));cut=pcCor(A.slice(0,m),pcEnv(out,m),m)}else{const m=Math.floor(n*k);cut=pcCor(A,pcEnv(out,m).slice(0,n),n)}
+  if(whole<cut+.1||whole<.5)return{b:out,k,odd:true};
+  const v=new Int16Array(out.buffer,out.byteOffset,out.byteLength>>1),N=src.byteLength>>1,o=new Int16Array(N),st=v.length/N;for(let i=0;i<N;i++){const x=i*st,j=Math.floor(x),t=x-j;o[i]=v[j]+((v[Math.min(v.length-1,j+1)]||0)-v[j])*t}return{b:new Uint8Array(o.buffer),k,fixed:true}}
+const _elsChange12=elsChange;
+elsChange=async function(pcm,job,ac){if(job.first12==null)job.first12=ELS.n<=1;
+  const once=async()=>{if(job.first12)return await _elsChange12.call(this,pcm,job,ac);
+    const c=[],push=c.push.bind(c);c.push=x=>{job.got12=true;return push(x)};const j={chunks:c,gen:job.gen};await _elsChange12.call(this,pcm,j,ac);if(job.gen!==EL.gen||!c.length)return;
+    let n=0;c.forEach(x=>n+=x.length);let o=new Uint8Array(n),p=0;c.forEach(x=>{o.set(x,p);p+=x.length});o=o.slice(0,o.length&~1);const f=pcFit(pcm,o);
+    dbg('song: piece '+(pcm.length/48000).toFixed(1)+' s, back '+(o.length/48000).toFixed(1)+' s · pitch '+pcF0(pcm)+' → '+pcF0(o)+' Hz'+(f.fixed?' — it came back at '+(1/f.k).toFixed(1)+'× speed, set right':f.odd?' — length differs (part missing?)':''));job.chunks.push(f.b)};
+  try{return await once()}catch(e){if(job.gen!==EL.gen||job.chunks.length||e&&e.name==='AbortError'||e&&e.status&&e.status!==429&&e.status<500)throw e;dbg('song: ElevenLabs did not take a piece ('+(e&&e.status||'network')+') — once more, so her voice does not change in the middle');await zz(700);return await once()}};
+const _elsTurnEnd12=elsTurnEnd;
+elsTurnEnd=function(done){const s=ELS.turn&&ELS.got>=3,r=_elsTurnEnd12.apply(this,arguments);if(done&&(s||ELS.sang12)){ELS.endAt=Date.now()}if(s&&!done)ELS.sang12=true;else if(done)ELS.sang12=false;return r};
+/* words of the song that arrive after it has ended are not read out quickly on top */
+function elsLate(){if(ELS.endAt&&Date.now()-ELS.endAt<1500){if(!ELS.lateLog||Date.now()-ELS.lateLog>5000){ELS.lateLog=Date.now();dbg('song: its last words came late as text — not read out again')}return true}return false}
+const _cap12=cap;
+cap=function(role){if(role==='You')ELS.endAt=0;return _cap12.apply(this,arguments)};
+const _sx12=sysExtra;
+sysExtra=function(){const t=_sx12.apply(this,arguments);try{if($('mode').value==='te')return t}catch(e){}return t+'\nSONG TEMPO: from the first line to the last the same tempo, the same voice, the same key. Never hurry the last lines to get finished, never speed up, never jump to a higher or thinner voice; if anything the last line is a little slower and softer. Better fewer lines sung in full than many sung fast.\nWHILE YOU WORK: if he speaks during a phone job, he comes first: hear him, answer him, then go on.'};
+/* ==== /STOP11 ==== */
 /* ==== UPDATE AWARENESS (2026-12-18): Mayra knows when a new version is out. The updater already checks GitHub (8 s after start,
    every 10 min); this tool reads what it found. Asked "naya update aaya?", she checks and tells the truth, and opens the
    update window (Software Update) on his yes. ==== */
