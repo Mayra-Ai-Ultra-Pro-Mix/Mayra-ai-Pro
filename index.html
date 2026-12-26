@@ -263,6 +263,9 @@ window.hi2ur=(function(){
     'क़':'ق','ख़':'خ','ग़':'غ','ज़':'ز','फ़':'ف','ड़':'ڑ','ढ़':'ڑھ','य़':'ی'};
   const NUKTA={'क':'ق','ख':'خ','ग':'غ','ज':'ز','फ':'ف','ड':'ڑ','ढ':'ڑھ','य':'ی'};
   const WN={};Object.keys(WORDS).forEach(function(k){WN[k.normalize('NFC')]=WORDS[k]});
+  /* (2026-12-26) the real Urdu spelling of common words. Letter by letter gave "اززت", "مہببت", "اچچھا", "کیونک", "سبہ". A word also counts
+     when Gemini leaves the nuqta out (इज्जत = इज़्ज़त), but only where that is not another word (राज / राज़ stay apart). */
+  'इज़्ज़त عزت|मुहब्बत محبت|मोहब्बत محبت|महब्बत محبت|अच्छा اچھا|अच्छी اچھی|अच्छे اچھے|क्योंकि کیونکہ|बल्कि بلکہ|जबकि جبکہ|हालाँकि حالانکہ|हालांकि حالانکہ|ताकि تاکہ|चूँकि چونکہ|चूंकि چونکہ|कि کہ|न نہ|तरह طرح|सुबह صبح|वजह وجہ|जगह جگہ|इसलिए اس لیے|लिए لیے|दिए دیے|किए کیے|चाहिए چاہیے|गए گئے|ख़ुशी خوشی|ख़ुश خوش|ख़ुद خود|ख़ुदा خدا|सब्र صبر|तबीयत طبیعت|तबियत طبیعت|सेहत صحت|सिहत صحت|इत्तिफ़ाक़ اتفاق|इत्तेफ़ाक़ اتفاق|रिश्ता رشتہ|ख़ूबसूरत خوبصورت|ख़ूबसूरती خوبصورتی|हालत حالت|हालात حالات|हाल حال|एहसास احساس|अहसास احساس|एहसान احسان|मसरूफ़ مصروف|मसरूफ़ियत مصروفیت|ग़ुस्सा غصہ|ग़ुस्से غصے|वक़्त وقت|मौक़ा موقع|मौक़े موقع|मतलब مطلب|मुताबिक़ مطابق|तरीक़ा طریقہ|तरीक़े طریقے|तरफ़ طرف|ख़त خط|ख़तरा خطرہ|ग़लती غلطی|ग़लतियाँ غلطیاں|सही صحیح|साफ़ صاف|सिर्फ़ صرف|सबसे سب سے|सूरतहाल صورتحال|शख़्स شخص|शख़्सियत شخصیت|ख़ास خاص|ख़ासतौर خاص طور|तौर طور|आख़िर آخر|आख़िरी آخری|असल اصل|असली اصلی|फ़ैसला فیصلہ|फ़ैसले فیصلے|क़िस्सा قصہ|हिस्सा حصہ|हिस्से حصے|मुसीबत مصیبت|नसीब نصیب|नसीहत نصیحت|हक़ حق|हक़ीक़त حقیقت|हिसाब حساب|हासिल حاصل|हिफ़ाज़त حفاظت|हमला حملہ|मुहल्ला محلہ|मोहल्ला محلہ|मेहनत محنت|मेहमान مہمان|मेहरबानी مہربانی|बहुत بہت|बहन بہن|मज़ा مزہ|मज़े مزے|मज़ेदार مزیدار|मज़ाक़ مذاق|मज़ाक مذاق|मज़हब مذہب|ज़रा ذرا|ज़रिए ذریعے|ज़िक्र ذکر|ज़िम्मेदारी ذمہ داری|ज़ेहन ذہن|ज़हन ذہن|लज़ीज़ لذیذ|नज़र نظر|इंतज़ाम انتظام|ज़ुल्म ظلم|ज़ाहिर ظاہر|हाज़िर حاضر|हाज़िरी حاضری|मज़बूत مضبوط|मौज़ू موضوع|ज़रूरत ضرورت|ज़रूरी ضروری|रमज़ान رمضان|राज़ी راضی|नाराज़ ناراض|मर्ज़ी مرضی|मरीज़ مریض|मरज़ مرض|क़र्ज़ قرض|फ़र्ज़ فرض|फ़ज़ूल فضول|फ़ुज़ूल فضول|अलग الگ|अलावा علاوہ|इलाज علاج|इलाक़ा علاقہ|आदत عادت|आदतें عادتیں|आम عام|औरत عورت|औरतें عورتیں|इश्क़ عشق|इबादत عبادت|उम्र عمر|अक़्ल عقل|अजीब عجیب|अज़ीम عظیم|आशिक़ عاشق|इनाम انعام|ऐलान اعلان|एलान اعلان|एतबार اعتبار|ऐतबार اعتبار|एतमाद اعتماد|शायद شاید|शायर شاعر|शायरी شاعری|मालूम معلوم|मालूमात معلومات|माफ़ معاف|माफ़ी معافی|मुआफ़ معاف|मुआमला معاملہ|मामला معاملہ|मामले معاملے|मासूम معصوم|मौसम موسم|जमा جمع|जुमा جمعہ|शुरूआत شروعات|शुरुआत شروعات|वाक़ई واقعی|वाक़या واقعہ|वादा وعدہ|वादे وعدے|दावत دعوت|दफ़ा دفعہ|दुआएँ دعائیں|दुआएं دعائیں|नमाज़ نماز|जल्दी جلدی|पहले پہلے|पता پتہ|ज़िंदा زندہ|फ़ायदा فائدہ|फ़ायदे فائدے|इरादा ارادہ|इशारा اشارہ|तमाम تمام|हमेशा ہمیشہ|गुज़ारा گزارہ|रास्ता راستہ|रास्ते راستے|नाश्ता ناشتہ|हफ़्ता ہفتہ|हफ़्ते ہفتے|महीना مہینہ|महीने مہینے|साल سال|दर्जा درجہ|पैसा پیسہ|पैसे پیسے|रुपये روپے|रुपए روپے|रुपया روپیہ|मुतमइन مطمئن|इत्मीनान اطمینان|इत्तिला اطلاع|इजाज़त اجازت|ताक़त طاقت|तूफ़ान طوفان|तालीम تعلیم|तारीफ़ تعریف|तारीख़ تاریخ|तकलीफ़ تکلیف|तोहफ़ा تحفہ|तोहफ़े تحفے|हैरान حیران|हैरत حیرت|हौसला حوصلہ|हौसले حوصلے|हल حل|हुक्म حکم|हुकूमत حکومت|सुकून سکون|सफ़र سفر|सफ़ेद سفید|सबूत ثبوت|साबित ثابت|मिसाल مثال|मसलन مثلاً|मसरूर مسرور|अक्सर اکثر|असर اثر|वारिस وارث|सवाब ثواب|कोशिश کوشش|ख़ैर خیر|ख़ैरियत خیریت|मुख़्तसर مختصر|मुख़्तलिफ़ مختلف|मौजूद موجود|मुबारक مبارک|मुलाक़ात ملاقات|रहमत رحمت|रहम رحم|बरकत برکت|सलाम سلام|सब्ज़ी سبزی|क़ीमत قیمت|क़रीब قریب|क़सम قسم|कहानी کہانی|फ़ौरन فوراً|तक़रीबन تقریباً|यक़ीनन یقیناً|मुमकिन ممکن|हुआ ہوا|हुई ہوئی|हुए ہوئے|कोई کوئی|कई کئی|नई نئی|नए نئے|भाई بھائی|आई آئی|आए آئے|जाए جائے|जाओ جاؤ|आओ آؤ|बताओ بتاؤ|छह چھ|छः چھ|ज़बरदस्त زبردست|ज़बान زبان|दिमाग़ دماغ|दिमाग دماغ|पढ़ाई پڑھائی|दुनिया دنیا|बिल्कुल بالکل|बिलकुल بالکل|अस्सलामुअलैकुम السلام علیکم|वअलैकुमुस्सलाम وعلیکم السلام|सुब्हान سبحان|अल्हम्दु الحمد|रसूल رسول|हज़रत حضرت|हदीस حدیث|सहाबा صحابہ'.split('|').forEach(function(x){const i=x.indexOf(' '),k=x.slice(0,i).normalize('NFC'),v=x.slice(i+1);WN[k]=v;const b=k.replace(/\u093C/g,'');if(b!==k&&b.length>3&&!WN[b]&&!/^(राज|सजा|जरा|गज)$/.test(b))WN[b]=v});
   const PR={'आप':'آپ','उस':'اس','इस':'اس','उन':'ان','इन':'ان','जिस':'جس','किस':'کس','जिन':'جن','किन':'کن'},PB={'के':'کے','की':'کی','का':'کا','को':'کو','से':'سے','ने':'نے','में':'میں'};
   Object.keys(PR).forEach(function(a){Object.keys(PB).forEach(function(b){const k=(a+b).normalize('NFC');if(!WN[k])WN[k]=PR[a]+' '+PB[b]})});
   const P={'।':'۔','॥':'۔','?':'؟',',':'،',';':'؛'};
@@ -270,6 +273,8 @@ window.hi2ur=(function(){
   function word(w){
     w=w.normalize('NFC');
     if(WN[w])return WN[w];
+    /* a doubled letter is written once in Urdu (बच्चा → بچا, अम्मी → امی, पक्का → پکا, चिट्ठी → چٹھی) */
+    w=w.replace(/([\u0915-\u0939]\u093C?)\u094D\1/g,'$1').replace(/क\u094Dख/g,'ख').replace(/ग\u094Dघ/g,'घ').replace(/च\u094Dछ/g,'छ').replace(/ज\u094Dझ/g,'झ').replace(/ट\u094Dठ/g,'ठ').replace(/ड\u094Dढ/g,'ढ').replace(/त\u094Dथ/g,'थ').replace(/द\u094Dध/g,'ध').replace(/प\u094Dफ/g,'फ').replace(/ब\u094Dभ/g,'भ');
     const ch=[...w];let o='';
     const add=function(v){if(v.charAt(0)==='ئ'&&o.slice(-1)==='ئ')v='ی'+v.slice(1);o+=v};
     for(let i=0;i<ch.length;i++){
@@ -3406,7 +3411,8 @@ const URDU_SPEECH=' تلفظ اور بول چال (بہت اہم): عام پاک
  'اپنے لیے ہمیشہ مؤنث صیغہ: “میں کرتی ہوں، آ رہی ہوں، سمجھ گئی، بتاتی ہوں” (مرد کردار ہو تو اس کے مطابق)۔ '+
  'صارف رومن اردو میں لکھے یا بولے (kya haal hai, theek hai, acha) تو اسے اردو سمجھ کر اردو کی طرح بولیں، انگریزی حروف کی طرح نہیں۔ '+
  'اردو جملے میں انگریزی الفاظ (video، channel، phone، update) پاکستانی انداز میں قدرتی طرح بولیں۔ نمبر، تاریخ اور وقت اردو میں (پچیس، ساڑھے چار بجے) جب تک صارف خود انگریزی میں نہ کہے۔ '+
- 'نشانات اور ایموجی کبھی نہ پڑھیں؛ # کو “ہیش ٹیگ” کہیں۔ کسی لفظ کے تلفظ کا یقین نہ ہو تو اس کی جگہ آسان عام اردو لفظ بولیں۔';
+ 'نشانات اور ایموجی کبھی نہ پڑھیں؛ # کو “ہیش ٹیگ” کہیں۔ کسی لفظ کے تلفظ کا یقین نہ ہو تو اس کی جگہ آسان عام اردو لفظ بولیں۔ '+
+ 'زبر، زیر، پیش درست ہوں: عِزَّت، مُحَبَّت، مُلک، عِلم، فِکر، دِل، مُشکِل، ضَرُورَت، طَبِیعَت؛ دو چشمی ھ والی آوازیں پوری (کھ، گھ، چھ، ٹھ، پھ، بھ)، ڑ اور ر الگ، ٹ اور ت الگ۔ زبان نہ لڑکھڑائے: ہر لفظ سکون سے پورا کہہ کر اگلے پر جائیں۔';
 function dayPart(){const h=new Date().getHours();
   if(h>=5&&h<11)return{n:'صبح',s:'صبح کا وقت: تازہ، روشن، ہلکی سی چمک اور مسکراہٹ والی آواز؛ رفتار نارمل، اٹھنے والی انرجی (مگر زور زور سے نہیں)۔'};
   if(h>=11&&h<17)return{n:'دوپہر',s:'دن کا وقت: نارمل، خوش اور آرام دہ لہجہ؛ بات چیت میں جان، ہنسی مذاق۔'};
@@ -15479,21 +15485,97 @@ function elVoiceFor(){const s=elLoad();let m='gf';try{m=$('mode').value}catch(e)
   return (s.chars&&String(s.chars[k]||'').trim())||s.voice}
 function elSettings(model){const s=elLoad(),e=Math.max(0,Math.min(100,+s.emo||0))/100;
   if(/v3/i.test(model||'')&&!/v3[._-]?5|v4/i.test(model||''))return {stability:e>0.66?0:e>0.33?0.5:1,similarity_boost:0.8};
+  if(elTagOK(model))return {stability:+(0.75-e*0.5).toFixed(2),similarity_boost:0.75};   /* v4 and newer: only these two count; the feeling comes from the tags */
   return {stability:+(0.85-e*0.6).toFixed(2),similarity_boost:0.8,style:+(e*0.7).toFixed(2),use_speaker_boost:true}}
-/* the words she speaks → sentences → ElevenLabs */
-function elText(t){if(!EL.active)return;EL.buf+=t;elCut(false)}
-function elCut(all){let b=EL.buf;const first=!EL.jobs.length&&!EL.playing;
-  for(;;){const m=b.match(first&&b.length>36?/^[\s\S]*?[،,؛;:]\s/:/^[\s\S]*?[۔.!?؟\n]+\s*/);
-    if(m&&m[0].trim().length>=2){elJob(m[0]);b=b.slice(m[0].length);continue}
-    if(b.length>160){const i=b.lastIndexOf(' ',140);if(i>40){elJob(b.slice(0,i));b=b.slice(i);continue}}break}
+/* ==== THE FEELING (2026-12-26, his request: every line in its own mood — glad, sad, surprised, teasing — as in ElevenLabs' own demo) ====
+   ElevenLabs v3 / v4 models perform short directions in square brackets ([laughs], [whispers] …). Until now only plain words were sent.
+   • The FIRST piece of a reply goes at once, its feeling taken from its own words (elFeel) — no waiting.
+   • While that plays, a small Gemini text model reads the next piece like a voice director (elDirect): it chooses the feeling from the
+     topic, his last words and the time of day, writes the words with every vowel (Hindi letters, Urdu pronunciation) and puts right a word
+     that was clearly misheard in the transcript. If it is late, refuses, or changes the words, the original words are used.
+   • The "Emotional Mode" slider decides how much: 0-10 % none · up to 40 % light · up to 75 % normal · above that full.
+   • Qur'an, duas and Arabic: never a direction, never changed. Teacher, doctor and assistant: only calm, polite feelings. */
+const EL_TAGS=['happy','excited','laughs','laughs softly','giggles','chuckles softly','playfully','teasing','tenderly','warmly','softly','whispers','sighs','sad','emotional','crying softly','surprised','gasps','amazed','curious','thoughtful','worried','reassuring','relieved','proud','shy','annoyed','angry','sulking','serious','calm','encouraging','short pause'];
+const EL_MILD=['happy','warmly','softly','calm','curious','thoughtful','encouraging','reassuring','chuckles softly','serious','surprised','relieved','proud','short pause'];
+const EL_LAUGH=/laugh|giggle|chuckle/;
+function elTagOK(model){return /_v([3-9]|\d\d)/i.test(String(model||''))}
+function elHoly(t){return (String(t).match(/[\u064B-\u0652\u0670]/g)||[]).length>=4||/बिस्मिल्लाह|बिस्मिल्लाहि|अऊज़ु|अऊजु|अल्हम्दु लिल्लाह|ला इलाहा|अल्लाहुम्म|सल्लल्लाहु|इन्ना लिल्लाह|रब्बना|बिस्मिल्लाहिर|بسم اللہ|بسم الله|الحمد للہ رب|اعوذ باللہ|اللهم|اللہم|لا الہ|لا إله|إنا لله|انا للہ|صلی اللہ/.test(t)}
+function elMode(){try{return $('mode').value}catch(e){return 'gf'}}
+function elEmoLevel(){const e=+elLoad().emo||0;return e<=10?0:e<=40?1:e<=75?2:3}
+/* only known directions, only as many as the slider allows; none for models that would read them aloud */
+function elTagsBy(t,model){const lv=elTagOK(model)?elEmoLevel():0,ok=/^(te|dr|as)$/.test(elMode())||lv===1?EL_MILD:EL_TAGS,max=[0,1,2,4][lv];let n=0;
+  if(elHoly(t))return String(t).replace(/\[[^\]]*\]\s*/g,'');
+  return String(t).replace(/\[([^\]]*)\]\s*/g,(m,x)=>{x=x.trim().toLowerCase();return ok.includes(x)&&n<max?(n++,'['+x+'] '):''}).replace(/\s+/g,' ').trim()}
+const elPlain=t=>String(t).replace(/\[[^\]]*\]/g,' ').replace(/\s+/g,' ').trim();
+/* the feeling from the words themselves (Hindi, Urdu and Roman letters) */
+const EL_FEEL=[
+ ['laughs softly',/हा ?हा|हाहा|हेहे|ہا ?ہا|ہاہا|ہی ہی|\bhaha|मज़ाक|मजाक|مذاق|हँसी|ہنسی/iu],
+ ['surprised',/अरे वाह|क्या बात है|सच में ?\?|सच्ची ?\?|हैरान|कमाल|ओह|ارے واہ|کیا بات ہے|سچ میں ?[؟?]|حیران|کمال|اوہ|arre wah|sach mein ?\?/iu],
+ ['excited',/मुबारक|वाह|ज़बरदस्त|जबरदस्त|शानदार|मज़ा आ|यानी हम जीत|مبارک|واہ|زبردست|شاندار|مزہ آ|zabardast|mubarak/iu],
+ ['reassuring',/फ़िक्र (मत|न|ना)|फिक्र (मत|न|ना)|उदास (मत|न|ना)|परेशान (मत|न|ना|होने)|घबरा|मैं हूँ ना|मैं हूं ना|सब ठीक हो|فکر (مت|نہ)|اداس (مت|نہ)|پریشان (مت|نہ|ہونے)|گھبرا|میں ہوں نا|سب ٹھیک ہو/iu],
+ ['sad',/अफ़सोस|अफसोस|उदास|दुख|दुःख|ग़म|आँसू|रोना|दिल टूट|افسوس|اداس|دکھ|غم|آنسو|رونا|دل ٹوٹ|afsos|udaas/iu],
+ ['worried',/ख़याल रख|ख्याल रख|ध्यान रख|तबीयत|बीमार|परेशान|خیال رکھ|دھیان رکھ|طبیعت|بیمار|پریشان/iu],
+ ['whispers',/राज़ की|चुपके|कान में|किसी को मत बता|راز کی|چپکے|کان میں|کسی کو مت بتا/iu],
+ ['sulking',/नाराज़|रूठ|बात नहीं करनी|ناراض|روٹھ|بات نہیں کرنی/iu],
+ ['annoyed',/ग़ुस्सा|गुस्सा|दफ़ा|बकवास|غصہ|دفع|بکواس/iu],
+ ['tenderly',/जान\b|जानू|मोहब्बत|मुहब्बत|प्यार|दिल से|याद आ|مح?بت|پیار|جانو|دل سے|یاد آ|pyaar|jaanu/iu],
+ ['playfully',/चलो ठीक|चलो ना|अच्छा जी|शरारत|चलिए जी|چلو ٹھیک|چلو نا|اچھا جی|شرارت|chalo theek|acha ji/iu],
+ ['curious',/(?:^|[\s,،])(?:क्या|कैसे|कैसा|कैसी|कहाँ|कहां|कौन|क्यों|कब|کیا|کیسے|کیسا|کیسی|کہاں|کون|کیوں|کب|kya|kaise|kahan|kyun)(?=[\s,،?؟])[^?؟।۔.!]*[?؟]/iu]];
+function elFeel(t){if(elHoly(t))return'';for(const [g,rx] of EL_FEEL)if(rx.test(t))return g;return''}
+/* do two texts (any script) say the same words? 0..1 by their consonants */
+function elBones(t){t=elPlain(t);if(window.hi2ur)t=window.hi2ur(t);return t.toLowerCase().normalize('NFKD').replace(/[\u064B-\u065F\u0670]/g,'').replace(/[صث]/g,'س').replace(/[ذضظژ]/g,'ز').replace(/ط/g,'ت').replace(/[حھه]/g,'ہ').replace(/ق/g,'ک').replace(/ك/g,'ک').replace(/غ/g,'گ').replace(/خ/g,'کہ').replace(/ڑ/g,'ر').replace(/ں/g,'ن').replace(/[^\p{L}\p{N}]/gu,'').replace(/[عءئؤاآأإویيىےۂةaeiouy]/g,'')}
+function elSame(a,b){a=elBones(a).slice(0,400);b=elBones(b).slice(0,400);const n=a.length,m=b.length;if(!n||!m)return n===m?1:0;let p=Array.from({length:m+1},(_,i)=>i);
+  for(let i=1;i<=n;i++){let q=[i];for(let j=1;j<=m;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}return 1-p[m]/Math.max(n,m)}
+/* the director: its own quick call (gemCall would queue behind memory notes), a small model first, never waited for longer than ms */
+const EL_DIR=['gemini-3.5-flash-lite','gemini-2.5-flash-lite','gemini-3.8-flash','gemini-flash-latest'];
+const ELD={off:0,slow:0,bad:{}};
+function elWho(){return({gf:'his loving girlfriend, sweet and lively',fr:'his cheerful close friend',te:'his kind, dignified teacher',cr:'a caring companion',as:'a polite, friendly assistant',dr:'a calm, kind doctor (man)',ds:'a lively Desi girl',sn:'SULTAN, a royal, confident man',bz:'TOOFAN, a stormy, bold man',sh:'JINNI, a mysterious, witty man',mu:'a friendly man',ms:'a warm Saraiki uncle',sk:'a sweet Saraiki girl'})[elMode()]||'a warm young Pakistani woman'}
+async function elDirect(text,said,ms,ac){if(ms<500||Date.now()<ELD.off||text.length<8||elHoly(text))return null;
+  const list=EL_DIR.filter(m=>!ELD.bad[m]),key=typeof gemKeyPick==='function'?gemKeyPick(list):gemKey(),mdl=list.find(m=>!gqOut(key,m));if(!key||!mdl){ELD.off=Date.now()+600000;dbg('elevenlabs: feelings from the words only (free text quota used up)');return null}
+  const lv=elEmoLevel(),mild=/^(te|dr|as)$/.test(elMode())||lv===1;let his='';try{his=HEARD.l.slice(-6).filter(e=>Date.now()-e.t<60000).map(e=>e.x).join(' ').slice(-200)}catch(e){}
+  const prompt='You are a voice director. The speaker is '+elWho()+', talking live on the phone in Pakistani Urdu. TEXT is a transcript of what is being said; prepare it for a text-to-speech voice.\n'
+    +'1. Write the Urdu words in Hindi (Devanagari) letters exactly as an educated Pakistani pronounces them: right short vowels, nuqta letters (क़ ख़ ग़ ज़ फ़ ड़ ढ़), doubled letters (इज़्ज़त, मुहब्बत). Keep English words and numbers as they are.\n'
+    +'2. Same words, same order: add nothing, leave nothing out, do not translate, do not make it more Hindi. Only if one word is clearly a mishearing (it makes no sense there and a very similar-sounding word does), write the right word.\n'
+    +(lv?'3. Feeling: put a direction in square brackets right before the words it colours, chosen from what is being said, his words and the mood. At most '+[0,1,2,4][lv]+', none where the line is neutral; change the feeling when the topic changes; everyday lines like "चलो ठीक है" may be said charmingly. ONLY these: '+(mild?EL_MILD:EL_TAGS).map(x=>'['+x+']').join(' ')+'\n':'3. No directions in brackets.\n')
+    +'4. Use … , ! ? where a person would really pause or lift the voice.\nReply with only the prepared text.\n\nTime: '+(typeof dayPart==='function'?({'صبح':'morning','دوپہر':'afternoon','شام':'evening','رات':'night'})[dayPart().n]||'late night':'')+(his?'\nHe just said: '+his:'')+(said?'\nShe has just said: '+said.slice(-220):'')+'\nTEXT: '+text;
+  const nt='mayra_gem_nothink_'+mdl;let think=true;try{think=!localStorage.getItem(nt)}catch(e){}
+  const t0=Date.now(),c2=new AbortController(),to=setTimeout(()=>c2.abort(),ms);if(ac)ac.signal.addEventListener('abort',()=>c2.abort());
+  try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+mdl+':generateContent?key='+encodeURIComponent(key),{method:'POST',signal:c2.signal,headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:Object.assign({temperature:.6,maxOutputTokens:1200},think?{thinkingConfig:/2\.5/.test(mdl)?{thinkingBudget:0}:{thinkingLevel:'minimal'}}:{})})});
+    if(!r.ok){if(r.status===429){try{gqMark(key,mdl)}catch(e){}}else if(r.status===400&&think){try{localStorage.setItem(nt,'1')}catch(e){}}else if(r.status===404||r.status===400)ELD.bad[mdl]=1;else ELD.off=Date.now()+120000;return null}
+    const j=await r.json(),c=(j.candidates||[])[0],out=((c&&c.content&&c.content.parts)||[]).filter(p=>!p.thought).map(p=>p.text||'').join('').replace(/^\s*TEXT:\s*/i,'').replace(/^["“]|["”]\s*$/g,'').trim();ELD.slow=0;
+    const like=out?elSame(text,out):0;if(like<.72){dbg('elevenlabs: the director changed the words ('+Math.round(like*100)+'%) — original kept');return null}
+    ELD.ms=Date.now()-t0;return out}
+  catch(e){if(!(ac&&ac.signal.aborted)&&++ELD.slow>=4){ELD.slow=0;ELD.off=Date.now()+180000;dbg('elevenlabs: the director is too slow now — feelings from the words for 3 minutes')}return null}
+  finally{clearTimeout(to)}}
+/* the words she speaks → pieces → ElevenLabs. Bigger pieces than before (a whole thought has a natural tune), but the first one leaves early */
+function elLeft(){try{return ctx&&next>ctx.currentTime?(next-ctx.currentTime)*1000:0}catch(e){return 0}}
+function elText(t){if(!EL.active)return;EL.buf+=String(t).replace(/[\[\]]/g,'');elCut(false);clearTimeout(EL.hold);if(EL.buf.trim())EL.hold=setTimeout(()=>{if(EL.active)elCut(false,true)},600)}
+const EL_END=/^[\s\S]*?[।॥۔.!?؟\n…]+["”’']*(\s+|$)/;
+function elCut(all,late){let b=EL.buf;
+  for(;;){const first=!EL.n,want=late?2:first?14:EL.jobs.length?130:elLeft()>5000?110:45;let k=0;
+    for(;;){const m=b.slice(k).match(EL_END);if(!m||/\d\.$/.test(m[0]))break;k+=m[0].length;if(b.slice(0,k).trim().length>=want)break}
+    if(k&&b.slice(0,k).trim().length>=want){elJob(b.slice(0,k));b=b.slice(k);continue}
+    if(first&&b.length>70){const m=b.match(/^[\s\S]{24,}?[،,؛;:]\s/);if(m){elJob(m[0]);b=b.slice(m[0].length);continue}}
+    if(b.length>280){const i=Math.max(b.lastIndexOf('، ',250),b.lastIndexOf(', ',250),0)||b.lastIndexOf(' ',240);if(i>40){elJob(b.slice(0,i+1));b=b.slice(i+1);continue}}
+    break}
   if(all&&b.trim()){elJob(b);b=''}EL.buf=b}
 function elClean(t){return String(t).replace(/\*+|#+|`+/g,'').replace(/\s+/g,' ').trim()}
+async function elReady(text,model,first,said,ac){ // what is really sent for one piece
+  const urdu=/[\u0600-\u06FF]/.test(text)&&!/[\u0900-\u097F]/.test(text),left=elLeft(),lang=(()=>{try{return $('lang').value}catch(e){return''}})();
+  if(!elTagOK(model))return text;let out=null;const mine=!lang||/auto|urdu|hindi/i.test(lang)||/[\u0600-\u06FF\u0900-\u097F]/.test(text);
+  if(mine&&!elHoly(text))out=await elDirect(text,said,Math.min(2600,Math.max(urdu?1300:0,first?0:left-700)),ac);
+  let tag='';if(!out){const g=elEmoLevel()?elFeel(text):'';if(g&&!(EL_LAUGH.test(g)&&EL.n-(EL.lastLaugh||-9)<3)&&g!==EL.lastTag)tag='['+g+'] ';out=tag+text}
+  out=elTagsBy(out,model)||text;const g=out.match(/\[[^\]]+\]/g)||[];EL.lastTag=g.length?g[g.length-1].slice(1,-1):'';if(g.some(x=>EL_LAUGH.test(x)))EL.lastLaugh=EL.n;
+  EL.lastFeel=g.join(' ');return out}
 function elJob(text){text=elClean(text);if(!text||!/[\p{L}\p{N}]/u.test(text))return;const s=elLoad(),gen=EL.gen;
-  const model=s.modelUsed||'eleven_multilingual_v2',voice=elVoiceFor();
+  const model=s.modelUsed||'eleven_multilingual_v2',voice=elVoiceFor(),first=!EL.n,said=EL.said||'';EL.n=(EL.n||0)+1;EL.said=(said+' '+text).slice(-400);
   const job={text,chunks:[],done:false,err:null,gen};EL.jobs.push(job);
   (async()=>{const ac=window.AbortController?new AbortController():null;if(ac)EL.curAbort.push(ac);
-    const body={text,model_id:model,voice_settings:elSettings(model)};
-    try{if(!EL.useNative||!NATIVE){try{const r=await fetch(EL_API+'/v1/text-to-speech/'+encodeURIComponent(voice)+'/stream?output_format=pcm_24000',
+    let ready=text;try{const t0=Date.now();ready=await elReady(text,model,first,said,ac);if(job.gen===EL.gen)dbg('elevenlabs: '+text.length+' letters '+((ready.match(/\[[^\]]+\]/g)||[]).join(' ')||'(plain)')+(Date.now()-t0>40?' · prepared in '+(Date.now()-t0)+' ms':''))}catch(e){ready=text}
+    if(job.gen!==EL.gen){job.done=true;return}
+    const go=async t=>{const body={text:t,model_id:model,voice_settings:elSettings(model)};
+      if(!EL.useNative||!NATIVE){try{const r=await fetch(EL_API+'/v1/text-to-speech/'+encodeURIComponent(voice)+'/stream?output_format=pcm_24000',
             {method:'POST',headers:{'xi-api-key':s.key,'Content-Type':'application/json'},body:JSON.stringify(body),signal:ac&&ac.signal});
           if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;try{e.body=await r.text()}catch(x){}throw e}
           const rd=r.body&&r.body.getReader?r.body.getReader():null;
@@ -15501,7 +15583,8 @@ function elJob(text){text=elClean(text);if(!text||!/[\p{L}\p{N}]/u.test(text))re
           else job.chunks.push(new Uint8Array(await r.arrayBuffer()));job.done=true;return}
         catch(e){if(e&&e.status)throw e;if(e&&e.name==='AbortError'){job.done=true;return}
           if(!NATIVE)throw e;EL.useNative=true;dbg('elevenlabs: the browser way was blocked — asking through the phone instead')}}
-      const u=await elReq('/v1/text-to-speech/'+encodeURIComponent(voice)+'?output_format=pcm_24000',{method:'POST',body,bin:true});job.chunks.push(u);job.done=true}
+      const u=await elReq('/v1/text-to-speech/'+encodeURIComponent(voice)+'?output_format=pcm_24000',{method:'POST',body,bin:true});job.chunks.push(u);job.done=true};
+    try{try{await go(ready)}catch(e){if((e.status===400||e.status===422)&&ready!==text&&!/quota|credits/i.test(String(e.body||''))&&!job.chunks.length){dbg('elevenlabs: this line was refused with feelings — sent plain');await go(text)}else throw e}}
     catch(e){job.err=e;job.done=true}})();
   elPump()}
 let elCarry=null;
@@ -15516,7 +15599,7 @@ async function elPump(){if(EL.pumping)return;EL.pumping=true;
       if(j.err&&j.gen===EL.gen){elFail(j.err);break}
       if(!j.err)EL.failN=0}}catch(e){}
   EL.playing=false;EL.pumping=false}
-function elCancel(){EL.gen++;EL.jobs=[];EL.buf='';elCarry=null;EL.curAbort.forEach(a=>{try{a.abort()}catch(e){}});EL.curAbort=[]}
+function elCancel(){EL.gen++;EL.jobs=[];EL.buf='';EL.n=0;EL.said='';clearTimeout(EL.hold);elCarry=null;EL.curAbort.forEach(a=>{try{a.abort()}catch(e){}});EL.curAbort=[]}
 function elFail(e){const why=elWhy(e);dbg('elevenlabs: '+why+' — back to the Gemini voice now');elCancel();EL.active=false;
   const s=elLoad();if(/credits|key is wrong|Voice ID/.test(why)){s.ok=false;s.err=why;elSave();elUi()}
   try{toast('ElevenLabs Nahi Chala ('+why+') — Ab Gemini Ki Awaaz · ElevenLabs stopped: '+why)}catch(x){}
@@ -15529,9 +15612,8 @@ flush=function(){try{if(EL.active||EL.jobs.length)elCancel()}catch(e){}return _f
 const _handleEL=handle;
 handle=async function(d){try{if(EL.active||elOn()){let t=typeof d==='string'?d:(d instanceof Blob?await d.text():new TextDecoder().decode(d));d=t;
     if(t.indexOf('serverContent')>=0){const m=JSON.parse(t),s=m.serverContent||{};
-      if(EL.active&&s.outputTranscription&&s.outputTranscription.text){let ox=s.outputTranscription.text;const L=elLoad().langs||[];
-        if(L.includes('ur')&&window.hi2ur)ox=window.hi2ur(ox);elText(ox)}
-      if(EL.active&&(s.turnComplete||s.generationComplete))elCut(true)}}}catch(e){}
+      if(EL.active&&s.outputTranscription&&s.outputTranscription.text){elText(s.outputTranscription.text)}   /* (2026-12-26) as Gemini wrote it: Hindi letters carry every short vowel; turned into Urdu letters they were lost. The chat still shows Urdu. */
+      if(EL.active&&(s.turnComplete||s.generationComplete)){elCut(true);if(s.turnComplete){EL.n=0;EL.said=''}}}}}catch(e){}
   return _handleEL.call(this,d)};
 setInterval(function(){try{const want=!!(live&&elOn());
   if(want&&!EL.active){EL.active=true;EL.failN=0;dbg('elevenlabs: ON — Gemini thinks, the voice is ElevenLabs ('+(elLoad().voiceName||elLoad().voice)+' · '+elLoad().modelUsed+')')}
@@ -15562,7 +15644,7 @@ async function elCheck(){const s=elLoad();const out=[];let ok=true;
   elUi();return ok}
 async function elTest(){const s=elLoad();if(!s.key||!s.voice){toast('Pehle Key Aur Voice ID Daalein');return}
   const model=s.modelUsed||(s.model!=='auto'?s.model:'eleven_multilingual_v2');
-  const txt=(s.langs||[]).includes('ur')||!s.langs.length?'السلام علیکم! میں مایرا ہوں، اب میں اسی آواز میں آپ سے بات کروں گی۔':'नमस्ते! मैं मायरा हूँ, अब मैं इसी आवाज़ में आपसे बात करूँगी।';
+  const txt=(s.langs||[]).includes('ur')||!s.langs.length?elTagsBy('[excited] अस्सलामु अलैकुम! मैं मायरा हूँ। [playfully] चलो ठीक है… अब से मैं इसी आवाज़ में बात करूँगी। [tenderly] और हाँ, अपना बहुत सा ख़याल रखना।',model):'नमस्ते! मैं मायरा हूँ, अब मैं इसी आवाज़ में आपसे बात करूँगी।';
   try{$('elTestB').disabled=true;const u=await elReq('/v1/text-to-speech/'+encodeURIComponent(elVoiceFor())+'?output_format=pcm_24000',{method:'POST',body:{text:txt,model_id:model,voice_settings:elSettings(model)},bin:true});
     const c=new(window.AudioContext||window.webkitAudioContext)({sampleRate:24000});const n=u.length>>1,b=c.createBuffer(1,n,24000),ch=b.getChannelData(0),dv=new DataView(u.buffer,u.byteOffset,n*2);
     for(let i=0;i<n;i++)ch[i]=dv.getInt16(i*2,true)/32768;const src=c.createBufferSource();src.buffer=b;src.connect(c.destination);src.start();src.onended=()=>{try{c.close()}catch(e){}};dbg('elevenlabs: test voice played ('+model+')');elSubRefresh(true)}
