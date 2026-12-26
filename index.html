@@ -9587,16 +9587,19 @@ function waTheirLast(m,k){const it=(m&&m.items)||[],out=[];
     if(x.x<46&&t.length>1)out.push({t,y:x.y})}
   return out.sort((a,b)=>a.y-b.y).slice(-(k||4)).map(o=>o.t)}
 const _toolFD=tool;
-const FDS={last:0};
+const FDS={last:0,was:null};
+/* (2026-12-26) the same words may already stand higher up in the chat ("وعلیکم السلام" from before): only one MORE of them, or a new lowest one, is a sent message */
+function fdsOwn(m,msg){const w=String(msg||'').replace(/\s+/g,' ').trim().slice(0,24),L=((m&&m.items)||[]).filter(x=>x.x>=46&&x.y>12&&x.y<90&&!x.box&&String(x.text||'').trim().length>1&&!/^\d{1,2}:\d{2}/.test(String(x.text).trim())).sort((a,b)=>a.y-b.y);
+  const h=x=>!!w&&String(x.text).replace(/\s+/g,' ').includes(w);return{n:L.filter(h).length,last:!!L.length&&h(L[L.length-1])}}
 tool=async function(n,a){a=a||{};
-  if(n==='whatsapp_chat'&&/^send_text$/.test(String(a.action||''))){const gap=Date.now()-FDS.last;if(gap<2600)await zz(2600-gap)}
+  if(n==='whatsapp_chat'&&/^send_text$/.test(String(a.action||''))){const gap=Date.now()-FDS.last;if(gap<2600)await zz(2600-gap);FDS.was=null;try{const M0=await maOk();if(M0)FDS.was=fdsOwn(await getMap(M0),a.message)}catch(e){}}
   const r=await _toolFD.apply(this,arguments);
   try{
     if(n==='whatsapp_chat'&&/^send_text$/.test(String(a.action||''))){
       if(r&&r.ok)FDS.last=Date.now();
       else if(r&&r.error&&String(a.message||'').trim()){const MA=await maOk();if(MA){await zz(700);const m=await getMap(MA);
         const want=String(a.message).replace(/\s+/g,' ').trim().slice(0,24);
-        const mine=(m.items||[]).some(x=>x.x>=46&&x.y>12&&x.y<90&&String(x.text||'').replace(/\s+/g,' ').includes(want));
+        const own=fdsOwn(m,a.message),mine=!!FDS.was&&(own.n>FDS.was.n||own.last&&!FDS.was.last);
         const box=(m.items||[]).find(x=>x.box);const boxTxt=box?String(box.text||'').trim():'';
         if(mine&&!boxTxt.includes(want)){FDS.last=Date.now();dbg('send: it WAS sent (seen in the chat) — no error');return{ok:true,status:'sent (checked: the message is in the chat)',note:'It went. Tell him it is sent.'}}}}}
     if((n==='whatsapp_rows'&&String(a.action||'open')==='open'||n==='whatsapp_chat'&&a.action==='open_by_search'||n==='open_whatsapp'&&!a.message)&&r&&!r.error){
@@ -13565,7 +13568,7 @@ const _ppRunT8=ppRun;
 ppRun=async function(a){const MA0=await maOk();
   if(MA0&&MA0.holdAt&&MA0.nodeAct){const real=MA0.nodeAct;
     const myNode=async function(o){try{if(o&&o.long&&PPH.t&&PPH.t.x!=null&&PPH.t.y!=null){const r=await MA0.holdAt({x:PPH.t.x,y:PPH.t.y});
-        dbg('chat: pressed and held the message at its place ('+Math.round(PPH.t.x)+'%, '+Math.round(PPH.t.y)+'%) — '+(PPH.t.kind==='voice'?'voice '+PPH.t.text:'«'+String(PPH.t.text).slice(0,30)+'»'));if(r&&r.ok)return r}}catch(e){}
+        dbg('chat: pressed and held the message at its place ('+Math.round(PPH.t.x)+'%, '+Math.round(PPH.t.y)+'%) — '+(PPH.t.kind==='voice'?'voice '+PPH.t.text:'«'+String(PPH.t.text).slice(0,30)+'»'));if(r&&r.ok){await zz(750);try{if(MA0.waVoiceStop)await MA0.waVoiceStop()}catch(e){}return r}}}catch(e){}
       return real.apply(MA0,arguments)};
     const P=new Proxy({},{get:function(t,k){if(k==='then')return undefined;if(k==='nodeAct')return myNode;const v=MA0[k];return typeof v==='function'?v.bind(MA0):v}});
     const _mo=maOk;maOk=async function(){return P};
@@ -15827,7 +15830,7 @@ handle=async function(d){try{const t=typeof d==='string'?d:(d instanceof Blob?aw
 /* the developer face check (0.9 s of work each time) ran every 3 s even on a shared screen and held the mic up: on a shared screen now
    only every 15 s and never while someone speaks; with the camera it waits for a pause (at most 8 s) */
 const _dfFeedHV=dfFeed;
-dfFeed=function(b64){try{const now=Date.now();if(live&&!DF.greeted&&!camStream&&(screenOn||scrStream)){if(now-(DF.last||0)<15000||swSpeaking()||now-HV.seen<2000){DF.pend=null;return}}
+dfFeed=function(b64){try{const now=Date.now();if(live&&!DF.greeted&&!camStream&&(screenOn||scrStream||SCR.snapOn)){if(now-(DF.last||0)<15000||swSpeaking()||now-HV.seen<2000){DF.pend=null;return}}
     else if(live&&!DF.greeted&&camStream&&swSpeaking()&&now-(DF.last||0)<8000){DF.pend=null;return}}catch(e){}
   return _dfFeedHV.apply(this,arguments)};
 /* ==== /HISVOICE ==== */
@@ -16014,6 +16017,189 @@ sysExtra=function(){const t=_sxLS.apply(this,arguments);let te=false;try{te=$('m
   return t+'\nLIVE SEARCH (this wins over every older line about searching or not knowing): you have the whole internet. When you do not surely know something, or it can have changed, or you do not recognise a word, a name or a job he mentions: say one tiny warm line ("ek second, dekhti hoon"), call web_search AT ONCE in the same breath, then tell him the answer. "Mujhe nahi pata", "mujhe yaad nahi", "samajh nahi aayi", "mujhe mil nahi raha" are never an answer: look it up first. If he asks how to do something you have no tool for (image to PDF, a form, a setting in some site), explain the way in simple steps — search it if unsure — and offer to go through it together.'
    +(te?'':'\nPOEMS, LIVE (wins over GHAZAL QUICK where they differ): any poem, ghazal, nazm or sher he names by its line, title or poet, also half a line or wrongly said: if you are not 100 % sure of EVERY line, call recite_text at once — it reads his open screen, the web in Urdu and Roman, and Gemini together. If it is open on his screen, call recite_text (or read_screen) first and read exactly what is there; never recite from the small picture. If the first search is slow, talk to him warmly: an app note tells you when the text has come.')};
 /* ==== /LIVESEARCH ==== */
+/* ==== SUREHAND (2026-12-26 13:53, his log + words: "she says WhatsApp is open and it is not; says the comment is sent and it is not; the name
+   stands in front of her and she leaves WhatsApp, comes back and searches; long-presses, pins the chat; likes her own message instead of his
+   sticker") ====
+   One rule for every tap: LOOK (what is really on the screen) → ACT on exactly that place → CHECK on the screen → only then say it.
+   1 open    — an app counts as open only when Android says it is in front; otherwise it is opened once more, else "not opened".
+   2 chats   — the list he sees is read (names in any script, unread, order) and the row itself is tapped; no going away, no search, when the
+               name is in front. Then the name at the top of the opened chat must be the same one.
+   3 hands   — no long-press, pin, delete, archive, mute on a chat he did not ask for; a selection left open is closed first; "back" on the
+               chat list does nothing (it used to throw her out of WhatsApp).
+   4 send    — "sent" only when the text has left the box or stands in the list; else the button is pressed once more, else "NOT sent".
+   5 message — his messages, hers, stickers and photos are told apart; a reaction or reply goes to that very one, and is checked. ==== */
+const SH={typed:null};
+const SH_APPS={whatsapp:/^com\.whatsapp(\.w4b)?$/,'whatsapp business':/^com\.whatsapp\.w4b$/,tiktok:/musically|ugc\.trill|tiktok/i,instagram:/instagram/,facebook:/facebook\.(katana|lite)/,messenger:/facebook\.(orca|mlite)/,youtube:/\.youtube$/,snapchat:/snapchat/,telegram:/telegram|challegram/i,chrome:/chrome/,maps:/apps\.maps/};
+async function shFront(MA){let a='';try{if(MA.frontApp)a=String((await MA.frontApp()).app||'')}catch(e){}if(!a||/systemui|inputmethod|keyboard|gboard|honeyboard/i.test(a)){try{a=String((await getMap(MA)).app||'')||a}catch(e){}}return a}
+async function shWait(f,ms,step){const t0=Date.now();for(;;){let r=null;try{r=await f()}catch(e){}if(r)return r;if(Date.now()-t0>=ms)return null;await zz(step||250)}}
+/* names in any script: اصف گاڈی = Asif Gadi = आसिफ गाड़ी */
+const SH_UR={'ا':'','آ':'','أ':'','إ':'','ع':'','ء':'','ئ':'','ؤ':'','و':'','ی':'','ے':'','ي':'','ى':'','ہ':'','ه':'','ھ':'','ح':'','ة':'','ۃ':'','ب':'b','پ':'p','ت':'t','ٹ':'t','ط':'t','ث':'s','س':'s','ص':'s','ش':'s','ج':'j','چ':'c','خ':'k','ق':'k','ک':'k','ك':'k','د':'d','ڈ':'d','ذ':'z','ز':'z','ض':'z','ظ':'z','ژ':'z','ر':'r','ڑ':'r','غ':'g','گ':'g','ف':'f','ل':'l','م':'m','ن':'n','ں':'n'};
+const SH_BN={'ক':'k','খ':'k','গ':'g','ঘ':'g','চ':'c','ছ':'c','জ':'j','ঝ':'j','য':'j','ট':'t','ঠ':'t','ত':'t','থ':'t','ড':'d','ঢ':'d','দ':'d','ধ':'d','র':'r','ড়':'r','ঢ়':'r','ন':'n','ণ':'n','ং':'n','ঞ':'n','ঙ':'n','প':'p','ফ':'f','ব':'b','ভ':'b','ম':'m','ল':'l','শ':'s','ষ':'s','স':'s'};
+/* the sound of a word: its consonants, and how it begins (Sim is not Asim, Asif is not Yusuf) */
+function shKey(w){w=String(w||'').toLowerCase().normalize('NFC').replace(/[\u064B-\u065F\u0670]/g,'');
+  if(/[\u0900-\u097F]/.test(w)&&window.hi2ur)w=window.hi2ur(w);
+  let f='';if(/[\u0600-\u06FF]/.test(w)){w=w.replace(/پھ/g,'ف');f=/^[اآأإعء]/.test(w)?'a':/^و/.test(w)?'v':/^[یيى]/.test(w)?'y':/^[ہهھح]/.test(w)?'h':'';w=[...w].map(c=>c in SH_UR?SH_UR[c]:'').join('')}
+  else if(/[\u0980-\u09FF]/.test(w)){f=/^[\u0985-\u0994]/.test(w)?'a':/^হ/.test(w)?'h':'';w=w.replace(/\u09A1\u09BC|\u09A2\u09BC/g,'র').replace(/\u09AF\u09BC/g,'');w=[...w].map(c=>SH_BN[c]||'').join('')}
+  else{w=w.normalize('NFKD').replace(/[^a-z]/g,'');f=/^[aeiou]/.test(w)?'a':/^[wv]/.test(w)?'v':/^y/.test(w)?'y':/^h/.test(w)?'h':'';
+    w=w.replace(/ch/g,'C').replace(/sh/g,'s').replace(/kh|q|ck/g,'k').replace(/gh/g,'g').replace(/ph/g,'f').replace(/x/g,'ks').replace(/c/g,'k').replace(/C/g,'c').replace(/[aeiouwvyh]/g,'')}
+  return f+w.replace(/(.)\1+/g,'$1')}
+/* گاڑی / گاڈی / Gari / Gadi, and Bangla জ for z: the same letter in people's spelling */
+function shKeySame(a,b,wa,wb){const ka=shKey(a),kb=shKey(b);if(ka===kb)return true;const o=/[\u0691\u0921\u095C\u0922]/;if(o.test(a+b)||/ড়|ঢ়/.test(a+b)){const z=k=>k.slice(0,1)+k.slice(1).replace(/d/g,'r');if(z(ka)===z(kb))return true}
+  if(/[\u0980-\u09FF]/.test(a+b)){const z=k=>k.replace(/z/g,'j');if(z(ka)===z(kb))return true}return false}
+function shWords(t){return String(t||'').replace(ZW,'').replace(/[^\p{L}\p{M}\p{N}\s]/gu,' ').split(/\s+/).filter(Boolean)}
+function shLev(a,b){if(a===b)return 1;const m=Math.max(a.length,b.length);return m?1-lev(a,b)/m:0}
+function shName(q,name){q=String(q||'').replace(ZW,'').trim();name=String(name||'').replace(ZW,'').trim();if(!q||!name)return 0;const N=s=>shWords(s).join(' ').toLowerCase();if(N(q)===N(name))return 1;
+  const dq=q.replace(/\D/g,''),dn=name.replace(/\D/g,'');if(dq.length>=4&&dn.length>=7&&!/\p{L}/u.test(q))return dn.endsWith(dq)||dq.endsWith(dn.slice(-9))?.98:0;
+  const hon=w=>AG_HON.test(w);let qw=shWords(q).filter(w=>!hon(w)),nw=shWords(name).filter(w=>!hon(w));if(!qw.length)qw=shWords(q);if(!nw.length)nw=shWords(name);
+  let s=0,used=new Set();for(const w of qw){let b=0,bi=-1;const k=shKey(w);nw.forEach((x,i)=>{if(used.has(i))return;const kx=shKey(x);let v=w.toLowerCase()===x.toLowerCase()?1:shKeySame(w,x)?(k.length>=2?.95:k.length===1?.72:0):k.length>=4&&kx.length>=4&&k[0]===kx[0]&&shLev(k,kx)>=.75?.8:0;
+        if(v>b){b=v;bi=i}});if(bi>=0)used.add(bi);s+=b}
+  s/=qw.length;const jq=shKey(qw.join('')),jn=shKey(nw.join(''));if(jq.length>=4&&jq===jn)s=Math.max(s,.9);let extra=0;try{extra=nw.length===qw.length&&agSame(q,name,.9)?.75:0}catch(e){}s=Math.max(s,extra);return Math.max(0,s-Math.max(0,nw.length-qw.length)*.02)}
+/* ---- the WhatsApp screens ---- */
+function shSel(m){return(m.items||[]).some(x=>/menuitem_conversations_|menuitem_(reply|star|forward|delete)$/.test(x.id||'')||/^\d+ (items? )?selected$/i.test(String(x.desc||'').trim()))}
+function shIsList(m){return /whatsapp/.test(m.app||'')&&!waChatOpen(m)&&(m.items||[]).some(x=>/conversations_row_contact_name/.test(x.id||''))}
+function shRows(m){const it=m.items||[];return waRows(m).map(r=>{const near=it.filter(x=>Math.abs(x.y-r.y)<=5),un=near.find(x=>/message_count|unread/.test(x.id||'')||/unread message/i.test(String(x.desc||x.text||''))),tm=near.find(x=>/row_date|_date$/.test(x.id||'')||/^(\d{1,2}:\d{2}(\s*[ap]m)?|yesterday)$/i.test(String(x.text||'').trim()));
+    const n=un?parseInt(String(un.text||un.desc||'').replace(/\D/g,''),10)||1:0;return Object.assign(r,{unread:n,time:tm?String(tm.text):''})})}
+/* the chat list of the WhatsApp that is open: closes a selection, a popup or an open chat — never one step too many */
+async function shList(MA,pkg){let m=await getMap(MA);
+  if(!/whatsapp/.test(m.app||'')||(pkg&&m.app!==pkg)){try{await MA.openApp({pkg:pkg||WA.N})}catch(e){}m=await shWait(async()=>{const x=await getMap(MA);return /whatsapp/.test(x.app||'')&&(!pkg||x.app===pkg)?x:null},4000)||m;if(!/whatsapp/.test(m.app||''))return null}
+  for(let i=0;i<5;i++){if(!/whatsapp/.test(m.app||''))return null;
+    if(shIsList(m)&&!shSel(m))return m;
+    const tab=(m.items||[]).find(x=>/^(chats|چیٹس|चैट|চ্যাট)(,|$)/i.test(String(x.text||x.desc||'').trim())&&x.y>85);
+    if(!shSel(m)&&!waChatOpen(m)&&tab)await MA.uiTapAt({x:tab.x,y:tab.y});
+    else{const b=(m.items||[]).find(x=>x.tap&&x.y<=12&&x.x<20&&/^(back|navigate up|واپس|वापस)/i.test(String(x.desc||x.text||'').trim()));if(b)await MA.uiTapAt({x:b.x,y:b.y});else await MA.uiGlobal({action:'back'})}
+    await zz(650);m=await getMap(MA)}
+  return shIsList(m)?m:null}
+function shSay(r){return r.n+'. '+r.name+(r.unread?' ('+r.unread+' new)':'')+(r.time?' · '+r.time:'')+(r.last?' — '+r.last:'')}
+async function shOpenRow(MA,r){for(let k=0;k<2;k++){try{await MA.uiTapAt({x:Math.max(35,Math.min(70,r.x+(r.x<35?15:0))),y:r.y})}catch(e){}
+    const m=await shWait(async()=>{const x=await getMap(MA);return waChatOpen(x)?x:null},2600);
+    if(m){const h=waHeader(m);if(!h||shName(r.name,h)>=.7||shName(h,r.name)>=.7){try{LASTWA.head=h||r.name;LASTWA.app=m.app;LASTWA.at=Date.now();VN.name=h||r.name}catch(e){}SCR.force=true;return{ok:true,head:h||r.name}}
+      dbg('hand: «'+r.name+'» was tapped but «'+h+'» opened — going back');const l=await shList(MA,m.app);const again=l&&shRows(l).find(x=>x.name===r.name);if(!again)return{ok:false};r=again;continue}
+    const l=await getMap(MA);if(shSel(l)){await shList(MA,l.app)}}
+  return{ok:false}}
+/* names = what he said, in every script we have; scroll = also look a little further down */
+async function shFind(MA,m,names,scroll){let best=null;const q=names.filter(Boolean);for(let i=0;i<=(scroll||0);i++){const rows=shRows(m);const sc=rows.map(r=>({r,s:Math.max(...q.map(n=>shName(n,r.name)))})).sort((a,b)=>b.s-a.s);
+    if(sc[0]&&sc[0].s>=.7){const same=sc.filter(x=>x.s>=.7&&sc[0].s-x.s<.06);if(same.length>1&&!same.every(x=>x.r.name===same[0].r.name)&&sc[0].s<1)return{many:same.map(x=>x.r)};return{row:sc[0].r}}
+    if(i<(scroll||0)){try{await MA.uiSwipe({dir:'up'})}catch(e){}await zz(550);const m2=await getMap(MA);if(!shIsList(m2))break;if(uiSig(m2)===uiSig(m))break;m=m2;best=m2}}
+  return{none:true,moved:!!best}}
+async function shOpenChat(MA,a){const names=[a.name,a.contact,a.name_urdu,a.name_roman].map(x=>String(x||'').trim()).filter(Boolean),t0=Date.now();
+  let m=await getMap(MA);const pkg=/bus/i.test(String(a.account||''))?WA.B:/normal/i.test(String(a.account||''))?WA.N:(/whatsapp/.test(m.app||'')?m.app:'');
+  if(waChatOpen(m)&&names.length&&(!pkg||m.app===pkg)){const h=waHeader(m);if(h&&Math.max(...names.map(n=>shName(n,h)))>=.8)return{ok:true,status:'the chat with "'+h+'" is already open',opened:h}}
+  m=await shList(MA,pkg);if(!m)return null;let rows=shRows(m),r=null;
+  if(!names.length){if(a.unread||/unread|new|naya|nayi|نیا|نئی/i.test(String(a.which||''))){r=rows.find(x=>x.unread);if(!r)return{error:'no chat with a new message is showing',chats_in_order:rows.slice(0,8).map(shSay)}}
+    else{const k=Math.max(1,Math.round(+a.n||1));r=rows[k-1];if(!r)return{error:'only '+rows.length+' chats are showing',chats_in_order:rows.map(shSay)}}}
+  else{const f=await shFind(MA,m,names,3);if(f.many)return{status:'ask_user',error:'more than one chat fits, nothing was opened',choices:f.many.map(shSay),message:'Ask him in one short line which one, then call again with n.'};
+    if(f.none)return{notfound:true,rows:rows.slice(0,8).map(shSay)};r=f.row}
+  const o=await shOpenRow(MA,r);dbg('hand: chat «'+r.name+'» ('+r.n+') '+(o.ok?'opened from the list he sees, checked':'did NOT open')+' in '+((Date.now()-t0)/1000).toFixed(1)+' s');
+  return o.ok?{ok:true,status:'chat with "'+o.head+'" is open (checked)',opened:o.head,position:r.n,last_message_in_list:r.last||undefined,note:'It is open now. Read it with read_screen if he asks what it says.'}:{error:'«'+r.name+'» was tapped but its chat did not open',chats_in_order:rows.slice(0,8).map(shSay),message:'Tell him honestly.'}}
+/* ---- messages in the open chat ---- */
+const SHM={icons:[]};
+const SH_TM=x=>/^date/.test(x.id||'')&&/\d{1,2}[:.]\d{2}/.test(String(x.text||''))||/^\d{1,2}:\d{2}\s*(am|pm|ص|م|ش)$/i.test(String(x.text||'').trim()),SH_ST=x=>/(^|_)status(_|$)/.test(x.id||'')&&!x.box&&x.y>10||/^(read|delivered|sent|pending|seen)$/i.test(String(x.desc||'').trim());
+/* every message ends with its time; only HIS OWN have the ticks beside that time. That — not left or right — says whose it is */
+function shFoot(m,x){return(m.items||[]).filter(d=>SH_TM(d)&&d.y>=x.y-1&&d.y<92).sort((a,b)=>a.y-b.y)[0]||null}
+function shMine(m,x){const st=(m.items||[]).filter(SH_ST),d=shFoot(m,x);if(d&&st.some(s=>Math.abs(s.y-d.y)<=2&&s.x>=d.x-2))return true;return st.length&&d?x.x>=75:x.x>=52}
+const _ppBubblesSH=ppBubbles;
+ppBubbles=function(m){const wa=/whatsapp/.test(m&&m.app||''),L=_ppBubblesSH.apply(this,arguments);if(!wa)return L;const ids=L.some(x=>/message_text|caption/.test(x.id||''));
+  return L.filter(x=>!/reaction|quick|name_in_group|date|title|subtitle|button|quoted/i.test(x.id||'')&&(ids?/message_text|caption|document|title/.test(x.id||''):true)&&!/^sticker\b/i.test(String(x.text))&&!SH_TM(x)&&!(!/message_text|caption/.test(x.id||'')&&(x.x<12||x.x>94||!/[\p{L}\p{N}]/u.test(String(x.text)))))};   /* a lone emoji without the id of a message is the small reaction badge under a message */
+function shMedia(m){const out=[];const add=(x,kind)=>{if(x.y>10&&x.y<88&&!out.some(o=>Math.abs(o.y-x.y)<4&&Math.abs(o.x-x.x)<12))out.push({text:kind==='sticker'?'his sticker':'photo / video',kind,side:shMine(m,x)?'mine':'from them',x:x.x,y:x.y,h:x.h})};
+  (m.items||[]).forEach(x=>{const t=(x.id||'')+' '+String(x.desc||'');if(x.box)return;if(/sticker/i.test(t)&&!/button|picker|tab|emoji/i.test(x.id||''))add(x,'sticker')});
+  (SHM.icons||[]).forEach(x=>{const id=x.id||'';if(/sticker/i.test(id))add(x,'sticker');else if((x.w||0)>=22&&(x.h||0)>=9&&(x.w||0)<=90&&/image|media|photo|thumb|video|picture/i.test(id))add(x,'photo');else if(!id&&(x.w||0)>=25&&(x.w||0)<=60&&(x.h||0)>=10&&(x.h||0)<=30)add(x,'sticker')});
+  // a time with no words and no voice above it = a sticker / photo the phone does not name: it stands right above its time
+  const D=(m.items||[]).filter(d=>SH_TM(d)&&d.y>12&&d.y<92).sort((a,b)=>a.y-b.y),known=ppBubbles(m).concat(ppVoices(m));D.forEach((d,i)=>{const top=i?D[i-1].y:10;if(d.y-top<9||known.some(b=>b.y>top+.5&&b.y<=d.y+1)||out.some(o=>o.y>top&&o.y<=d.y+1))return;const own=shMine(m,d);out.push({text:'sticker / photo',kind:'sticker',side:own?'mine':'from them',x:Math.max(18,Math.min(82,d.x-10)),y:Math.max(top+4,d.y-8)})});return out}
+ppAllMine=function(m){return ppBubbles(m).filter(x=>shMine(m,x)).map(x=>({text:String(x.text),kind:'text',side:'mine',x:x.x,y:x.y})).concat(ppVoices(m).filter(v=>v.side==='mine').map(v=>({text:v.text,kind:'voice',side:'mine',x:v.x,y:v.y})),shMedia(m).filter(x=>x.side==='mine')).sort((a,b)=>a.y-b.y)};
+ppAllTheirs=function(m){return ppBubbles(m).filter(x=>!shMine(m,x)).map(x=>({text:String(x.text),kind:'text',side:'from them',x:x.x,y:x.y})).concat(ppVoices(m).filter(v=>v.side!=='mine').map(v=>({text:v.text,kind:'voice',side:'from them',x:v.x,y:v.y})),shMedia(m).filter(x=>x.side!=='mine')).sort((a,b)=>a.y-b.y)};
+const _ppTargetSH=ppTarget;
+ppTarget=function(m,which,quote){const w=String(which||'').toLowerCase(),med=/sticker|اسٹیکر|سٹیکر|स्टिकर/.test(w)?'sticker':/photo|pic|image|video|تصویر|فوٹو|ویڈیو/.test(w)?'photo':'';
+  if(med){const own=/mine|\bmy|meri|mera|میر/.test(w),L=(own?ppAllMine(m):ppAllTheirs(m)).filter(x=>x.kind===med||(med==='sticker'&&x.kind==='photo'));return L.length?L[L.length-1]:null}
+  const q=String(quote||'').trim();if(q&&!/voice|awaz|آواز|وائس/.test(w)){const own=/mine|\bmy|meri|mera|میر/.test(w),th=/their|incoming|uski|from|اس/.test(w),pool=own?ppAllMine(m):th?ppAllTheirs(m):ppAllMine(m).concat(ppAllTheirs(m)).sort((a,b)=>a.y-b.y);const n=s=>shWords(s).join(' ').toLowerCase(),k=pool.filter(x=>x.kind==='text'&&n(x.text).includes(n(q)));if(k.length)return k[k.length-1]}
+  return _ppTargetSH.call(this,m,which,'')};
+async function shIcons(MA){SHM.icons=[];try{if(MA.uiIcons){const r=await MA.uiIcons();SHM.icons=(r&&r.items)||[]}}catch(e){}}
+async function shHold(MA,t){let r=null;try{if(MA.holdAt){r=await MA.holdAt({x:t.x,y:t.y});await zz(750);try{if(MA.waVoiceStop)await MA.waVoiceStop()}catch(e){}await zz(120)}else r=await MA.nodeAct({id:'',text:t.text,desc:'',long:true})}catch(e){}return !!(r&&r.ok)}
+function shWhich(a){let w=String(a.which||'').toLowerCase();const said=String(heardRecent(25000)||'');if(!/sticker|photo|voice|mine|my/.test(w)&&!a.quote&&/sticker|اسٹیکر|سٹیکر|स्टिकर/i.test(said))w='their_sticker';return w||'last_incoming'}
+async function shReact(MA,a){let m=await getMap(MA);if(shSel(m)){const b=(m.items||[]).find(x=>x.tap&&x.y<=12&&x.x<20);if(b){await MA.uiTapAt({x:b.x,y:b.y});await zz(500);m=await getMap(MA)}}
+  await shIcons(MA);const which=shWhich(a),t=ppTarget(m,which,a.quote);if(!t)return{error:'that message ('+which+') is not visible on the screen, nothing was tapped',say:'Tell him honestly; ask him to bring it into view, or scroll to it.'};
+  const e=ppEmoji(a.emoji||'like'),has=x=>String(x.desc||x.text||'').replace(/[\uFE0F\u200d]/g,'').includes(e),before=(m.items||[]).filter(x=>has(x)&&Math.abs(x.y-t.y)<14).length;
+  if(!await shHold(MA,t))return{error:'the message could not be pressed'};
+  const tray=await shWait(async()=>{const x=await getMap(MA);const b=(x.items||[]).find(y=>y.tap&&has(y)&&Math.abs(y.y-t.y)>1.5||(y.tap&&has(y)&&/react/i.test(y.id||'')));return b||null},1800);
+  if(!tray){await MA.uiGlobal({action:'back'});return{error:'the '+e+' reaction did not show for that message; nothing was reacted',say:'Tell him honestly.'}}
+  await MA.uiTapAt({x:tray.x,y:tray.y});const ok=await shWait(async()=>{const x=await getMap(MA);return !shSel(x)&&waChatOpen(x)&&(x.items||[]).filter(y=>has(y)&&y.y>t.y-3&&y.y-t.y<16).length>before?x:null},2200);
+  const who=(t.side==='mine'?'his own ':'the other person\'s ')+(t.kind==='text'?'message «'+t.text.slice(0,40)+'»':t.kind);dbg('hand: '+e+' on '+who+' at '+Math.round(t.x)+'%,'+Math.round(t.y)+'% — '+(ok?'checked':'not seen on the screen'));
+  return ok?{status:'done',checked:true,on:who,say:'Tell him '+e+' is on '+who+'.'}:{status:'tapped, NOT confirmed',on:who,say:'Say you tapped '+e+' on '+who+' but could not see it on the message; ask him to look. Never say it is done.'}}
+async function shReply(MA,a){let m=await getMap(MA);await shIcons(MA);const which=shWhich(a),t=ppTarget(m,which,a.quote),msg=String(a.message||'').trim();const text=/text|likh|لکھ/.test(String(a.as||''))||!/voice|vn|وائس/i.test(String(a.as||'')+' '+heardRecent(25000));let quoted=false;
+  if(t&&await shHold(MA,t)){const b=await shWait(async()=>{const x=await getMap(MA);return(x.items||[]).find(y=>y.tap&&(/menuitem_reply$|^reply$/.test(y.id||'')||/^(reply|جواب دیں|جواب|जवाब दें|উত্তর দিন)$/i.test(String(y.desc||y.text||'').trim())))||null},1700);
+    if(b){await MA.uiTapAt({x:b.x,y:b.y});quoted=!!await shWait(async()=>{const x=await getMap(MA);return !shSel(x)&&waChatOpen(x)?x:null},1500)}else{const x=await getMap(MA);if(shSel(x)||!waChatOpen(x)){await MA.uiGlobal({action:'back'});await zz(500)}}}
+  if(!msg)return quoted?{status:'reply box ready',message:'Ask him what to send, then whatsapp_chat send_text or send_voice.'}:{error:'that message could not be picked for a reply'};
+  m=await getMap(MA);if(!waChatOpen(m))return{error:'the chat is not open any more, nothing was sent'};
+  const r=await tool('whatsapp_chat',{action:text?'send_text':'send_voice',message:msg});if(r&&!r.error){r.replied_to=quoted&&t?(t.kind==='text'?'«'+t.text.slice(0,40)+'»':t.kind):'';if(!quoted)r.note2='It went as a normal message in this chat, not as a quoted reply — say it like that.'}return r}
+/* ---- sent, or not? ---- */
+const shN=t=>String(t||'').replace(ZW,'').replace(/\s+/g,' ').trim().toLowerCase();
+const shSeen=(m,k)=>(m.items||[]).filter(x=>!x.box&&(shN(x.text).includes(k)||shN(x.desc).includes(k))).length;
+async function shSent(MA,T,ms){const k=shN(T).slice(0,24);let last='unknown';const r=await shWait(async()=>{const m=await getMap(MA),bx=(m.items||[]).filter(x=>x.box);if(bx.some(x=>shN(x.text).includes(k))){last='still';return null}
+    if(shSeen(m,k)>SH.was)return 'shown';if(SH.boxHad)return 'gone';return null},ms,300);return r||last}
+async function shSend(MA,call){const T=SH.typed&&Date.now()-SH.typed.t<180000?SH.typed.x:'',m0=await getMap(MA);const box=(m0.items||[]).filter(x=>x.box),b0=box.find(x=>T&&shN(x.text).includes(shN(T).slice(0,24)))||msgBox(m0);const text=T||String(b0&&b0.text||'').trim();SH.was=text?shSeen(m0,shN(text).slice(0,24)):0;SH.boxHad=!!(b0&&text&&shN(b0.text).includes(shN(text).slice(0,24)));
+  const app=m0.app;let r=await call();if(r&&(r.error||/checked/.test(String(r.status||'')))&&!(r.error&&SH.boxHad))return r;if(!text)return r&&r.error?r:{status:'Send pressed, NOT confirmed',say:'You cannot see whether anything was sent (no typed text was found). Tell him exactly that.'};
+  let s=await shSent(MA,text,2600);const good=()=>{SH.typed=null;SCR.force=true;dbg('hand: sent in '+(APP_NAMES[app]||app)+' — checked ('+s+')');return{status:'sent and checked ('+(s==='shown'?'it stands on the screen':'the box is empty now')+')'}};if(s==='shown'||s==='gone')return good();
+  if(s==='still'){   // the button itself: named, or the last icon on the right beside the box
+    const m=await getMap(MA),b=(m.items||[]).find(x=>x.box&&shN(x.text).includes(shN(text).slice(0,24)));let hit=(m.items||[]).filter(x=>x.tap&&!x.box&&/^(send|post|publish|submit|post comment|send comment|بھیجیں|پوسٹ|भेजें)\b/i.test(String(x.desc||x.text||'').trim())||/(^|_)(send|post|publish|submit)(_|$|btn|button)/i.test(x.id||'')).sort((p,q)=>Math.abs(p.y-(b?b.y:0))-Math.abs(q.y-(b?b.y:0)))[0];
+    if(!hit&&b){await shIcons(MA);hit=SHM.icons.filter(x=>x.x>=78&&x.y>=b.y-4&&x.y-b.y<=11&&(x.w||0)<=22&&!/mic|voice|emoji|photo|image|camera|gallery|mention|sticker|gif/i.test((x.id||'')+(x.desc||''))).sort((p,q)=>q.x-p.x||q.y-p.y)[0]}
+    if(hit){dbg('hand: still in the box — pressing the Send button itself at '+Math.round(hit.x)+'%,'+Math.round(hit.y)+'%');await MA.uiTapAt({x:hit.x,y:hit.y});s=await shSent(MA,text,2600);if(s==='shown'||s==='gone')return good()}
+    if(s==='still'&&MA.uiEnter&&/tiktok|musically|trill|instagram|facebook|youtube|snapchat/i.test(app||'')){try{await MA.uiEnter()}catch(e){}s=await shSent(MA,text,1800);if(s==='shown'||s==='gone')return good()}}
+  dbg('hand: NOT sent in '+(APP_NAMES[app]||app)+' ('+s+')');return s==='still'?{error:'NOT sent: the text is still in the box',say:'Tell him honestly that it did NOT go and that the text is ready in the box; he can press the arrow, or say "send" again. Never say it was sent.'}:{status:'Send pressed, NOT confirmed',say:'You could not see it on the screen. Say exactly that; do not say it was sent.'}}
+/* ---- the tools go through these hands ---- */
+const SH_MANAGE=/^(un)?pin( chat)?$|^delete( chat)?$|^archive( chat)?$|^(un)?mute|^mark as|^lock chat|^block|^clear chat|پن|آرکائیو|میوٹ|ڈیلیٹ|حذف/i,SH_ASKED=/\bpin\b|unpin|delete|archive|mute|select|long.?press|block|lock|clear|پن\b|پن\s*کر|ڈیلیٹ|حذف|آرکائیو|ارکائیو|میوٹ|سلیکٹ|لانگ\s*پریس|دبا\s*کر|ہولڈ|بلاک|پِن|डिलीट|पिन|म्यूट/i;
+const _toolSH=tool;
+tool=async function(n,a){a=a||{};const pass=()=>_toolSH.call(this,n,a);
+  if(!NATIVE||(typeof VN!=='undefined'&&(VN.phase||VNT.active))||SH.inner)return pass();
+  try{
+    if(/^(ui_type|type_here|ui_fill|tap_and_type)$/.test(n)&&String(a.text||'').trim()){const r=await pass();if(r&&!r.error)SH.typed={t:Date.now(),x:String(a.text).trim()};return r}
+    /* 1 — opening */
+    const opens=n==='open_app'||(n==='phone_more'&&a.action==='open_app')||(n==='open_whatsapp'&&!a.contact&&!a.number&&!a.message);
+    if(opens){const MA=await maOk(),nm=n==='open_whatsapp'?(/bus/i.test(String(a.account||''))?'whatsapp business':'whatsapp'):String(a.app||a.name||'').toLowerCase().trim();
+      const key=Object.keys(SH_APPS).find(k=>k===nm)||Object.keys(SH_APPS).find(k=>normApp(nm)===k)||(/business|بزنس/.test(nm)&&/whats|واٹس/.test(nm)?'whatsapp business':/whats|واٹس|وٹس|व्हाट्स/.test(nm)?'whatsapp':/tik|ٹک/.test(nm)?'tiktok':'');
+      let rx=key?SH_APPS[key]:null,pkg='';if(!rx){try{const f=await appFind(nm);if(f){pkg=f.pkg;rx=new RegExp('^'+f.pkg.replace(/\./g,'\\.')+'$')}}catch(e){}}
+      if(!MA||!rx||/mayra|maira|مائرہ/i.test(nm))return await pass();
+      if(rx.test(await shFront(MA))&&!a.query&&!a.username){dbg('hand: '+nm+' is already in front');const x={status:'already open in front of him (checked)',opened:true};if(/whatsapp/.test(key))try{const m=await getMap(MA);if(shIsList(m))x.chats_in_order=shRows(m).slice(0,8).map(shSay)}catch(e){}return x}
+      const r=await pass();if(!r||r.error||(r.opened===false)||!/open/i.test(String(r.status||'')+(r.ok?' opened':'')+(r.opened?' opened':'')))return r;
+      let ok=await shWait(async()=>rx.test(await shFront(MA)),3200,300);
+      if(!ok){dbg('hand: Android said "'+nm+'" was opened, but it is not in front — opening it again');const P={whatsapp:WA.N,'whatsapp business':WA.B,tiktok:APKG.tiktok,youtube:APKG.youtube,instagram:APKG.instagram,facebook:APKG.facebook}[key]||pkg;if(P){try{await MA.openApp({pkg:P})}catch(e){}ok=await shWait(async()=>rx.test(await shFront(MA)),3500,300)}}
+      if(!ok){dbg('hand: '+nm+' did NOT open');return{error:nm+' did NOT open: it is not on his screen',say:'Tell him honestly it did not open, and that you will try once more if he wants. Never say it is open.'}}
+      SCR.force=true;const x=Object.assign({},r,{status:nm+' is open in front of him (checked)',opened:true});if(/whatsapp/.test(key)){const m=await shWait(async()=>{const y=await getMap(MA);return shIsList(y)||waChatOpen(y)?y:null},1500);if(m&&shIsList(m))x.chats_in_order=shRows(m).slice(0,8).map(shSay)}return x}
+    const MA=(/^(whatsapp_|open_whatsapp|chat_message|ui_|tap_on|open_mayra)/.test(n))?await maOk():null;if(!MA||!MA.uiMap)return await pass();
+    /* 2 — chats */
+    const act=String(a.action||'').toLowerCase();
+    if((n==='whatsapp_chat'&&act==='open_by_search')||(n==='open_whatsapp'&&(a.contact||a.name)&&!a.message&&!a.number)||(n==='whatsapp_rows'&&/open|home|back/.test(act))){
+      if(/home|back/.test(act)&&n==='whatsapp_rows'){const m=await shList(MA,'');return m?{status:'the WhatsApp chat list is on the screen (checked)',chats_in_order:shRows(m).slice(0,10).map(shSay)}:{error:'the chat list could not be reached'}}
+      const m=await getMap(MA),wa=/whatsapp/.test(m.app||''),r=await shOpenChat(MA,a);if(r&&!r.notfound)return r;
+      if(n==='whatsapp_rows')return r?{error:'no such chat in the list he sees',chats_in_order:r.rows}:{error:'the WhatsApp chat list could not be read'};
+      for(const nm of [...new Set([a.name||a.contact,a.name_urdu,a.name_roman].filter(Boolean))]){SH.inner=true;let x;try{x=n==='open_whatsapp'&&nm===a.contact?await _toolSH.call(this,n,a):await _toolSH.call(this,'whatsapp_chat',{action:'open_by_search',name:nm,account:a.account||(m.app===WA.B?'business':'')})}finally{SH.inner=false}
+        if(x&&!x.error&&!/ask_user|cancel/.test(String(x.status||''))){const c=await shWait(async()=>{const y=await getMap(MA);return waChatOpen(y)?y:null},2500);if(c){const h=waHeader(c);dbg('hand: «'+nm+'» by search → «'+h+'»');return Object.assign({},x,{status:'chat with "'+h+'" is open (checked)',opened:h,check:'If this is not the person he meant, say the name and ask.'})}}
+        else if(x&&/ask_user/.test(String(x.status||'')))return x}
+      return{error:'no chat called "'+(a.name||a.contact)+'" was found, nothing was opened',chats_in_order:(r&&r.rows)||undefined,message:'Look at chats_in_order: if one of them is the person he means (another script or spelling), open it with whatsapp_rows action=open n=<its number>. Else tell him honestly.'}}
+    if(n==='whatsapp_rows'){const m=await shList(MA,/bus/i.test(String(a.account||''))?WA.B:'');return m?{chats_in_order:shRows(m).slice(0,12).map(shSay),note:'1 = top. (n new) = unread messages.'}:await pass()}
+    if(n==='chat_message'&&act==='react'){const m=await getMap(MA);if(/whatsapp/.test(m.app||'')&&waChatOpen(m))return await shReact(MA,a)}
+    if(n==='whatsapp_chat'&&act==='react'){return await tool('chat_message',a)}
+    if((n==='whatsapp_chat'||n==='chat_message')&&act==='reply'){const m=await getMap(MA);if(/whatsapp/.test(m.app||'')&&waChatOpen(m))return await shReply(MA,a)}
+    if(n==='chat_message'){a=Object.assign({},a,{which:act==='delete'?a.which:shWhich(a)});await shIcons(MA)}
+    /* 3 — careful hands inside WhatsApp's list */
+    if(/^ui_(click|long_press|tap_at|global)$/.test(n)||n==='tap_on'){const m=await getMap(MA),said=String(heardRecent(30000)||'');
+      if(/whatsapp/.test(m.app||'')){const L=String(a.label||a.text||a.target||'').trim(),list=shIsList(m),back=n==='ui_global'?/back/.test(act):/^(back|واپس|go back|navigate up)$/i.test(L);
+        if(back&&(list||shSel(m))){const x=await shList(MA,m.app);return x?{status:'you are on the WhatsApp chat list (checked); Back was not pressed further, it would leave WhatsApp',chats_in_order:shRows(x).slice(0,8).map(shSay),next:'Open a chat with whatsapp_rows (open, n) or whatsapp_chat (open_by_search, name). To come to Mayra\'s own screen use open_mayra, only if he asked for it.'}:{error:'the chat list is not there'}}
+        if(n!=='ui_global'&&(list||shSel(m))&&!SH_ASKED.test(said)){
+          if(SH_MANAGE.test(L)){await shList(MA,m.app);dbg('hand: «'+L+'» refused, he did not ask for it');return{error:'not tapped: he did not ask to '+L+'. The selection was closed.',next:'To open a chat use whatsapp_rows (open, n) or whatsapp_chat (open_by_search, name).'}}
+          const x=shSel(m)?await shList(MA,m.app):m;if(x){const R=shRows(x);let r=null;if(n==='ui_tap_at'&&a.x!=null){let y=+a.y;if(y>100)y/=10;r=R.find(q=>y>=q.y-2.5&&y-q.y<=5)}
+              else if(L){const f=await shFind(MA,x,[L],0);r=f.row||null;if(!r){const it=(x.items||[]).filter(q=>q.y>14&&(shN(q.text)===shN(L)||shN(q.desc)===shN(L)))[0];if(it)r=R.find(q=>it.y>=q.y-2.5&&it.y-q.y<=5)}}
+              if(r){const o=await shOpenRow(MA,r);return o.ok?{status:'opened the chat with "'+o.head+'" (checked)',opened:o.head,note:n==='ui_long_press'?'He did not ask to hold it, so it was opened normally.':undefined}:{error:'«'+r.name+'» did not open'}}
+              if(n==='ui_long_press')return{error:'"'+L+'" is not in the chat list he sees; nothing was pressed',chats_in_order:R.slice(0,8).map(shSay)}}}}}
+    /* 4 — sending */
+    if(n==='ui_send'||(n==='ui_click'&&SEND_RX.test(String(a.label||'').trim())&&SH.typed&&Date.now()-SH.typed.t<180000&&!/^(comment|reply|done)/i.test(String(a.label||'').trim()))){const f=await shFront(MA);if(/whatsapp/.test(f)||SH.sending)return await pass();SH.sending=true;try{return await shSend(MA,pass)}finally{SH.sending=false}}
+  }catch(e){dbg('hand: '+String(e&&e.message||e).slice(0,120));SH.inner=false;SH.sending=false}
+  return await pass()};
+try{const D=TOOLS[0].functionDeclarations,g=k=>D.find(x=>x.name===k),S={type:'STRING'};let d=g('whatsapp_rows');if(d){d.description='The WhatsApp chat LIST exactly as he sees it, read from the phone: order, names, unread messages, last message. action=list tells it. action=open opens one of them: n = its place (1 = top), or name = the person (any script or spelling), or unread=true (the first one with a new message). action=home goes back to the chat list from a chat. Use it whenever he points at a chat on the screen ("ye wali chat", "pehli chat", "jis ka message aaya hai", or a name that is in the list).';Object.assign(d.parameters.properties,{name:S,name_urdu:S,name_roman:S,unread:{type:'BOOLEAN'}})}
+  d=g('whatsapp_chat');if(d){Object.assign(d.parameters.properties,{name_urdu:{type:'STRING',description:'the name in Urdu letters (always fill it with open_by_search)'},name_roman:{type:'STRING',description:'the name in Roman letters (always fill it with open_by_search)'}});d.description+=' open_by_search first looks at the chat list he sees and taps that row; it searches only when the name is not there. reply: which=their_sticker / their_photo for a sticker or photo.'}
+  d=g('chat_message');if(d)d.description+=' which can also be their_sticker, my_sticker, their_photo, my_photo. "us ke sticker / message ko like karo" = the OTHER person\'s one (their_sticker / last_incoming), never his own.'}catch(e){}
+const _sxSH=sysExtra;
+sysExtra=function(){const t=_sxSH.apply(this,arguments);try{if($('mode').value==='te')return t}catch(e){}
+  return t+'\nSURE HANDS (this wins over every older line about tapping): 1) A tool result with "checked" is the only proof. "opened", "sent", "liked" may be said ONLY then; on error or NOT confirmed say plainly that it did not happen. 2) WhatsApp in front and he names a person or points at a chat ("Asif ka message aaya hai, kholo", "pehli chat"): call whatsapp_rows open (name or n) at once — never open_mayra, never open_app again, never Back first, never ui_click / ui_long_press on a chat. The list shows names in any script: "Asif Gadi" is «اصف گاڈی». 3) "Home page / wapas aao" while WhatsApp is in front and he talks about chats = the WhatsApp chat list (whatsapp_rows home). Mayra\'s own screen only for "apne home page / Mayra pe aao". 4) Never long-press, pin, delete, archive or mute unless he said it. 5) "Us ke sticker ka jawab do" = whatsapp_chat reply, which=their_sticker, as=text, message = a fitting answer to what is written on it (a salaam gets وعلیکم السلام). "Us ko like karo" = chat_message react, emoji=like, which=their_sticker / last_incoming. 6) One step at a time: wait for the result, then the next.'};
+/* ==== /SUREHAND ==== */
 /* ==== UPDATE AWARENESS (2026-12-18): Mayra knows when a new version is out. The updater already checks GitHub (8 s after start,
    every 10 min); this tool reads what it found. Asked "naya update aaya?", she checks and tells the truth, and opens the
    update window (Software Update) on his yes. ==== */
