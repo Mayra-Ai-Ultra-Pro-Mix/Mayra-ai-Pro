@@ -15537,6 +15537,7 @@ async function elDirect(text,said,ms,ac){if(ms<500||Date.now()<ELD.off||text.len
     +'1. Write the Urdu words in Hindi (Devanagari) letters exactly as an educated Pakistani pronounces them: right short vowels, nuqta letters (क़ ख़ ग़ ज़ फ़ ड़ ढ़), doubled letters (इज़्ज़त, मुहब्बत). Keep English words and numbers as they are.\n'
     +'2. Same words, same order: add nothing, leave nothing out, do not translate, do not make it more Hindi. Only if one word is clearly a mishearing (it makes no sense there and a very similar-sounding word does), write the right word.\n'
     +(lv?'3. Feeling: put a direction in square brackets right before the words it colours, chosen from what is being said, his words and the mood. At most '+[0,1,2,4][lv]+', none where the line is neutral; change the feeling when the topic changes; everyday lines like "चलो ठीक है" may be said charmingly. ONLY these: '+(mild?EL_MILD:EL_TAGS).map(x=>'['+x+']').join(' ')+'\n':'3. No directions in brackets.\n')
+    +(Date.now()<PRF.until&&/ghazal|poem|story/.test(PRF.kind)?'This is a '+PRF.kind+' being performed: '+(PRF.kind==='story'?'a storyteller\'s voice that changes with the scene':'slow and heartfelt, end every line (misra) with … , feelings only from [softly] [emotional] [tenderly] [sad] [whispers] [sighs]; never change a single word of it')+'.\n':'')
     +'4. Use … , ! ? where a person would really pause or lift the voice.\nReply with only the prepared text.\n\nTime: '+(typeof dayPart==='function'?({'صبح':'morning','دوپہر':'afternoon','شام':'evening','رات':'night'})[dayPart().n]||'late night':'')+(his?'\nHe just said: '+his:'')+(said?'\nShe has just said: '+said.slice(-220):'')+'\nTEXT: '+text;
   const nt='mayra_gem_nothink_'+mdl;let think=true;try{think=!localStorage.getItem(nt)}catch(e){}
   const t0=Date.now(),c2=new AbortController(),to=setTimeout(()=>c2.abort(),ms);if(ac)ac.signal.addEventListener('abort',()=>c2.abort());
@@ -15599,21 +15600,21 @@ async function elPump(){if(EL.pumping)return;EL.pumping=true;
       if(j.err&&j.gen===EL.gen){elFail(j.err);break}
       if(!j.err)EL.failN=0}}catch(e){}
   EL.playing=false;EL.pumping=false}
-function elCancel(){EL.gen++;EL.jobs=[];EL.buf='';EL.n=0;EL.said='';clearTimeout(EL.hold);elCarry=null;EL.curAbort.forEach(a=>{try{a.abort()}catch(e){}});EL.curAbort=[]}
+function elCancel(){EL.gen++;try{elsClear();ELS.tried=0}catch(e){}EL.jobs=[];EL.buf='';EL.n=0;EL.said='';clearTimeout(EL.hold);elCarry=null;EL.curAbort.forEach(a=>{try{a.abort()}catch(e){}});EL.curAbort=[]}
 function elFail(e){const why=elWhy(e);dbg('elevenlabs: '+why+' — back to the Gemini voice now');elCancel();EL.active=false;
   const s=elLoad();if(/credits|key is wrong|Voice ID/.test(why)){s.ok=false;s.err=why;elSave();elUi()}
   try{toast('ElevenLabs Nahi Chala ('+why+') — Ab Gemini Ki Awaaz · ElevenLabs stopped: '+why)}catch(x){}
   if(/credits/.test(why))elSubRefresh(true)}
 /* live talk: Gemini's own voice is never played while ElevenLabs speaks for her */
 const _playEL=play;
-play=function(u){if(EL.active&&!EL.feed)return;return _playEL.apply(this,arguments)};
+play=function(u){if(EL.active&&!EL.feed){elsHear(u);return}return _playEL.apply(this,arguments)};
 const _flushEL=flush;
 flush=function(){try{if(EL.active||EL.jobs.length)elCancel()}catch(e){}return _flushEL.apply(this,arguments)};
 const _handleEL=handle;
 handle=async function(d){try{if(EL.active||elOn()){let t=typeof d==='string'?d:(d instanceof Blob?await d.text():new TextDecoder().decode(d));d=t;
     if(t.indexOf('serverContent')>=0){const m=JSON.parse(t),s=m.serverContent||{};
-      if(EL.active&&s.outputTranscription&&s.outputTranscription.text){elText(s.outputTranscription.text)}   /* (2026-12-26) as Gemini wrote it: Hindi letters carry every short vowel; turned into Urdu letters they were lost. The chat still shows Urdu. */
-      if(EL.active&&(s.turnComplete||s.generationComplete)){elCut(true);if(s.turnComplete){EL.n=0;EL.said=''}}}}}catch(e){}
+      if(EL.active&&s.outputTranscription&&s.outputTranscription.text){{if(!elsOn())elText(s.outputTranscription.text)}}   /* (2026-12-26) as Gemini wrote it: Hindi letters carry every short vowel; turned into Urdu letters they were lost. The chat still shows Urdu. */
+      if(EL.active&&(s.turnComplete||s.generationComplete)){const td=!!s.turnComplete;if(ELS.turn||elsOn())setTimeout(()=>{if(!elsTurnEnd(td))elCut(true)},0);else elCut(true);if(td){EL.n=0;EL.said=''}}}}}catch(e){}
   return _handleEL.call(this,d)};
 setInterval(function(){try{const want=!!(live&&elOn());
   if(want&&!EL.active){EL.active=true;EL.failN=0;dbg('elevenlabs: ON — Gemini thinks, the voice is ElevenLabs ('+(elLoad().voiceName||elLoad().voice)+' · '+elLoad().modelUsed+')')}
@@ -15760,6 +15761,60 @@ function elPremOnly(){if(typeof isFree==='function'&&isFree()){try{toast('🔒 E
   setInterval(function(){try{if(document.getElementById('side')&&document.getElementById('side').classList.contains('open'))elUi()}catch(e){}},3000);
   elUi();
 }catch(e){try{dbg('elevenlabs: menu could not be built '+e.message)}catch(x){}}})();
+/* ==== ELSING (2026-12-26, his request: "a song must be sung, not read like a lesson") ====
+   With ElevenLabs on, Gemini's own voice was silent and ElevenLabs got only the WORDS of the song — the tune was lost, so it was read out.
+   Now, for a song (or lori) he asks her to sing: Gemini sings it itself, and ElevenLabs' Voice Changer v2 ("singing" mode: it keeps the
+   melody, the long notes, loud and soft) turns that very singing into HIS ElevenLabs voice, piece by piece, cut only where she breathes.
+   If the changer cannot do it (no permission on the key, credits, network), her own singing is heard rather than a reading.
+   Everything else she says stays with the normal ElevenLabs speech. */
+const ELS={until:0,turn:false,buf:[],n:0,sec:0,got:0,you:'',youAt:0,last:0,model:'eleven_voice_changer_v2',path:'voice-changer',told:0,off:0};
+const ELS_DO=/گاؤ(?!ں)|گائیے|گا\s*کر|گا\s*کے|گا\s*د[وی]|گنگنا|ترنم|لوری|\bsing\b|\bsinging\b|gungun|gunguna|\bga+o\b|\bga\s*kar|\bgaa?\s*do\b|\blori\b|lullaby/i,
+ ELS_SONG=/گانا|گانے|گیت|نغمہ|قوالی|\bsongs?\b|\bgaa?na\b|\bgaa?ne\b|\bgeet\b|qawwali/i,ELS_TELL=/سنا(?!ئی)|سنوا|سنو\b|suna(?!i)|sunwa/i,ELS_PLAY=/چلا|لگا|پلے|یوٹیوب|ویڈیو|بند|ڈاؤن|\bplay\b|chala|laga|youtube|\bband\b|download/i,
+ ELS_MORE=/اور\s*سنا|آگے|دوبارہ|پھر\s*سے|پورا|ایک\s*اور|\baage\b|aur\s*suna|phir\s*se|dobara|ek\s*aur|\bmore\b|again/i;
+function elsWants(t){t=String(t||'');if(ELS_DO.test(t))return!(/گا\s*د[وی]/.test(t)&&/لگا\s*د[وی]/.test(t)&&!/گاؤ(?!ں)|گنگنا/.test(t));if(ELS_SONG.test(t)&&ELS_TELL.test(t)&&!ELS_PLAY.test(t))return true;return Date.now()-ELS.last<180000&&t.trim().split(/\s+/).length<=7&&ELS_MORE.test(t)&&!ELS_PLAY.test(t)}
+const _capELS=cap;
+cap=function(role,text){try{if(role==='You'&&String(text||'').trim()){const now=Date.now();ELS.you=(now-ELS.youAt<5000?ELS.you:'')+text;ELS.youAt=now;ELS.you=ELS.you.slice(-300);
+    if(EL.active){const w=elsWants(ELS.you);if(w){if(!(ELS.until>now))dbg('elevenlabs: a song — she sings it herself, ElevenLabs gives the voice (melody kept)');ELS.until=now+60000;SNG.until=Math.max(SNG.until||0,now+90000)}
+      else if(!ELS.turn&&ELS.until>now&&!ELS_SONG.test(ELS.you))ELS.until=0}}}catch(e){}return _capELS.apply(this,arguments)};
+function elsOn(){return ELS.turn||(EL.active&&Date.now()<ELS.until)}
+function elsClear(){ELS.buf=[];ELS.sec=0}
+/* the end of a breath: the quietest 120 ms after `from` seconds; −1 = no quiet place yet */
+function elsCutAt(pcm,from){const v=new Int16Array(pcm.buffer,pcm.byteOffset,pcm.byteLength>>1),W=2880;let peak=0;for(let i=0;i<v.length;i+=24){const a=Math.abs(v[i]);if(a>peak)peak=a}
+  const lim=Math.max(120,peak*.035);let best=-1,bv=1e9;for(let p=Math.round(from*24000);p+W<=v.length;p+=720){let s=0;for(let i=p;i<p+W;i+=6)s+=Math.abs(v[i]);s/=W/6;if(s<lim&&s<bv){bv=s;best=p+(W>>1)}}return best}
+function elsJoin(){let n=0;ELS.buf.forEach(b=>n+=b.length);const o=new Uint8Array(n);let p=0;ELS.buf.forEach(b=>{o.set(b,p);p+=b.length});return o}
+function elsTake(u){ // Gemini's sung audio (24 kHz, 16 bit)
+  if(!u||!u.length)return;const x=u instanceof Uint8Array?u:new Uint8Array(u);ELS.buf.push(x.slice(0,x.length&~1));ELS.sec+=x.length/48000;ELS.got+=x.length/48000;SNG.until=Math.max(SNG.until||0,Date.now()+20000);
+  const min=ELS.n?7:3.5,max=ELS.n?15:9;if(ELS.sec<min+.12||(ELS.sec<max&&ELS.sec-(ELS.tried||0)<.4))return;ELS.tried=ELS.sec;
+  const a=elsJoin();let c=elsCutAt(a,min);if(c<0){if(ELS.sec<max)return;c=a.length>>1}
+  ELS.buf=[a.slice(c*2)];ELS.sec=(a.length-c*2)/48000;ELS.tried=0;elsJob(a.slice(0,c*2))}
+function elsEnd(){if(ELS.sec>.25)elsJob(elsJoin());elsClear();ELS.tried=0}
+function elsWav(p){const h=new ArrayBuffer(44),d=new DataView(h),w=(o,s)=>{for(let i=0;i<4;i++)d.setUint8(o+i,s.charCodeAt(i))};w(0,'RIFF');d.setUint32(4,36+p.length,true);w(8,'WAVE');w(12,'fmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,24000,true);d.setUint32(28,48000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,p.length,true);const o=new Uint8Array(44+p.length);o.set(new Uint8Array(h));o.set(p,44);return o}
+async function elsChange(pcm,job,ac){const s=elLoad(),wav=elsWav(pcm),path='/v1/'+ELS.path+'/'+encodeURIComponent(elVoiceFor())+'/stream?output_format=pcm_24000',f={model_id:ELS.model};if(/changer_v[2-9]/.test(ELS.model))f.voice_changer_mode='singing';
+  if(!EL.useNative||!NATIVE){try{const fd=new FormData();for(const k in f)fd.append(k,f[k]);fd.append('audio',new Blob([wav],{type:'audio/wav'}),'song.wav');
+      const r=await fetch(EL_API+path,{method:'POST',headers:{'xi-api-key':s.key},body:fd,signal:ac&&ac.signal});if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;try{e.body=await r.text()}catch(x){}throw e}
+      const rd=r.body&&r.body.getReader?r.body.getReader():null;if(rd){for(;;){const x=await rd.read();if(x.done)break;if(job.gen!==EL.gen)return;job.chunks.push(new Uint8Array(x.value))}}else job.chunks.push(new Uint8Array(await r.arrayBuffer()));return}
+    catch(e){if(e&&(e.status||e.name==='AbortError')||!NATIVE||job.chunks.length)throw e}}
+  const H=Capacitor.Plugins.CapacitorHttp,data=Object.keys(f).map(k=>({key:k,value:f[k],type:'string'}));data.push({key:'audio',value:b64(wav),type:'base64File',contentType:'audio/wav',fileName:'song.wav'});
+  const r=await H.request({url:EL_API+path,method:'POST',headers:{'xi-api-key':s.key,'Content-Type':'multipart/form-data'},data,dataType:'formData',responseType:'arraybuffer',connectTimeout:10000,readTimeout:40000});
+  if(r.status<200||r.status>=300){const e=new Error('HTTP '+r.status);e.status=r.status;e.body=typeof r.data==='string'?r.data:JSON.stringify(r.data||'');throw e}job.chunks.push(unb64(String(r.data||'')))}
+function elsJob(pcm){const job={text:'♪',chunks:[],done:false,err:null,gen:EL.gen,song:true};EL.jobs.push(job);ELS.n++;EL.n=(EL.n||0)+1;ELS.last=Date.now();const sec=pcm.length/48000;
+  (async()=>{const ac=window.AbortController?new AbortController():null;if(ac)EL.curAbort.push(ac);const to=setTimeout(()=>{if(!job.chunks.length&&ac)ac.abort()},15000),t0=Date.now();
+    try{if(Date.now()<ELS.off)throw Object.assign(new Error('resting'),{rest:1});
+      const go=async()=>{try{await elsChange(pcm,job,ac)}catch(e){if(e.status===404&&ELS.path==='voice-changer'&&!job.chunks.length&&job.gen===EL.gen&&!/voice_not_found|model/i.test(String(e.body||''))){ELS.path='speech-to-speech';await elsChange(pcm,job,ac)}else throw e}};
+      try{await go()}catch(e){if(job.gen===EL.gen&&!job.chunks.length&&(e.status===400||e.status===422||e.status===404)&&ELS.model==='eleven_voice_changer_v2'&&!/quota|credits/i.test(String(e.body||''))){ELS.model='eleven_multilingual_sts_v2';dbg('elevenlabs: Voice Changer v2 refused ('+String(e.body||e.status).slice(0,90)+') — trying the older one');await go()}else throw e}
+      if(job.gen===EL.gen)dbg('elevenlabs: song piece '+sec.toFixed(1)+' s → her ElevenLabs voice in '+((Date.now()-t0)/1000).toFixed(1)+' s')}
+    catch(e){if(job.gen===EL.gen&&!job.chunks.length){job.chunks.push(pcm);   /* her own singing is better than a reading */
+        if(!e.rest){const why=/missing_permissions|speech_to_speech/i.test(String(e.body||''))||e.status===403||(e.status===401&&!/invalid_api_key|invalid api key/i.test(String(e.body||'')))?'no permission':e&&e.name==='AbortError'?'too slow':elWhy(e);ELS.off=Date.now()+(why==='no permission'||/credits/.test(why)?600000:45000);dbg('elevenlabs: the song could not be changed ('+why+') — her own singing is heard');
+          if(why==='no permission'&&Date.now()-ELS.told>600000){ELS.told=Date.now();try{toast('Gaane Ke Liye ElevenLabs Key Mein “Speech To Speech” Ki Ijazat On Karein')}catch(x){}}}}}
+    finally{clearTimeout(to);job.done=true}})();
+  elPump()}
+/* called for every piece of Gemini's own sound while ElevenLabs is on */
+function elsHear(u){try{if((typeof VNT!=='undefined'&&VNT.active)||(typeof VN!=='undefined'&&VN.phase))return;if(!ELS.turn){if(!(Date.now()<ELS.until))return;ELS.turn=true;ELS.you='';ELS.n=0;ELS.got=0;ELS.tried=0;elsClear();clearTimeout(EL.hold);EL.buf=''}elsTake(u)}catch(e){}}
+function elsTurnEnd(done){if(!ELS.turn)return false;elsEnd();if(done){if(ELS.got>=8){ELS.until=0;ELS.last=Date.now()}else ELS.until=Math.max(ELS.until,Date.now()+20000);ELS.turn=false;ELS.n=0;ELS.got=0}return true}
+const _sxELS=sysExtra;
+sysExtra=function(){const t=_sxELS.apply(this,arguments);try{if($('mode').value==='te')return t}catch(e){}
+  return t+'\nREAL SINGING (when he asks you to sing a song, hum, or a lori — this wins over the speech rules): sing it, never recite it. Use the real tune as you know that song: the voice climbs and falls where the song does, the long notes are truly held, soft where it is soft, the words glide into each other in its rhythm (the rule about finishing every word calmly is only for talking). Start singing at once, without a sentence before it. Sing the mukhda with its lines joined, then hum its tune softly once and come to a gentle close — do not stop after a few words, do not explain, and do not ask how it was in the middle; one short sweet word only when the singing is over. If you do not know that song\'s tune, say so sweetly and sing another you do know.'};
+/* ==== /ELSING ==== */
 /* ==== /ELEVENLABS VOICE ==== */
 /* ==== UPDATE AWARENESS (2026-12-18): Mayra knows when a new version is out. The updater already checks GitHub (8 s after start,
    every 10 min); this tool reads what it found. Asked "naya update aaya?", she checks and tells the truth, and opens the
