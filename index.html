@@ -6394,6 +6394,7 @@ vnMicRestore=async function(){VN.restoring=true;let r;try{r=await _vnMicRestoreF
   try{if(live&&!(stream&&stream.getAudioTracks().some(t=>t.readyState==='live'))){VN.micFix=true;dbg('voice note: mic not back yet; will retry when Mayra is visible')}}catch(e){}return r};
 document.addEventListener('visibilitychange',async function(){
   if(document.hidden||!VN.micFix||!live||!ctx||VN.phase)return;
+  if(typeof A11M!=='undefined'&&A11M.on){VN.micFix=false;return}   /* (2026-12-26) the phone mic is hearing him already: a second mic here cut her voice */
   try{stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:false,autoGainControl:true}});
     src=ctx.createMediaStreamSource(stream);if(node)src.connect(node);VN.micFix=false;dbg('voice note: mic back after return')}catch(e){VN.micFix=false;dbg('voice note: mic retry failed '+e)}});
 try{Object.defineProperty(window,'__vnMicOff',{configurable:true,get:function(){return !!(VN.micOff||VN.micFix||VN.restoring)}})}catch(e){}
@@ -7605,7 +7606,7 @@ sysExtra=function(){return _sxTG.apply(this,arguments)+' TELEGRAM: use telegram_
    Frames go through the normal onMic path, so every existing check (barge-in, owner voice, "Mayra" wake word) still works.
    If Android gives only silence on this phone, the log says so honestly. */
 const A11M={on:false,sub:null,frames:0,silentSince:0,warned:false,webOff:false,hs:false};
-function a11mWant(){try{if(A11M.bridge&&live)return true;if(live&&typeof strOn==='function'&&strOn()&&STR.a11mOk!==false&&!VN.phase&&!VNT.active)return true;return live&&GB.on&&!VN.phase&&!VNT.active&&localStorage.getItem('mayra_gb_nativemic')!=='0'}catch(e){return false}}
+function a11mWant(){try{if(A11M.bridge&&live)return true;if(live&&typeof MK!=='undefined'&&mkWant())return true;if(live&&typeof strOn==='function'&&strOn()&&STR.a11mOk!==false&&!VN.phase&&!VNT.active)return true;return live&&GB.on&&!VN.phase&&!VNT.active&&localStorage.getItem('mayra_gb_nativemic')!=='0'}catch(e){return false}}
 async function a11mStart(){const MA=plug('MayraAccess');if(!(NATIVE&&MA&&MA.a11yMicStart))return false;
   let r=null;try{r=await MA.a11yMicStart()}catch(e){}
   if(!r||!r.ok){dbg('game mic: could not start the accessibility mic ('+(r&&r.error||'old app build')+') — the normal mic stays');return false}
@@ -7668,7 +7669,7 @@ vnMicRestore=async function(){if(A11M.on){VN.micOff=false;VN.micHeld=false;dbg('
         if(ok){dbg('voice note: listening again at once (accessibility mic) until Mayra is opened');return}A11M.bridge=false;VN.micOff=true}}}
   return _vnMicRestoreA11M.apply(this,arguments)};
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&A11M.bridge&&A11M.on&&!GB.on)a11mBridgeCheck()});
-async function a11mBridgeCheck(){if(!(A11M.bridge&&A11M.on)||GB.on||A11M.busy)return;const MA=plug('MayraAccess');let front='';
+async function a11mBridgeCheck(){if(typeof MK!=='undefined'){mkStay();return}if(!(A11M.bridge&&A11M.on)||GB.on||A11M.busy)return;const MA=plug('MayraAccess');let front='';
   try{if(FRONT.app&&Date.now()-FRONT.at<4000)front=FRONT.app;else if(MA&&MA.uiMap){const m=await getMap(MA);front=m.app||''}}catch(e){}
   if(front===SELF_PKG||(!front&&!document.hidden)){A11M.bridge=false;if(!(typeof strOn==='function'&&strOn()&&STR.a11mOk!==false))a11mStop('Mayra opened again')}}
 setInterval(function(){try{a11mBridgeCheck()}catch(e){}},2500);
@@ -14637,7 +14638,7 @@ function aeMsg(ev){const m=ev.data;try{
   if(m.cmd==='stat'){AE.erle=m.erle||0;window.__aeStat=m;if(m.act>0&&AE.locked)dbg('echo shield: removes about '+Math.max(0,AE.erle).toFixed(0)+' dB of her voice from the mic while she speaks · delay '+Math.round(m.D/16)+' ms · lost mic pieces made up: '+(AE.nGap||0)+' ('+Math.round((AE.gapS||0)/16)+' ms)');return}
   if(m.cmd==='err'){AE.st='no';AE.locked=false;dbg('echo shield: stopped ('+String(m.e).slice(0,140)+') — the old way stays');return}
   if(m.cmd==='seen'){AE.upto=m.upto;return}
-  if(m.cmd==='out'){aerAdd(AER.out,m.i,m.d);AE.lastOut=Date.now();AE.upto=m.upto;if(typeof m.locked==='boolean')AE.locked=m.locked;if(m.drop){AE.last=m.d[m.d.length-1];return}
+  if(m.cmd==='out'){aerAdd(AER.out,m.i,m.d);AE.lastOut=Date.now();if(REC.on&&A11M.on&&!MUTE.on&&!m.drop&&(m.locked||!swSpeaking()))mkRec(m.d);AE.upto=m.upto;if(typeof m.locked==='boolean')AE.locked=m.locked;if(m.drop){AE.last=m.d[m.d.length-1];return}
     if(!ctx||AE.ctx!==ctx)return;const d=m.d,R=ctx.sampleRate/16000,n=Math.floor(d.length*R),g=new Float32Array(n);let a0=AE.last;
     for(let j=0;j<n;j++){const x=j/R-1,k=Math.floor(x),t=x-k,a=k<0?a0:d[k],b=d[Math.min(d.length-1,k+1)];g[j]=a+(b-a)*t}
     AE.last=d[d.length-1];g.__ae=true;
@@ -15837,6 +15838,50 @@ dfFeed=function(b64){try{const now=Date.now();if(live&&!DF.greeted&&!camStream&&
     else if(live&&!DF.greeted&&camStream&&swSpeaking()&&now-(DF.last||0)<8000){DF.pend=null;return}}catch(e){}
   return _dfFeedHV.apply(this,arguments)};
 /* ==== /HISVOICE ==== */
+/* ==== ONEMIC (2026-12-26 11:13, he agreed + his words: "in the background her voice is full; when I come back into the app it must
+   not be cut — it goes on the same way, with no gap in between") ====
+   A — in the background she uses the phone mic (full voice on the speakers, the echo shield hears him over her). Opening Mayra again
+       used to hand the mic back to the normal one: the phone jumped into call mode in the middle of her words (a gap, a smaller
+       voice) and there this phone's mic is dead silent while she speaks. Now the talk simply stays on the phone mic until it ends.
+   B — if the normal mic gives pure silence while she speaks (his 10:20 log: -120 dB), she moves to the phone mic by herself, in a
+       pause, never in the middle of a word. That phone is remembered: the next talks begin on the phone mic, so nothing changes at all.
+   With earphones the normal mic works, so nothing moves. Game Buddy keeps its own way. ==== */
+const MK={K:'mayra_mic_deaf',quiet:0,ok:0,now:false,fail:0,hs:false,said:false,calm:0};
+function mkKnown(){try{return Date.now()-(+localStorage.getItem(MK.K)||0)<45*864e5}catch(e){return false}}
+function mkWant(){return !!(MK.now&&!MK.fail&&!MK.hs&&NATIVE&&!GB.on&&!VN.phase&&!VNT.active)}
+function mkStay(){if(A11M.on&&A11M.bridge&&!GB.on&&!MK.said){MK.said=true;dbg('mic: Mayra opened again — the talk goes on with the same mic and the same sound (no change-over)')}}
+function mkHead(){const P=plug('MayraBubble');if(!P||!P.headset)return Promise.resolve();return wsWait(P.headset(),700).then(r=>{MK.hs=!!(r&&r.on)})}
+const _startMK=start;
+start=async function(){try{MK.quiet=MK.ok=0;MK.said=false;MK.fail=0;if(!live)MK.spoke=false;mkHead();MK.now=mkKnown()}catch(e){}return _startMK.apply(this,arguments)};
+const _a11mStartMK=a11mStart;
+a11mStart=async function(){const r=await _a11mStartMK.apply(this,arguments);if(!r&&MK.now){MK.fail=1;dbg('mic: the phone mic could not take over — the normal mic stays')}return r};
+const _cleanupMK=cleanup;
+cleanup=function(){const end=stopping,r=_cleanupMK.apply(this,arguments);try{if(end){A11M.bridge=false;MK.now=false}}catch(e){}return r};
+/* each piece of the normal mic: is it pure silence while she can be heard? */
+function mkHear(f){try{if(!live||A11M.on||MK.now||MK.hs||!NATIVE||!f||!f.length||f.__ae||VN.phase||VN.micOff||VNT.active||AD.paused||GB.on||MUTE.on)return;
+    const o=outNow();if(!(o>.02)||!swSpeaking())return;let m=0;for(let i=0;i<f.length;i+=4){const a=Math.abs(f[i]);if(a>m)m=a}
+    const sec=f.length/ctx.sampleRate;if(m<3e-5)MK.quiet+=sec;else MK.ok+=sec;
+    if(MK.quiet>=3&&MK.quiet>MK.ok*4){try{localStorage.setItem(MK.K,String(Date.now()))}catch(e){}MK.now=true;MK.calm=0;dbg('mic: the normal mic is completely silent while she speaks — in the next pause she goes over to the phone mic, so she can hear him')}
+    else if(MK.quiet+MK.ok>20)MK.quiet=MK.ok=0}catch(e){}}
+const _onMicMK=onMic;
+onMic=function(f){if(!MK.spoke&&live&&swSpeaking())MK.spoke=true;mkHear(f);if(MK.now&&!A11M.on&&f&&f.length){let e=0;for(let i=0;i<f.length;i+=8)e+=f[i]*f[i];if(Math.sqrt(e/(f.length/8))>.02)MK.himAt=Date.now()}return _onMicMK.apply(this,arguments)};
+/* the change-over itself waits for a pause (he and she both quiet for 0.7 s); at the start of a talk it is done before the first word */
+const _mkWant0=mkWant;
+mkWant=function(){if(!_mkWant0())return false;if(A11M.on||!MK.spoke)return true;   /* she has not spoken yet in this talk: at once */
+  if(swSpeaking()||Date.now()-lastModelAudio<700||Date.now()-(MK.himAt||0)<700||HV.gen){MK.calm=0;return false}
+  if(!MK.calm)MK.calm=Date.now();return Date.now()-MK.calm>=700};
+setInterval(function(){try{if(MK.now&&live&&!A11M.on&&!A11M.busy&&a11mWant()){A11M.busy=true;a11mStart().then(ok=>{if(ok)dbg('mic: gone over to the phone mic in a pause — he can stop her now')}).finally(()=>{A11M.busy=false})}}catch(e){}},250);
+setTimeout(mkHead,3000);
+setInterval(function(){try{if(live&&(MK.now||mkKnown()))mkHead()}catch(e){}},4000);
+/* the recording: his voice came only from the normal mic, so on the phone mic he was missing in the video. Now his voice (with hers
+   already taken out by the echo shield) goes into the recording there too — also while he is muted for her, as before. */
+const MKR={t:0,n:0};
+function mkRec(d){try{const c=R2.call;if(!REC.on||!A11M.on||!c||c.ctx!==ctx||!d||!d.length)return;const now=ctx.currentTime,b=ctx.createBuffer(1,d.length,16000);b.getChannelData(0).set(d);
+    if(MKR.t<now+.01||MKR.t>now+1.2)MKR.t=now+.12;const s=ctx.createBufferSource(),g=ctx.createGain();g.gain.value=1.6;s.buffer=b;s.connect(g);g.connect(c.nodes[0]);s.onended=()=>{try{g.disconnect()}catch(e){}};s.start(MKR.t);MKR.t+=d.length/16000;
+    if(!MKR.n++)dbg('recording: his voice comes from the phone mic')}catch(e){}}
+const _a11mFrameMK=a11mFrame;
+a11mFrame=function(e){try{if(REC.on&&e&&e.d&&!e.silent&&(MUTE.on||AE.st!=='ready')&&!swSpeaking()){const u=unb64(e.d),v=new Int16Array(u.buffer,u.byteOffset,u.byteLength>>1),f=new Float32Array(v.length);for(let i=0;i<v.length;i++)f[i]=v[i]/32768;mkRec(f)}}catch(x){}return _a11mFrameMK.apply(this,arguments)};
+/* ==== /ONEMIC ==== */
 /* ==== LIVESEARCH (2026-12-26, his words: "she is an AI, how can she say I don't remember? she should run and look it up in the
    background and tell me") ====
    Found: Google Search inside the live talk needs a paid key, so it was OFF — and nothing else could search for a general question; for
