@@ -7606,18 +7606,19 @@ sysExtra=function(){return _sxTG.apply(this,arguments)+' TELEGRAM: use telegram_
    Frames go through the normal onMic path, so every existing check (barge-in, owner voice, "Mayra" wake word) still works.
    If Android gives only silence on this phone, the log says so honestly. */
 const A11M={on:false,sub:null,frames:0,silentSince:0,warned:false,webOff:false,hs:false};
-function a11mWant(){try{if(A11M.bridge&&live)return true;if(live&&typeof MK!=='undefined'&&mkWant())return true;if(live&&typeof strOn==='function'&&strOn()&&STR.a11mOk!==false&&!VN.phase&&!VNT.active)return true;return live&&GB.on&&!VN.phase&&!VNT.active&&localStorage.getItem('mayra_gb_nativemic')!=='0'}catch(e){return false}}
+function a11mWant(){try{if(A11M.bridge&&live)return true;if(live&&typeof strOn==='function'&&strOn()&&STR.a11mOk!==false&&!VN.phase&&!VNT.active)return true;return live&&GB.on&&!VN.phase&&!VNT.active&&localStorage.getItem('mayra_gb_nativemic')!=='0'}catch(e){return false}}
 async function a11mStart(){const MA=plug('MayraAccess');if(!(NATIVE&&MA&&MA.a11yMicStart))return false;
   let r=null;try{r=await MA.a11yMicStart()}catch(e){}
   if(!r||!r.ok){dbg('game mic: could not start the accessibility mic ('+(r&&r.error||'old app build')+') — the normal mic stays');return false}
   A11M.on=true;A11M.frames=0;A11M.silentSince=0;A11M.warned=false;
   try{A11M.sub=await MA.addListener('a11yMic',a11mFrame)}catch(e){}
   // the WebView mic is let go, so PUBG keeps the microphone
-  try{if(src)src.disconnect()}catch(e){}try{if(stream)stream.getTracks().forEach(t=>t.stop())}catch(e){}A11M.webOff=true;
+  if(cmKeep()){A11M.webOff=false;cmWatch()}else{CMIC.kept=false;try{if(src)src.disconnect()}catch(e){}try{if(stream)stream.getTracks().forEach(t=>t.stop())}catch(e){}A11M.webOff=true}
   dbg(((A11M.bridge||!GB.on)?'mic: ':'game mic: ')+'listening through the accessibility mic (voice recognition'+(r.aec?', echo cancel on':'')+')'+(GB.on&&!A11M.bridge?' — PUBG keeps its mic':''));return true}
 async function a11mStop(why){const MA=plug('MayraAccess');A11M.on=false;
   try{if(A11M.sub&&A11M.sub.remove)A11M.sub.remove()}catch(e){}A11M.sub=null;
   try{if(MA&&MA.a11yMicStop)await MA.a11yMicStop()}catch(e){}
+  if(live&&ctx&&cmBack(why))return;
   if(A11M.webOff&&live&&ctx){A11M.webOff=false;
     try{stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:false,autoGainControl:true}});src=ctx.createMediaStreamSource(stream);if(node)src.connect(node);dbg('game mic: back to the normal mic ('+why+')')}
     catch(e){dbg('game mic: normal mic not back yet ('+e+') — it returns when Mayra is opened')}}}
@@ -7669,9 +7670,10 @@ vnMicRestore=async function(){if(A11M.on){VN.micOff=false;VN.micHeld=false;dbg('
         if(ok){dbg('voice note: listening again at once (accessibility mic) until Mayra is opened');return}A11M.bridge=false;VN.micOff=true}}}
   return _vnMicRestoreA11M.apply(this,arguments)};
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&A11M.bridge&&A11M.on&&!GB.on)a11mBridgeCheck()});
-async function a11mBridgeCheck(){if(typeof MK!=='undefined'){mkStay();return}if(!(A11M.bridge&&A11M.on)||GB.on||A11M.busy)return;const MA=plug('MayraAccess');let front='';
+async function a11mBridgeCheck(){if(!(A11M.bridge&&A11M.on)||GB.on||A11M.busy)return;const MA=plug('MayraAccess');let front='';
   try{if(FRONT.app&&Date.now()-FRONT.at<4000)front=FRONT.app;else if(MA&&MA.uiMap){const m=await getMap(MA);front=m.app||''}}catch(e){}
-  if(front===SELF_PKG||(!front&&!document.hidden)){A11M.bridge=false;if(!(typeof strOn==='function'&&strOn()&&STR.a11mOk!==false))a11mStop('Mayra opened again')}}
+  if(front===SELF_PKG||(!front&&!document.hidden)){if(!CMIC.kept&&!strOn()&&swSpeaking()&&Date.now()-(CMIC.ret=CMIC.ret||Date.now())<9000)return;CMIC.ret=0;   /* the mic has to change: in a pause, not in the middle of her words */
+    A11M.bridge=false;if(!(typeof strOn==='function'&&strOn()&&STR.a11mOk!==false))a11mStop('Mayra opened again')}}
 setInterval(function(){try{a11mBridgeCheck()}catch(e){}},2500);
 const _cleanupA11M=cleanup;
 cleanup=function(){if(A11M.on){A11M.on=false;A11M.webOff=false;try{if(A11M.sub&&A11M.sub.remove)A11M.sub.remove()}catch(e){}try{plug('MayraAccess').a11yMicStop()}catch(e){}}return _cleanupA11M.apply(this,arguments)};
@@ -9724,7 +9726,7 @@ setInterval(function(){try{
   if(!live||typeof A11M==='undefined'||GB.on||VN.phase||VNT.active){BGM.since=0;return}
   const other=FRONT.app&&Date.now()-FRONT.at<4000&&!/mayraai/.test(FRONT.app);
   if(other){if(!BGM.since)BGM.since=Date.now();
-    if(!A11M.on&&!A11M.busy&&Date.now()-BGM.since>1500){A11M.bridge=true;A11M.busy=true;
+    if(!A11M.on&&!A11M.busy&&!cmBgWeb()&&Date.now()-BGM.since>1500){A11M.bridge=true;A11M.busy=true;
       a11mStart().then(function(ok){if(ok)dbg('mic: '+FRONT.app+' is in front — listening through the accessibility mic so she still hears him');else A11M.bridge=false}).finally(function(){A11M.busy=false})}}
   else{BGM.since=0;if(A11M.bridge&&A11M.on&&/mayraai/.test(FRONT.app||'')&&!A11M.busy)a11mBridgeCheck()}
 }catch(e){}},700);
@@ -11080,7 +11082,7 @@ function rctMatch(html,url,block,titles){const ur=[].concat(...titles.map(rctUrd
 async function rctGet(u){return await Promise.race([newsGetText(u),new Promise((_,j)=>setTimeout(()=>j(new Error('slow')),7000))])}
 rctFromPages=async function(links,title,max){const titles=[title].concat(RSITE.titles||[]);let best=null,src='';
   for(const u of links.slice(0,max||4)){let h='';try{h=await rctGet(u)}catch(e){dbg('recite: '+rsDomain(u)+' did not open ('+(e.message||e).toString().slice(0,40)+')');continue}
-    if(/captcha|unusual traffic|are you a robot|cf-challenge|Just a moment/i.test(h.slice(0,20000))){dbg('recite: '+rsDomain(u)+' blocked the app (robot check)');continue}
+    if(rctRobot(h)){dbg('recite: '+rsDomain(u)+' blocked the app (robot check)');continue}
     const blk=rctBestBlock(rctPageLines(h),title);
     if(!blk){dbg('recite: '+rsDomain(u)+' opened, but no Urdu poem text on it');continue}
     if(!rctMatch(h,u,blk,titles)){dbg('recite: '+rsDomain(u)+' has a poem, but not this one — skipped');continue}
@@ -12614,7 +12616,7 @@ function ytCands(items,q){const words=String(q||'').toLowerCase().split(/\s+/).f
 const YT_PLAYER_RX=/pause video|play video\b.*player|elapsed of|seconds? of \d|minimi[sz]e|video player|skip ad|ad\s*·|expand mini ?player|enter full ?screen|full screen|more options.*player|autoplay is (on|off)/i;
 async function ytPlay(q,first){const MA=plug('MayraAccess');if(!(NATIVE&&MA&&(MA.uiMap||MA.uiRead)))return null;
   let c=[],m={items:[]};const t0=Date.now();
-  while(Date.now()-t0<9000){try{m=await getMap(MA)}catch(e){}c=ytCands(m.items||[],q);if(c.length)break;await zz(600)}
+  while(Date.now()-t0<9000){try{m=await getMap(MA)}catch(e){}c=(!m.app||/youtube/i.test(m.app))?ytCands(m.items||[],q):[];if(c.length)break;await zz(600)}
   if(!c.length){dbg('youtube: no video in the results could be read');return{playing:false,on_screen:'search results (no video could be read from the screen)',next:'Look at the newest picture and tap the first real video (not an ad). Say it plays only after a tool result shows the player.'}}
   for(let k=0;k<Math.min(2,c.length);k++){const o=c[k],title=ytTitle(o,m.items,q);
     try{await MA.uiTapAt({x:o.x.x,y:o.x.y})}catch(e){if(/stopped/.test(String(e&&e.message)))throw e}
@@ -13538,7 +13540,7 @@ cap=function(role,text,cls){try{
     const release=()=>{clearTimeout(b.tm);b.dec='him';const ps=b.parts;b.parts=[];ps.forEach(p=>_capEC8.call(window,'You',p))};
     if(d==='echo'){clearTimeout(b.tm);ec8Echo(b);return}
     if(d==='him'){release();return}
-    clearTimeout(b.tm);b.tm=setTimeout(function(){if(b.dec)return;const d2=ec8Judge(b.parts.join(''));if(d2==='echo')ec8Echo(b);else release()},700);return}
+    clearTimeout(b.tm);b.tm=setTimeout(function(){if(b.dec)return;const d2=ec8Judge(b.parts.join(''));if(d2==='echo')ec8Echo(b);else if(cmHers(b.parts.join(''))){ec8Echo(b);EC8.burst=null}else release()},700);return}
   }catch(e){}
   return _capEC8.apply(this,arguments)};
 
@@ -13678,7 +13680,7 @@ cap=function(role,text){try{
       if(u&&swSpeaking()&&!SW.drop&&!swIsEcho(u)){
         if(swIsStop(u))swStop('he said "'+u.slice(0,30)+'"');
         else if(SW.held&&now-SW.held<8000&&u.replace(/\s/g,'').length>=2)swStop('his words came after Gemini had stopped her');
-        else if(u.replace(/\s/g,'').length>=2&&typeof HV!=='undefined'&&(now-HV.seen<3500||now-(MG.lastLoud||0)<3500)&&!hvOff())hvStop('his words while she spoke')}}
+        else if(u.replace(/\s/g,'').length>=2&&typeof HV!=='undefined'&&(now-HV.seen<3500||now-(MG.lastLoud||0)<3500)&&!hvOff()&&!cmHers(u))hvStop('his words while she spoke')}}
   }catch(e){}
   return _swCap.apply(this,arguments)};
 /* note when IHOLD keeps her talking after Gemini's stop, so his later words can still stop her */
@@ -14656,7 +14658,7 @@ function aeMsg(ev){const m=ev.data;try{
         if(hv&&(!AE.open||!AE.mg)){MG.buf.length=0;MG.open=true;AE.mg=true;AE.open=Math.max(AE.open||0,Date.now()+1200);if(Date.now()-(AE.openLog||0)>20000){AE.openLog=Date.now();dbg('echo guard: his voice over her — passed on to Gemini at once')}
           const q=AE.pb.splice(0);q.forEach(function(x){try{_onMicAE.call(null,x)}catch(z){}})}
         if(hv)AE.open=Math.max(AE.open,Date.now()+1200);
-        if(hv===1)hvDip();else if(hv===2)hvStop('his voice over her');
+        hvCheck(d,e,m.i,hv);
         if(!AE.open&&AE.hot>=0.18){AE.open=Date.now()+1200;AE.nOpen=(AE.nOpen||0)+1;if(Date.now()-(AE.openLog||0)>20000){AE.openLog=Date.now();dbg('echo guard: his voice over her — passed on to Gemini')}
           const q=AE.pb.splice(0);q.forEach(function(x){try{_onMicAE.call(null,x)}catch(z){}})}
         if(AE.open){if(loud)AE.open=Date.now()+700;try{_onMicAE.call(null,g)}catch(e2){}return}
@@ -15569,7 +15571,7 @@ function elFeed(u){if(!u||!u.length)return;let x=u;if(elCarry){x=new Uint8Array(
   EL.feed=true;try{play(x)}catch(e){}EL.feed=false}
 async function elPump(){if(EL.pumping)return;EL.pumping=true;
   try{while(EL.jobs.length){const j=EL.jobs[0];if(j.gen!==EL.gen){EL.jobs.shift();continue}
-      let i=0;EL.playing=true;
+      let i=0;EL.playing=true;try{const hw=j.song?SW.her.slice(-12).map(x=>x.x).join(''):j.text;EC8.her.push({t:Date.now()+3000,text:hw});SW.her.push({t:Date.now()+3000,x:' '+hw})}catch(e){}   /* the ElevenLabs voice says it later than Gemini wrote it: her words are counted from when they are heard */
       while(true){if(j.gen!==EL.gen)break;while(i<j.chunks.length)elFeed(j.chunks[i++]);if(j.done&&i>=j.chunks.length)break;await zz(30)}
       EL.jobs.shift();
       if(j.err&&j.gen===EL.gen){elFail(j.err);break}
@@ -15814,9 +15816,8 @@ function hvHear(d,e){if(hvOff()){HV.win=[];return 0}
   if(e>Math.max(q*1.5,1e-5)){w=Math.min(1,Math.max(0,(hvVoiced(d)-.75)/.1));if(e>2e-3)w=Math.max(w,.4)}
   HV.clk=(HV.clk||0)+dur;HV.win.push([HV.clk,dur*w]);while(HV.win.length&&HV.clk-HV.win[0][0]>=.35)HV.win.shift();
   const sum=HV.win.reduce((a,x)=>a+x[1],0),k=(window.__singing&&window.__singing())?1.25:1;
-  if(sum>=.1)HV.seen=now;
+  if(sum>=.1)HV.seen=now;if(w>0)HV.le=HV.le?HV.le*.7+e*.3:e;
   if(sum>=HV.STOP*k)return 2;return sum>=HV.DIP*k?1:0}
-function hvDip(){try{HV.noteAt=Date.now();if(!swSpeaking())return;BG.duck=true;outG.gain.setTargetAtTime(+$('vol').value*0.4,ctx.currentTime,0.03);clearTimeout(BG.dt);BG.dt=setTimeout(function(){bgUnduck()},900)}catch(e){}}
 function hvStop(why){if(Date.now()-HV.stopAt<700||!swSpeaking())return false;HV.stopAt=Date.now();HV.n++;HV.win=[];
   let at='';try{at=(EL.active&&EL.jobs[0]&&EL.jobs[0].text)||SW.her.map(x=>x.x).join('')}catch(e){}HV.at=String(at||'').slice(-160);
   BG.last=Date.now();swStop(why);try{bgUnduck()}catch(e){}hvRecover();return true}
@@ -15838,41 +15839,70 @@ dfFeed=function(b64){try{const now=Date.now();if(live&&!DF.greeted&&!camStream&&
     else if(live&&!DF.greeted&&camStream&&swSpeaking()&&now-(DF.last||0)<8000){DF.pend=null;return}}catch(e){}
   return _dfFeedHV.apply(this,arguments)};
 /* ==== /HISVOICE ==== */
-/* ==== ONEMIC (2026-12-26 11:13, he agreed + his words: "in the background her voice is full; when I come back into the app it must
-   not be cut — it goes on the same way, with no gap in between") ====
-   A — in the background she uses the phone mic (full voice on the speakers, the echo shield hears him over her). Opening Mayra again
-       used to hand the mic back to the normal one: the phone jumped into call mode in the middle of her words (a gap, a smaller
-       voice) and there this phone's mic is dead silent while she speaks. Now the talk simply stays on the phone mic until it ends.
-   B — if the normal mic gives pure silence while she speaks (his 10:20 log: -120 dB), she moves to the phone mic by herself, in a
-       pause, never in the middle of a word. That phone is remembered: the next talks begin on the phone mic, so nothing changes at all.
-   With earphones the normal mic works, so nothing moves. Game Buddy keeps its own way. ==== */
-const MK={K:'mayra_mic_deaf',quiet:0,ok:0,now:false,fail:0,hs:false,said:false,calm:0};
-function mkKnown(){try{return Date.now()-(+localStorage.getItem(MK.K)||0)<45*864e5}catch(e){return false}}
-function mkWant(){return !!(MK.now&&!MK.fail&&!MK.hs&&NATIVE&&!GB.on&&!VN.phase&&!VNT.active)}
-function mkStay(){if(A11M.on&&A11M.bridge&&!GB.on&&!MK.said){MK.said=true;dbg('mic: Mayra opened again — the talk goes on with the same mic and the same sound (no change-over)')}}
-function mkHead(){const P=plug('MayraBubble');if(!P||!P.headset)return Promise.resolve();return wsWait(P.headset(),700).then(r=>{MK.hs=!!(r&&r.on)})}
-const _startMK=start;
-start=async function(){try{MK.quiet=MK.ok=0;MK.said=false;MK.fail=0;if(!live)MK.spoke=false;mkHead();MK.now=mkKnown()}catch(e){}return _startMK.apply(this,arguments)};
-const _a11mStartMK=a11mStart;
-a11mStart=async function(){const r=await _a11mStartMK.apply(this,arguments);if(!r&&MK.now){MK.fail=1;dbg('mic: the phone mic could not take over — the normal mic stays')}return r};
-const _cleanupMK=cleanup;
-cleanup=function(){const end=stopping,r=_cleanupMK.apply(this,arguments);try{if(end){A11M.bridge=false;MK.now=false}}catch(e){}return r};
-/* each piece of the normal mic: is it pure silence while she can be heard? */
-function mkHear(f){try{if(!live||A11M.on||MK.now||MK.hs||!NATIVE||!f||!f.length||f.__ae||VN.phase||VN.micOff||VNT.active||AD.paused||GB.on||MUTE.on)return;
-    const o=outNow();if(!(o>.02)||!swSpeaking())return;let m=0;for(let i=0;i<f.length;i+=4){const a=Math.abs(f[i]);if(a>m)m=a}
-    const sec=f.length/ctx.sampleRate;if(m<3e-5)MK.quiet+=sec;else MK.ok+=sec;
-    if(MK.quiet>=3&&MK.quiet>MK.ok*4){try{localStorage.setItem(MK.K,String(Date.now()))}catch(e){}MK.now=true;MK.calm=0;dbg('mic: the normal mic is completely silent while she speaks — in the next pause she goes over to the phone mic, so she can hear him')}
-    else if(MK.quiet+MK.ok>20)MK.quiet=MK.ok=0}catch(e){}}
-const _onMicMK=onMic;
-onMic=function(f){if(!MK.spoke&&live&&swSpeaking())MK.spoke=true;mkHear(f);if(MK.now&&!A11M.on&&f&&f.length){let e=0;for(let i=0;i<f.length;i+=8)e+=f[i]*f[i];if(Math.sqrt(e/(f.length/8))>.02)MK.himAt=Date.now()}return _onMicMK.apply(this,arguments)};
-/* the change-over itself waits for a pause (he and she both quiet for 0.7 s); at the start of a talk it is done before the first word */
-const _mkWant0=mkWant;
-mkWant=function(){if(!_mkWant0())return false;if(A11M.on||!MK.spoke)return true;   /* she has not spoken yet in this talk: at once */
-  if(swSpeaking()||Date.now()-lastModelAudio<700||Date.now()-(MK.himAt||0)<700||HV.gen){MK.calm=0;return false}
-  if(!MK.calm)MK.calm=Date.now();return Date.now()-MK.calm>=700};
-setInterval(function(){try{if(MK.now&&live&&!A11M.on&&!A11M.busy&&a11mWant()){A11M.busy=true;a11mStart().then(ok=>{if(ok)dbg('mic: gone over to the phone mic in a pause — he can stop her now')}).finally(()=>{A11M.busy=false})}}catch(e){}},250);
-setTimeout(mkHead,3000);
-setInterval(function(){try{if(live&&(MK.now||mkKnown()))mkHead()}catch(e){}},4000);
+/* ==== CALLMIC (2026-12-26 12:17, his log + words: "she stops on her own voice again … the top speaker was off in the settings but the voice
+   came from it … find the REAL solution") ====
+   The cause was the change of 11:13 (ONEMIC, removed): it took the normal mic for deaf because it is pure silence while she speaks. It is
+   not deaf: the PHONE takes her voice out of it (call mode, like a phone call, like ChatGPT / Gemini), and his voice comes through (his
+   logs of 16-22 December: -120 dB while only she speaks, -14 … -54 dB when he does). So:
+   A — the normal (call) mic is THE mic, on the speaker he chose. Its sound is already clean: no second echo filter (it only damaged his
+       voice), no "loud enough?" gates. Whatever voice is in it while she speaks is him → it goes to Gemini at once and she stops.
+   B — behind other apps the call mic stays OPEN, so the phone stays in call mode: same speaker, same volume, no jump when leaving or coming
+       back. The phone mic only listens beside it, and only as long as Android keeps the call mic silent there.
+   C — on the phone mic (B, or Both Speakers on) her leftover can sound like him: she never stops on a sound alone. She gets quiet for a
+       moment: her own echo gets quiet with her, his voice does not. Words that are only her own last words are not taken as his. ==== */
+try{localStorage.removeItem('mayra_mic_deaf')}catch(e){}
+const CMIC={K:'mayra_callmic',clean:null,lv:[],fl:[],win:[],pre:[],clk:0,open:0,kept:false,alive:0,zero:0,bgWeb:false,an:null,buf:null,since:0,ret:0,noTwo:false,said:''};
+try{if(localStorage.getItem(CMIC.K)==='1')CMIC.clean=true}catch(e){}
+function cmLive(){try{return !!(stream&&stream.getAudioTracks().some(t=>t.readyState==='live'))}catch(e){return false}}
+function cmSay(k,t){if(CMIC.said!==k){CMIC.said=k;dbg(t)}}
+/* does this phone take her voice out of the call mic? (the quiet third of the pieces while she is heard) */
+function cmMeasure(r){if(!(outNow()>.02)||!swSpeaking())return;CMIC.lv.push(r);if(CMIC.lv.length>220)CMIC.lv.shift();if(CMIC.lv.length<24||CMIC.lv.length%8)return;
+  const q=CMIC.lv.slice().sort((a,b)=>a-b)[Math.floor(CMIC.lv.length*.3)];
+  if(q<.0012){if(CMIC.clean!==true){CMIC.clean=true;try{localStorage.setItem(CMIC.K,'1')}catch(e){}}cmSay('clean','mic: the phone itself takes her voice out (call mode) — any voice in the mic now is him')}
+  else if(q>.004&&CMIC.clean!==false){CMIC.clean=false;try{localStorage.removeItem(CMIC.K)}catch(e){}cmSay('echo','mic: this phone lets her voice into the call mic — the echo shield works here')}}
+const _onMicCM=onMic;
+function cmDown(f){const R=ctx.sampleRate/16000,n=Math.floor(f.length/R),o=new Float32Array(n);for(let i=0;i<n;i++){const a=Math.floor(i*R),b=Math.max(a+1,Math.floor((i+1)*R));let s=0;for(let k=a;k<b;k++)s+=f[k];o[i]=s/(b-a)}return o}
+function cmPass(f){f.__ae=true;return _onMicCM.call(window,f)}
+function cmGate(f,e){const now=Date.now(),dur=f.length/ctx.sampleRate;
+  if(!swSpeaking()){const s=CMIC.win.reduce((a,x)=>a+x[1],0);if(CMIC.pre.length&&!(CMIC.open>now)&&s>=.04)CMIC.pre.forEach(x=>cmPass(x));CMIC.pre=[];CMIC.win=[];CMIC.open=0;return cmPass(f)}
+  CMIC.fl.push(e);if(CMIC.fl.length>150)CMIC.fl.shift();const q=CMIC.fl.length>20?Math.min(1e-5,CMIC.fl.slice().sort((a,b)=>a-b)[Math.floor(CMIC.fl.length*.5)]):0;let w=0;
+  if(e>Math.max(2.5e-6,q*12)){w=Math.min(1,Math.max(0,(hvVoiced(cmDown(f))-.55)/.25));if(e>1e-4)w=Math.max(w,.5)}
+  CMIC.clk+=dur;CMIC.win.push([CMIC.clk,dur*w]);while(CMIC.win.length&&CMIC.clk-CMIC.win[0][0]>=.45)CMIC.win.shift();const sum=CMIC.win.reduce((a,x)=>a+x[1],0),k=(window.__singing&&window.__singing())?1.4:1;
+  if(sum>=.08*k){HV.seen=now;HV.noteAt=now;if(!(CMIC.open>now)){if(now-(CMIC.logAt||0)>20000){CMIC.logAt=now;dbg('mic: his voice over her — to Gemini at once')}MG.buf.length=0;MG.open=true;CMIC.open=now+1200;const p=CMIC.pre.splice(0);p.forEach(x=>cmPass(x))}else CMIC.open=now+1200}
+  if(sum>=.2*k&&!hvOff()){MG.open=true;hvStop('his voice over her (call mic)');MG.open=true;return cmPass(f)}
+  if(CMIC.open>now){MG.open=true;return cmPass(f)}
+  CMIC.pre.push(f);if(CMIC.pre.length>9)CMIC.pre.shift();MG.open=false;MG.hot=0;const r=cmPass(new Float32Array(f.length));MG.buf.length=0;return r}
+onMic=function(f){try{if(live&&ctx&&f&&f.length&&!f.__ae&&!A11M.on&&!VN.phase&&!VN.micOff&&!VNT.active&&!AD.paused&&!mediaBusy){
+      let s=0,c=0;for(let i=0;i<f.length;i+=2){s+=f[i]*f[i];c++}const e=s/c;if(!MUTE.on)cmMeasure(Math.sqrt(e));if(CMIC.clean===true)return cmGate(f,e)}}catch(x){}
+  return _onMicCM.apply(this,arguments)};
+/* B — behind other apps */
+function cmKeep(){return !CMIC.noTwo&&!GB.on&&!strOn()&&!VN.phase&&!VN.micOff&&!VNT.active&&cmLive()&&!!src&&!!node}
+function cmWatch(){try{CMIC.kept=true;CMIC.alive=0;CMIC.since=Date.now();CMIC.an=ctx.createAnalyser();CMIC.an.fftSize=2048;CMIC.buf=new Float32Array(2048);src.connect(CMIC.an);src.disconnect(node)}catch(e){}dbg('mic: the call mic stays open beside it — same speaker, same volume, no jump')}
+function cmBgWeb(){return CMIC.bgWeb&&cmLive()&&!strOn()}
+/* → true when the call mic was still open: it is simply listened to again, nothing in the phone's sound changes */
+function cmBack(why){if(!CMIC.kept)return false;CMIC.kept=false;try{src.disconnect(CMIC.an)}catch(e){}CMIC.an=null;if(!cmLive()){A11M.webOff=true;return false}
+  try{src.connect(node)}catch(e){}dbg('mic: back on the call mic with no change-over ('+why+')');return true}
+setInterval(async function(){try{if(!live||!ctx){CMIC.kept=false;CMIC.bgWeb=false;return}
+    const other=FRONT.app&&Date.now()-FRONT.at<4000&&!/mayraai/.test(FRONT.app);
+    if(CMIC.kept&&A11M.on&&CMIC.an){
+      if(A11M.silentSince&&Date.now()-A11M.silentSince>1500){CMIC.kept=false;CMIC.noTwo=true;try{src.disconnect(CMIC.an)}catch(e){}try{stream.getTracks().forEach(t=>t.stop())}catch(e){}A11M.webOff=true;dbg('mic: this phone gives sound to one mic only — the call mic is let go while another app is open');return}
+      CMIC.an.getFloatTimeDomainData(CMIC.buf);let nz=0;for(let i=0;i<CMIC.buf.length;i+=4)if(CMIC.buf[i]!==0)nz++;
+      if(nz>200&&Date.now()-CMIC.since>1000)CMIC.alive++;
+      if(CMIC.alive>=6&&other&&!A11M.busy&&!swSpeaking()){CMIC.bgWeb=true;CMIC.zero=0;A11M.bridge=false;A11M.busy=true;dbg('mic: the call mic hears behind other apps too — it alone is used');try{await a11mStop('call mic works here')}finally{A11M.busy=false}}}
+    else if(CMIC.bgWeb&&other&&!A11M.on){if(!CMIC.z){CMIC.z=ctx.createAnalyser();CMIC.z.fftSize=2048;CMIC.zs=null}if(CMIC.zs!==src){CMIC.zs=src;src.connect(CMIC.z)}
+      const b=CMIC.buf||(CMIC.buf=new Float32Array(2048));CMIC.z.getFloatTimeDomainData(b);let nz=0;for(let i=0;i<b.length;i+=4)if(b[i]!==0)nz++;
+      if(nz)CMIC.zero=0;else if(!swSpeaking())CMIC.zero++;if(CMIC.zero>30){CMIC.bgWeb=false;CMIC.zero=0;dbg('mic: Android has silenced the call mic behind this app — the phone mic listens')}}}catch(e){}},100);
+/* C — her own last words written as his (phone mic only) */
+function cmHers(t){try{if(!A11M.on||A11M.hs)return false;const u=swNorm(t);if(swIsStop(u))return false;const w=ec8Raw(t);if(!w.length||w.length>5)return false;const now=Date.now(),her=new Set();EC8.her.forEach(x=>{if(now-x.t<20000)ec8Raw(x.text).forEach(y=>her.add(y))});return w.every(x=>her.has(x))}catch(e){return false}}
+/* "is that him or my own echo?": her voice goes down for a moment; after the time her sound needs to come back into the mic, look again */
+function hvCheck(d,e,i,hv){const t=i/16000,now=Date.now();
+  if(HV.ck){const c=HV.ck;if(t<c.from&&now-c.at<2500)return;
+    if(t>=c.from){const dur=d.length/16000;c.len+=dur;if(e>Math.max(1e-5,c.e*.2))c.sum+=dur*Math.min(1,Math.max(0,(hvVoiced(d)-.7)/.15))}
+    if(c.sum>=.14){HV.ck=null;hvStop('his voice over her')}else if(c.len>=.5||now-c.at>=2500||!swSpeaking()){HV.ck=null;HV.win=[];HV.rest=now+1200;clearTimeout(BG.dt);bgUnduck();if(now-(HV.ckLog||0)>15000){HV.ckLog=now;dbg('barge: it was her own echo, not him — she goes on')}}
+    return}
+  if(hv!==2||now<(HV.rest||0)||!swSpeaking())return;const n=ctx.currentTime;HV.ck={at:now,from:n+(AE.locked?AE.D/16000:.6)+.13,len:0,sum:0,e:HV.le||e};
+  try{BG.duck=true;clearTimeout(BG.dt);outG.gain.setTargetAtTime(+$('vol').value*.16,n,.025);BG.dt=setTimeout(bgUnduck,2600)}catch(x){}}
+/* the recording: on the phone mic his voice (hers already taken out) goes into the video too */
 /* the recording: his voice came only from the normal mic, so on the phone mic he was missing in the video. Now his voice (with hers
    already taken out by the echo shield) goes into the recording there too — also while he is muted for her, as before. */
 const MKR={t:0,n:0};
@@ -15881,7 +15911,7 @@ function mkRec(d){try{const c=R2.call;if(!REC.on||!A11M.on||!c||c.ctx!==ctx||!d|
     if(!MKR.n++)dbg('recording: his voice comes from the phone mic')}catch(e){}}
 const _a11mFrameMK=a11mFrame;
 a11mFrame=function(e){try{if(REC.on&&e&&e.d&&!e.silent&&(MUTE.on||AE.st!=='ready')&&!swSpeaking()){const u=unb64(e.d),v=new Int16Array(u.buffer,u.byteOffset,u.byteLength>>1),f=new Float32Array(v.length);for(let i=0;i<v.length;i++)f[i]=v[i]/32768;mkRec(f)}}catch(x){}return _a11mFrameMK.apply(this,arguments)};
-/* ==== /ONEMIC ==== */
+/* ==== /CALLMIC ==== */
 /* ==== LIVESEARCH (2026-12-26, his words: "she is an AI, how can she say I don't remember? she should run and look it up in the
    background and tell me") ====
    Found: Google Search inside the live talk needs a paid key, so it was OFF — and nothing else could search for a general question; for
@@ -15892,13 +15922,17 @@ function wsUrl(h){h=String(h||'');let m;try{if((m=h.match(/[?&]uddg=([^&]+)/)))r
     if(/bing\.com\/ck\/a/.test(h)&&(m=h.match(/[?&]u=a1([^&]+)/)))return decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/'))));
     if((m=h.match(/\/RU=([^\/]+)\//)))return decodeURIComponent(m[1]);if((m=h.match(/^\/url\?(?:.*&)?q=([^&]+)/)))return decodeURIComponent(m[1])}catch(e){}
   return /^\/\//.test(h)?'https:'+h:h}
-const WS_ENG=[['bing',q=>'https://www.bing.com/search?setlang=en&q='+q,'li.b_algo','h2 a','.b_caption p,p'],['ddg',q=>'https://html.duckduckgo.com/html/?q='+q,'.result','a.result__a','.result__snippet'],
+const WS_ENG=[['bingrss',q=>'https://www.bing.com/search?format=rss&q='+q,'','',''],['ddglite',q=>'https://lite.duckduckgo.com/lite/?q='+q,'table tr','a.result-link,a[href*="uddg="]',''],['bing',q=>'https://www.bing.com/search?setlang=en&q='+q,'li.b_algo','h2 a','.b_caption p,p'],['ddg',q=>'https://html.duckduckgo.com/html/?q='+q,'.result','a.result__a','.result__snippet'],
   ['brave',q=>'https://search.brave.com/search?source=web&q='+q,'.snippet[data-type="web"]','a[href^="http"]','.snippet-description,.generic-snippet,.snippet-content'],['yahoo',q=>'https://search.yahoo.com/search?p='+q,'div.algo','a[href]','.compText,p'],
   ['mojeek',q=>'https://www.mojeek.com/search?q='+q,'ul.results-standard li','a.title,h2 a','p.s'],['google',q=>'https://www.google.com/search?hl=en&q='+q,'a[href^="/url?"]','','']];
-function wsParse(html,E){const out=[];let d;try{d=new DOMParser().parseFromString(String(html),'text/html')}catch(e){return out}
+function wsParse(html,E){const out=[];let d;
+  if(E[0]==='bingrss'){try{d=new DOMParser().parseFromString(String(html),'text/xml');d.querySelectorAll('item').forEach(it=>{const g=k=>{const x=it.getElementsByTagName(k)[0];return x?x.textContent.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim():''};const u=g('link');if(/^https?:/.test(u)&&!out.some(x=>x.u===u))out.push({t:g('title').slice(0,140),u,s:g('description').slice(0,320)})})}catch(e){}return out}
+try{d=new DOMParser().parseFromString(String(html),'text/html')}catch(e){return out}
   d.querySelectorAll(E[2]).forEach(b=>{const a=E[3]?b.querySelector(E[3]):b;if(!a)return;const u=wsUrl(a.getAttribute('href'));
     if(!/^https?:\/\//.test(u)||/(^|\.)(bing|duckduckgo|google|yahoo|brave|mojeek|gstatic)\.[a-z.]+(\/|$)/.test(u.replace(/^https?:\/\//,'').split('/')[0]+'/')||out.some(x=>x.u===u))return;
     const h=b.querySelector('h2,h3,.title,.snippet-title');const s=E[4]?b.querySelector(E[4]):null;out.push({t:((h||a).textContent||'').replace(/\s+/g,' ').trim().slice(0,140),u,s:((s&&s.textContent)||'').replace(/\s+/g,' ').trim().slice(0,320)})});return out}
+/* a real robot check is a short page that says so; the word alone stands in the code of many normal pages (Wikipedia) */
+function rctRobot(h){h=String(h||'');return /<title>[^<]*(just a moment|captcha|robot|attention required|access denied)/i.test(h.slice(0,6000))||(h.length<25000&&/unusual traffic|are you a robot|cf-challenge|g-recaptcha|h-captcha/i.test(h))}
 function wsWait(p,ms){return Promise.race([Promise.resolve(p).catch(()=>null),new Promise(r=>setTimeout(()=>r(null),ms))])}
 /* all engines at once; as soon as one gives enough, go on */
 function wsSerp(q,ms){return new Promise(res=>{const all=[];let left=WS_ENG.length,done=false;const log=[];
@@ -15912,7 +15946,7 @@ function wsBest(html,q){const L=rctPageLines(html).filter(l=>l.length>=40),w=wsW
   const sc=L.map((l,i)=>[i,w.filter(x=>l.toLowerCase().includes(x)).length+(/\d/.test(l)?.3:0)]).sort((a,b)=>b[1]-a[1]);if(!sc[0]||sc[0][1]<1)return'';
   let out='';for(let i=Math.max(0,sc[0][0]-1);i<L.length&&out.length<900;i++)out+=L[i]+'\n';return out.slice(0,1100).trim()}
 async function wsWeb(q){const R=(await wsSerp(q,5000)).filter(x=>!/youtube|youtu\.be|facebook|instagram|tiktok|pinterest/.test(x.u));if(!R.length)return null;
-  const pg=await wsWait(Promise.all(R.slice(0,3).map(async x=>{const h=await wsWait(newsGetText(x.u),4000);return h&&!/captcha|unusual traffic|Just a moment/i.test(h.slice(0,8000))?wsBest(h,q):''})),4300)||[];
+  const pg=await wsWait(Promise.all(R.slice(0,3).map(async x=>{const h=await wsWait(newsGetText(x.u),4000);return h&&!rctRobot(h)?wsBest(h,q):''})),4300)||[];
   const res=R.slice(0,6).map((x,i)=>({title:x.t,site:rsDomain(x.u),says:pg[i]||x.s})).filter(x=>x.says);return res.length?{results:res}:null}
 async function wsGem(q){if(!GEM_MODELS.some(m=>!gqOut(gemKey(),m)))return null;
   const t=await gemText('Today is '+new Date().toDateString()+'. Search Google and answer this for a voice assistant to say aloud: «'+q+'». Give the correct, current facts in at most 8 short lines (if it is a how-to: the exact steps). Name the source site at the end. No intro. If you could not find it, reply only NOT_FOUND.',true);
@@ -15941,7 +15975,7 @@ function rctOut(b,src){const L=[];b.forEach((l,i)=>{L.push(l);if(i%2===1)L.push(
 /* pages are opened together, not one after the other */
 rctFromPages=async function(links,title,max){const titles=[title].concat(RSITE.titles||[]).filter(Boolean),L=links.slice(0,max||5);if(!L.length)return null;
   return await new Promise(res=>{let left=L.length,best=null,tm=0;const end=()=>{clearTimeout(tm);res(best)};
-    L.forEach(async u=>{try{const h=await rctGet(u);if(/captcha|unusual traffic|are you a robot|cf-challenge|Just a moment/i.test(h.slice(0,20000)))dbg('recite: '+rsDomain(u)+' blocked the app (robot check)');
+    L.forEach(async u=>{try{const h=await rctGet(u);if(rctRobot(h))dbg('recite: '+rsDomain(u)+' blocked the app (robot check)');
         else{const ls=rctPageLines(h);let b=rctBestBlock(ls,titles.find(t=>/[\u0600-\u06FF]/.test(t))||title);if(b&&!rctMatch(h,u,b,titles))b=null;if(!b)b=rctRomanBlock(ls,titles);
           if(!b)dbg('recite: '+rsDomain(u)+' opened, but not this poem');else if(!best||(best.roman&&/[\u0600-\u06FF]/.test(b[0]))||b.length>best.n&&best.roman===!/[\u0600-\u06FF]/.test(b[0]))best=rctOut(b,rsDomain(u))}}
       catch(e){dbg('recite: '+rsDomain(u)+' did not open ('+String(e&&e.message||e).slice(0,40)+')')}
