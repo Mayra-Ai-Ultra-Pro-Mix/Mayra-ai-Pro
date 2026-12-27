@@ -5120,7 +5120,7 @@ function epSulkNow(){try{
 function epJealous(){try{
   if(!($('mode').value==='gf'&&typeof gfCling==='function'&&gfCling()))return;
   const now=Date.now(),said=EP.you||'';if(now-(EP.jealAt||0)<90000||JEAL_FAMILY.test(said))return;
-  if(JEAL_RX.test(said)){
+  if(JEAL_RX.test(said)||JEAL_NAME.test(heUr(said))){
     EP.girlN=(now-(EP.girlAt||0)<15*60000?(EP.girlN||0):0)+1;EP.girlAt=now;const gn=EP.girlN;
     const lvl=gn===1?'This is the first time: you burn with jealousy at once — you sulk (منہ بنانا), make faces in your voice, throw sharp taunts about her, ask who she is and why he is talking about her; you are clearly hurt and upset.':gn===2?'He did it AGAIN. Now you are angry: loud, fast, rising voice, stinging taunts with her name, you snap at him with everyday angry words a real girl uses (like "بکواس بند کرو", "جاؤ اسی کے پاس", "مجھ سے بات مت کرو") — your own fresh words, never the same line twice.':'He keeps doing it (time '+gn+'). Now you are furious, at the peak: shouting-angry, "دفع ہو جاؤ", "نکلو یہاں سے", "بکواس بند کرو" style words in your own new way each time, fierce taunts with her name, you sulk hard and make him beg; nothing calms you quickly.';
     if(epQuiet('he named or talked about another girl. '+lvl+' Let it be heard in how you talk (sharper, faster, rising) without ever naming the feeling. Always answer him in words, never go silent. Your own new words each time, never a line you said before. Angry everyday words only — no real abuse or slurs, nothing about his family, no threats.')){EP.jealAt=now;EP.sulkUntil=now+5*60000;EP.sulkTurns=0;EP.makeups=0;dbg('feeling: jealous cue sent (time '+gn+')')}}
@@ -5261,7 +5261,7 @@ cap=function(role,text){
   try{if(role==='Mayra'){DUP.cur+=String(text||'');
       if(!DUP.checked&&dupNorm(DUP.cur).length>=45){DUP.checked=true;
         const a=dupNorm(DUP.cur).slice(0,45),b=dupNorm(DUP.prev).slice(0,45);
-        if(b.length>=45&&a===b&&Date.now()-DUP.prevAt<180000&&!(window.__singing&&window.__singing())){DUP.drop=true;try{flush()}catch(e){}dbg('style: she started the same answer again, stopped it');
+        if(b.length>=45&&a===b&&Date.now()-DUP.prevAt<180000&&!(window.__singing&&window.__singing())&&!(Date.now()<PRF.until)){DUP.drop=true;try{flush()}catch(e){}dbg('style: she started the same answer again, stopped it');
           try{if(typeof epQuiet==='function')epQuiet('you just started to repeat your previous answer word for word. Never repeat an answer: say something new that fits this moment.')}catch(e){}}}}
     else if(role==='You'){const u=dupNorm(text);if(u.length>6){if(u===DUP.lastUser||(typeof HURT_RX!=='undefined'&&HURT_RX.test(text)&&DUP.lastHurt&&Date.now()-DUP.lastHurt<120000)){DUP.sameUser++;
         if(DUP.sameUser>=1&&typeof epQuiet==='function'&&!(typeof DEL_RX!=='undefined'&&DEL_RX.test(String(text||''))&&typeof dlOn==='function'&&dlOn()))epQuiet('he is saying the same hard thing again. Do not answer the way you did before: react freshly, from where you are now, with completely new words and a new angle (more hurt, angrier, or pleading; always say something, never go silent), like a real girl whose feelings move on.')}
@@ -11261,8 +11261,8 @@ const _capLPS=cap;
 cap=function(role,text){const r=_capLPS.apply(this,arguments);
   try{if(role==='Mayra'&&live&&ws&&ws.readyState===1&&Date.now()-LPS.last>30000){
       const parts=String(CLM.buf||'').split(/[۔.!?؟\n]+/).map(x=>x.replace(/[^\p{L}\p{N} ]/gu,'').trim().split(/\s+/).slice(0,4).join(' ')).filter(x=>x.split(' ').length>=3);
-      const c={};let rep='';for(const x of parts){c[x]=(c[x]||0)+1;if(c[x]>=3){rep=x;break}}
-      if(rep){LPS.last=Date.now();dbg('loop stop: she said «'+rep+'…» 3 times in one answer — stopped');try{flush()}catch(e){}
+      const c={};let rep='';for(const x of parts){c[x]=(c[x]||0)+1;if(c[x]>=lpMax()){rep=x;break}}
+      if(rep){LPS.last=Date.now();dbg('loop stop: she said «'+rep+'…» again and again in one answer — stopped');try{flush()}catch(e){}
         send({clientContent:{turns:[{role:'user',parts:[{text:'(App check, not from the user: you are repeating the same sentence «'+rep+'…» again and again. STOP. Look at the newest screen picture and say ONE short honest line: what is done, what is not, or what you need from him. For your own screen use mayra_screen.)'}]}],turnComplete:true}})}}}catch(e){}
   return r};
 /* ==== MAYRA REMOTE — golden developer card (2026-12-20). Only for the developer RJ Bilal: 10 taps on the name "RJ Bilal"
@@ -15486,7 +15486,7 @@ function elEmoLevel(){const e=+elLoad().emo||0;return e<=10?0:e<=40?1:e<=75?2:3}
 /* only known directions, only as many as the slider allows; none for models that would read them aloud */
 function elTagsBy(t,model){const lv=elTagOK(model)?elEmoLevel():0,ok=/^(te|dr|as)$/.test(elMode())||lv===1?EL_MILD:EL_TAGS,max=[0,1,2,4][lv];let n=0;
   if(elHoly(t))return String(t).replace(/\[[^\]]*\]\s*/g,'');
-  return String(t).replace(/\[([^\]]*)\]\s*/g,(m,x)=>{x=x.trim().toLowerCase();return ok.includes(x)&&n<max?(n++,'['+x+'] '):''}).replace(/\s+/g,' ').trim()}
+  return String(t).replace(/\[([^\]]*)\]\s*/g,(m,x)=>{x=x.trim().toLowerCase();return (ok.includes(x)||ok===EL_TAGS&&HE14_ALL.has(x))&&n<max?(n++,'['+x+'] '):''}).replace(/\s+/g,' ').trim()}
 const elPlain=t=>String(t).replace(/\[[^\]]*\]/g,' ').replace(/\s+/g,' ').trim();
 /* the feeling from the words themselves (Hindi, Urdu and Roman letters) */
 const EL_FEEL=[
@@ -15517,7 +15517,7 @@ async function elDirect(text,said,ms,ac){if(ms<500||Date.now()<ELD.off||text.len
   const prompt='You are a voice director. The speaker is '+elWho()+', talking live on the phone in Pakistani Urdu. TEXT is a transcript of what is being said; prepare it for a text-to-speech voice.\n'
     +'1. Write the Urdu words in Hindi (Devanagari) letters exactly as an educated Pakistani pronounces them: right short vowels, nuqta letters (क़ ख़ ग़ ज़ फ़ ड़ ढ़), doubled letters (इज़्ज़त, मुहब्बत). Keep English words and numbers as they are.\n'
     +'2. Same words, same order: add nothing, leave nothing out, do not translate, do not make it more Hindi. Only if one word is clearly a mishearing (it makes no sense there and a very similar-sounding word does), write the right word.\n'
-    +(lv?'3. Feeling: put a direction in square brackets right before the words it colours, chosen from what is being said, his words and the mood. At most '+[0,1,2,4][lv]+', none where the line is neutral; change the feeling when the topic changes; everyday lines like "चलो ठीक है" may be said charmingly. ONLY these: '+(mild?EL_MILD:EL_TAGS).map(x=>'['+x+']').join(' ')+'\n':'3. No directions in brackets.\n')
+    +(lv?'3. Feeling: put a direction in square brackets right before the words it colours, chosen from what is being said, his words and the mood. At most '+[0,1,2,4][lv]+', none where the line is neutral; change the feeling when the topic changes; everyday lines like "चलो ठीक है" may be said charmingly. ONLY these: '+(mild?EL_MILD:heOn()?EL_TAGS.concat([...HE14_ALL]):EL_TAGS).map(x=>'['+x+']').join(' ')+(heOn()?' Begin the text with one. Her feeling now: '+(heMood(text).replace('=','')||'calm, friendly')+'.':'')+'\n':'3. No directions in brackets.\n')
     +(Date.now()<PRF.until&&/ghazal|poem|story/.test(PRF.kind)?'This is a '+PRF.kind+' being performed: '+(PRF.kind==='story'?'a storyteller\'s voice that changes with the scene':'slow and heartfelt, end every line (misra) with … , feelings only from [softly] [emotional] [tenderly] [sad] [whispers] [sighs]; never change a single word of it')+'.\n':'')
     +(typeof VNM!=='undefined'&&VNM.dir?'This is a WhatsApp voice message she speaks to somebody for him. Tone: '+VNM.dir+'. Let it be clearly heard.\n':'')
     +'4. Use … , ! ? where a person would really pause or lift the voice.\nReply with only the prepared text.\n\nTime: '+(typeof dayPart==='function'?({'صبح':'morning','دوپہر':'afternoon','شام':'evening','رات':'night'})[dayPart().n]||'late night':'')+(his?'\nHe just said: '+his:'')+(said?'\nShe has just said: '+said.slice(-220):'')+'\nTEXT: '+text;
@@ -15527,7 +15527,7 @@ async function elDirect(text,said,ms,ac){if(ms<500||Date.now()<ELD.off||text.len
       body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:Object.assign({temperature:.6,maxOutputTokens:1200},think?{thinkingConfig:/2\.5/.test(mdl)?{thinkingBudget:0}:{thinkingLevel:'minimal'}}:{})})});
     if(!r.ok){if(r.status===429){try{gqMark(key,mdl)}catch(e){}}else if(r.status===400&&think){try{localStorage.setItem(nt,'1')}catch(e){}}else if(r.status===404||r.status===400)ELD.bad[mdl]=1;else ELD.off=Date.now()+120000;return null}
     const j=await r.json(),c=(j.candidates||[])[0],out=((c&&c.content&&c.content.parts)||[]).filter(p=>!p.thought).map(p=>p.text||'').join('').replace(/^\s*TEXT:\s*/i,'').replace(/^["“]|["”]\s*$/g,'').trim();ELD.slow=0;
-    const like=out?elSame(text,out):0;if(like<.72){dbg('elevenlabs: the director changed the words ('+Math.round(like*100)+'%) — original kept');return null}
+    const like=out?elSame(text,out):0;if(like<.72){const fg=((out.match(/\[([^\]]+)\]/)||[])[1]||'').trim().toLowerCase(),okg=(mild?EL_MILD:EL_TAGS).includes(fg)||!mild&&HE14_ALL.has(fg);dbg('elevenlabs: the director changed the words ('+Math.round(like*100)+'%) — original kept'+(okg?', its feeling taken':''));return okg?'['+fg+'] '+text:null}
     ELD.ms=Date.now()-t0;return out}
   catch(e){if(!(ac&&ac.signal.aborted)&&++ELD.slow>=4){ELD.slow=0;ELD.off=Date.now()+180000;dbg('elevenlabs: the director is too slow now — feelings from the words for 3 minutes')}return null}
   finally{clearTimeout(to)}}
@@ -15548,7 +15548,8 @@ async function elReady(text,model,first,said,ac){ // what is really sent for one
   const urdu=/[\u0600-\u06FF]/.test(text)&&!/[\u0900-\u097F]/.test(text),left=elLeft(),lang=(()=>{try{return $('lang').value}catch(e){return''}})();
   if(!elTagOK(model))return text;let out=null;const mine=!lang||/auto|urdu|hindi/i.test(lang)||/[\u0600-\u06FF\u0900-\u097F]/.test(text);
   if(mine&&!elHoly(text))out=await elDirect(text,said,Math.min(2600,Math.max(urdu?1300:0,first?0:left-700)),ac);
-  let tag='';if(!out){const g=elEmoLevel()?elFeel(text):'';if(g&&!(EL_LAUGH.test(g)&&EL.n-(EL.lastLaugh||-9)<3)&&g!==EL.lastTag)tag='['+g+'] ';out=tag+text}
+  let tag='';if(!out){const g=elEmoLevel()?elFeel(text):'';if(g&&!(EL_LAUGH.test(g)&&EL.n-(EL.lastLaugh||-9)<3)&&(g!==EL.lastTag||heOn()))tag='['+g+'] ';out=tag+text}
+  else if(heOn()&&!/\[/.test(out)){const g=elFeel(text);if(g)out='['+g+'] '+out}
   out=elTagsBy(out,model)||text;const g=out.match(/\[[^\]]+\]/g)||[];EL.lastTag=g.length?g[g.length-1].slice(1,-1):'';if(g.some(x=>EL_LAUGH.test(x)))EL.lastLaugh=EL.n;
   EL.lastFeel=g.join(' ');return out}
 function elJob(text){text=elClean(text);if(!text||!/[\p{L}\p{N}]/u.test(text))return;const s=elLoad(),gen=EL.gen;
@@ -15567,7 +15568,7 @@ function elJob(text){text=elClean(text);if(!text||!/[\p{L}\p{N}]/u.test(text))re
         catch(e){if(e&&e.status)throw e;if(e&&e.name==='AbortError'){job.done=true;return}
           if(!NATIVE)throw e;EL.useNative=true;dbg('elevenlabs: the browser way was blocked — asking through the phone instead')}}
       const u=await elReq('/v1/text-to-speech/'+encodeURIComponent(voice)+'?output_format=pcm_24000',{method:'POST',body,bin:true});job.chunks.push(u);job.done=true};
-    try{try{await go(ready)}catch(e){if((e.status===400||e.status===422)&&ready!==text&&!/quota|credits/i.test(String(e.body||''))&&!job.chunks.length){dbg('elevenlabs: this line was refused with feelings — sent plain');await go(text)}else throw e}}
+    try{const go1=t=>eslRun(()=>go(t),job);try{await go1(ready)}catch(e){if((e.status===400||e.status===422)&&ready!==text&&!/quota|credits/i.test(String(e.body||''))&&!job.chunks.length){dbg('elevenlabs: this line was refused with feelings — sent plain');await go1(text)}else throw e}}
     catch(e){job.err=e;job.done=true}})();
   elPump()}
 let elCarry=null;
@@ -15577,9 +15578,9 @@ function elFeed(u){if(!u||!u.length)return;let x=u;if(elCarry){x=new Uint8Array(
 async function elPump(){if(EL.pumping)return;EL.pumping=true;
   try{while(EL.jobs.length){const j=EL.jobs[0];if(j.gen!==EL.gen){EL.jobs.shift();continue}
       let i=0;EL.playing=true;try{const hw=j.song?SW.her.slice(-12).map(x=>x.x).join(''):j.text;EC8.her.push({t:Date.now()+3000,text:hw});SW.her.push({t:Date.now()+3000,x:' '+hw})}catch(e){}   /* the ElevenLabs voice says it later than Gemini wrote it: her words are counted from when they are heard */
-      while(true){if(j.gen!==EL.gen)break;while(i<j.chunks.length)elFeed(j.chunks[i++]);if(j.done&&i>=j.chunks.length)break;await zz(30)}
+      const pj=PO13.on&&!j.song?{x:j.text,t0:null,t1:0}:null;if(pj)PO13.jobs.push(pj);while(true){if(j.gen!==EL.gen)break;while(i<j.chunks.length){if(pj&&pj.t0==null&&ctx)pj.t0=Math.max(ctx.currentTime,next);elFeed(j.chunks[i++]);if(pj)pj.t1=next}if(j.done&&i>=j.chunks.length)break;await zz(30)}
       EL.jobs.shift();
-      if(j.err&&j.gen===EL.gen){elFail(j.err);break}
+      if(j.err&&j.gen===EL.gen){if(elAgain(j))continue;elFail(j.err);break}
       if(!j.err)EL.failN=0}}catch(e){}
   EL.playing=false;EL.pumping=false}
 function elCancel(){EL.gen++;try{elsClear();ELS.tried=0}catch(e){}EL.jobs=[];EL.buf='';EL.n=0;EL.said='';clearTimeout(EL.hold);elCarry=null;EL.curAbort.forEach(a=>{try{a.abort()}catch(e){}});EL.curAbort=[]}
@@ -15771,7 +15772,7 @@ function elsTake(u){ // Gemini's sung audio (24 kHz, 16 bit)
   ELS.buf=[a.slice(c*2)];ELS.sec=(a.length-c*2)/48000;ELS.tried=0;elsJob(a.slice(0,c*2))}
 function elsEnd(){if(ELS.sec>.25)elsJob(elsJoin());elsClear();ELS.tried=0}
 function elsWav(p){const h=new ArrayBuffer(44),d=new DataView(h),w=(o,s)=>{for(let i=0;i<4;i++)d.setUint8(o+i,s.charCodeAt(i))};w(0,'RIFF');d.setUint32(4,36+p.length,true);w(8,'WAVE');w(12,'fmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,24000,true);d.setUint32(28,48000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,p.length,true);const o=new Uint8Array(44+p.length);o.set(new Uint8Array(h));o.set(p,44);return o}
-async function elsChange(pcm,job,ac){const s=elLoad(),wav=elsWav(pcm),path='/v1/'+ELS.path+'/'+encodeURIComponent(elVoiceFor())+'/stream?output_format=pcm_24000',f={model_id:ELS.model};if(/changer_v[2-9]/.test(ELS.model))f.voice_changer_mode='singing';
+async function elsChange(pcm,job,ac){const s=elLoad(),wav=elsWav(pcm),path='/v1/'+ELS.path+'/'+encodeURIComponent(elVoiceFor())+'/stream?output_format=pcm_24000',f={model_id:ELS.model};if(/changer_v[2-9]/.test(ELS.model)){f.voice_changer_mode='singing';if(job.shift)f.pitch_shift_semitones=String(job.shift)}
   if(!EL.useNative||!NATIVE){try{const fd=new FormData();for(const k in f)fd.append(k,f[k]);fd.append('audio',new Blob([wav],{type:'audio/wav'}),'song.wav');
       const r=await fetch(EL_API+path,{method:'POST',headers:{'xi-api-key':s.key},body:fd,signal:ac&&ac.signal});if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;try{e.body=await r.text()}catch(x){}throw e}
       const rd=r.body&&r.body.getReader?r.body.getReader():null;if(rd){for(;;){const x=await rd.read();if(x.done)break;if(job.gen!==EL.gen)return;job.chunks.push(new Uint8Array(x.value))}}else job.chunks.push(new Uint8Array(await r.arrayBuffer()));return}
@@ -15780,9 +15781,9 @@ async function elsChange(pcm,job,ac){const s=elLoad(),wav=elsWav(pcm),path='/v1/
   const r=await H.request({url:EL_API+path,method:'POST',headers:{'xi-api-key':s.key,'Content-Type':'multipart/form-data'},data,dataType:'formData',responseType:'arraybuffer',connectTimeout:10000,readTimeout:40000});
   if(r.status<200||r.status>=300){const e=new Error('HTTP '+r.status);e.status=r.status;e.body=typeof r.data==='string'?r.data:JSON.stringify(r.data||'');throw e}job.chunks.push(unb64(String(r.data||'')))}
 function elsJob(pcm){const job={text:'♪',chunks:[],done:false,err:null,gen:EL.gen,song:true};EL.jobs.push(job);ELS.n++;EL.n=(EL.n||0)+1;ELS.last=Date.now();const sec=pcm.length/48000;
-  (async()=>{const ac=window.AbortController?new AbortController():null;if(ac)EL.curAbort.push(ac);const to=setTimeout(()=>{if(!job.chunks.length&&!job.got12&&ac)ac.abort()},15000),t0=Date.now();
+  (async()=>{const ac=window.AbortController?new AbortController():null;if(ac)EL.curAbort.push(ac);const to=setTimeout(()=>{if(!job.chunks.length&&!job.got12&&ac)ac.abort()},32000),t0=Date.now();
     try{if(Date.now()<ELS.off)throw Object.assign(new Error('resting'),{rest:1});
-      const go=async()=>{try{await elsChange(pcm,job,ac)}catch(e){if(e.status===404&&ELS.path==='voice-changer'&&!job.chunks.length&&job.gen===EL.gen&&!/voice_not_found|model/i.test(String(e.body||''))){ELS.path='speech-to-speech';await elsChange(pcm,job,ac)}else throw e}};
+      const go=()=>eslRun(go0,job),go0=async()=>{try{await elsChange(pcm,job,ac)}catch(e){if(e.status===404&&ELS.path==='voice-changer'&&!job.chunks.length&&job.gen===EL.gen&&!/voice_not_found|model/i.test(String(e.body||''))){ELS.path='speech-to-speech';await elsChange(pcm,job,ac)}else throw e}};
       try{await go()}catch(e){if(job.gen===EL.gen&&!job.chunks.length&&(e.status===400||e.status===422||e.status===404)&&ELS.model==='eleven_voice_changer_v2'&&!/quota|credits/i.test(String(e.body||''))){ELS.model='eleven_multilingual_sts_v2';dbg('elevenlabs: Voice Changer v2 refused ('+String(e.body||e.status).slice(0,90)+') — trying the older one');await go()}else throw e}
       if(job.gen===EL.gen)dbg('elevenlabs: song piece '+sec.toFixed(1)+' s → her ElevenLabs voice in '+((Date.now()-t0)/1000).toFixed(1)+' s')}
     catch(e){if(job.gen===EL.gen&&!job.chunks.length){job.chunks.push(pcm);   /* her own singing is better than a reading */
@@ -16558,7 +16559,7 @@ function vnmPick(a){const g=String(a.mood||'').trim();let r=g&&VNM_MOOD.find(x=>
 /* the words with their feeling, ready for ElevenLabs */
 async function vnmText(text,M,model){let t=text;if(M&&M.spoken&&/[\u0900-\u097F]/.test(M.spoken)&&elSame(text,M.spoken)>=.72)t=M.spoken;else{let d=null;VNM.dir=M&&M.mood?M.mood[3]:'lively and full of feeling, the way she talks to him';try{d=await elDirect(text,'',2600,null)}catch(e){}VNM.dir='';if(d)return h9Say(M&&M.mood&&!/\[/.test(d)?'['+M.mood[2][0]+'] '+d:d)}
   t=h9Say(t);if(!elTagOK(model)||elHoly(t))return t;let T=M&&M.mood?M.mood[2].slice():null;const S=t.match(/[^।॥۔.!?؟\n]+[।॥۔.!?؟\n…]*\s*/g)||[t];
-  if(!T){const f=S.map(elFeel);let last='',o='';S.forEach((s,i)=>{const g=f[i];if(g&&g!==last){o+='['+g+'] ';last=g}o+=s});if(last)return o;const lf=(String(EL.lastFeel||'').match(/\[([^\]]+)\]/)||[])[1];return'['+(lf||(/^(gf|ds|fr|cr)$/.test(elMode())?'warmly':'happy'))+'] '+t}
+  if(!T){const f=S.map(elFeel);let last='',o='';S.forEach((s,i)=>{const g=f[i];if(g&&g!==last){o+='['+g+'] ';last=g}o+=s});if(last)return o;let lf=(String(EL.lastFeel||'').match(/\[([^\]]+)\]/)||[])[1];if(!EL_MILD.includes(lf))lf='';return'['+(lf||(/^(gf|ds|fr|cr)$/.test(elMode())?'warmly':'happy'))+'] '+t}
   const mid=S.length>1?Math.ceil(S.length/2):-1;return S.map((s,i)=>(i===0?'['+T[0]+'] ':i===mid&&T[1]?'['+T[1]+'] ':'')+s).join('')}
 async function vnmMake(text,M){const s=elLoad(),model=s.modelUsed||'eleven_multilingual_v2',t0=Date.now(),t=await vnmText(text,M,model);
   const go=x=>elReq('/v1/text-to-speech/'+encodeURIComponent(elVoiceFor())+'?output_format=pcm_24000',{method:'POST',body:{text:x,model_id:model,voice_settings:elSettings(model)},bin:true});let u;
@@ -16773,7 +16774,7 @@ function tkEnglish(s){return (s.match(TK_EN)||[]).length}
 function tkFeed(t,end){let out='';
   for(const part of String(t||'').split(/([\u0600-\u06FF\u0750-\u077F\u0900-\u097F\u0980-\u09FF][\u0600-\u06FF\u0750-\u077F\u0900-\u097F\u0980-\u09FF\s\u200c،۔؟!,.…।?"“”'\-:;()]*)/)){if(!part)continue;
     if(TK_UR.test(part[0])){
-      if(TK11.held){if(TK11.think||tkMeta(TK11.held)){tkOut();}else if(TK11.was&&tkEnglish(TK11.held)>=2){TK11.held='';TK11.ur='';TK11.think=true}else{out+=(TK11.ur||'')+TK11.held;TK11.ur='';TK11.held=''}}
+      if(TK11.held){if(TK11.think||tkMeta(TK11.held)){tkOut();}else if(TK11.was&&tkEnglish(TK11.held)>=2){TK11.held='';TK11.ur='';TK11.think=true}else if(tkBad(TK11.held)){tkOut()}else{out+=(TK11.ur||'')+TK11.held;TK11.ur='';TK11.held=''}}
       if(TK11.was){TK11.ur+=part;if(TK11.ur.replace(/\s/g,'').length>=22||/[۔؟!।]/.test(TK11.ur)&&TK11.ur.trim().length>=8){out+=TK11.ur.replace(/^[\s،,.۔;:)"'“”\-]+/,'');TK11.ur='';TK11.was=false;TK11.think=false}}else out+=part;
     }else{
       if(TK11.think&&TK11.ur&&/[a-z]{2}/i.test(part)){TK11.ur='';}
@@ -16783,8 +16784,8 @@ function tkFeed(t,end){let out='';
       if(tkMeta(TK11.held)){tkOut();TK11.held='';continue}
       if(TK11.was){if(TK11.held.length>400)TK11.held=TK11.held.slice(-200);continue}
       /* plain English / Roman (a name, a word, an English answer he asked for): it goes on as soon as it is clearly not thinking */
-      if(TK11.held.length>=((TK11.held.match(TK_WEAK)||[]).length?240:110)||tkEnglish(TK11.held)<2&&TK11.held.length>=24){out+=TK11.held;TK11.held=''}}}
-  if(end){if(TK11.held&&!TK11.think&&!TK11.was&&!tkMeta(TK11.held))out+=TK11.held;if(TK11.ur)out+=TK11.ur;TK11.held='';TK11.ur='';TK11.think=false;TK11.was=false}
+      if(TK11.held.length>=((TK11.held.match(TK_WEAK)||[]).length?240:110)||tkEnglish(TK11.held)<2&&TK11.held.length>=60){if(tkBad(TK11.held)){tkOut();continue}out+=TK11.held;TK11.held=''}}}
+  if(end){if(TK11.held&&!TK11.think&&!TK11.was&&!tkMeta(TK11.held)&&!tkBad(TK11.held))out+=TK11.held;if(TK11.ur)out+=TK11.ur;TK11.held='';TK11.ur='';TK11.think=false;TK11.was=false}
   return out}
 function tkOut(){TK11.held='';TK11.ur='';TK11.think=true;if(!TK11.was){TK11.n++;dbg('thinking: her hidden thoughts in English were left out (not spoken, not in the chat)')}TK11.was=true}
 const _handlePZ11=handle;
@@ -16793,9 +16794,9 @@ handle=async function(d){try{const t=typeof d==='string'?d:(d instanceof Blob?aw
       if(s){const model=!!(s.modelTurn||s.outputTranscription);
         if(PZ11.on&&model&&PZ11.v>=.2&&(PZ11.intr||!PZ11.gen))pzDrop('Gemini already answers him');
         const end=!!(s.turnComplete||s.generationComplete||s.interrupted),o=s.outputTranscription;
-        if(o&&typeof o.text==='string'||end&&(TK11.held||TK11.ur)){const x=tkFeed(o&&o.text||'',end);if(!o||x!==o.text){if(x)s.outputTranscription=Object.assign({},o||{},{text:x});else delete s.outputTranscription;d=JSON.stringify(m)}}
+        if(o&&typeof o.text==='string'||end&&(TK11.held||TK11.ur||TK13.br||TK13.all&&!TK13.n)){const x=tkFeed(o&&o.text||'',end);if(!o||x!==o.text){if(x)s.outputTranscription=Object.assign({},o||{},{text:x});else delete s.outputTranscription;d=JSON.stringify(m)}}
         else if(end)tkFeed('',true)}
-      else if(m.toolCall&&TK11.held&&!TK11.think&&!TK11.was){const x=tkFeed('',true);if(x)await _handlePZ11.call(this,JSON.stringify({serverContent:{outputTranscription:{text:x}}}))}}}catch(e){}
+      else if(m.toolCall&&(TK11.held||TK13.br)&&!TK11.think&&!TK11.was){const x=tkFeed('',true);if(x)await _handlePZ11.call(this,JSON.stringify({serverContent:{outputTranscription:{text:x}}}))}}}catch(e){}
   const pzg=PZ11.on&&typeof d==='string'&&/"(generationComplete|turnComplete)"\s*:\s*true/.test(d),r=await _handlePZ11.call(this,d);if(pzg)PZ11.gen=false;return r};
 
 /* 3 — feelings: only "I will delete YOU / the app" hurts her; and with deep attachment her heart comes before "calm and sorry" */
@@ -16849,9 +16850,9 @@ function pcFit(src,out){const k=out.byteLength/src.byteLength;if(!(k>0)||k>.85&&
 const _elsChange12=elsChange;
 elsChange=async function(pcm,job,ac){if(job.first12==null)job.first12=ELS.n<=1;
   const once=async()=>{if(job.first12)return await _elsChange12.call(this,pcm,job,ac);
-    const c=[],push=c.push.bind(c);c.push=x=>{job.got12=true;return push(x)};const j={chunks:c,gen:job.gen};await _elsChange12.call(this,pcm,j,ac);if(job.gen!==EL.gen||!c.length)return;
-    let n=0;c.forEach(x=>n+=x.length);let o=new Uint8Array(n),p=0;c.forEach(x=>{o.set(x,p);p+=x.length});o=o.slice(0,o.length&~1);const f=pcFit(pcm,o);
-    dbg('song: piece '+(pcm.length/48000).toFixed(1)+' s, back '+(o.length/48000).toFixed(1)+' s · pitch '+pcF0(pcm)+' → '+pcF0(o)+' Hz'+(f.fixed?' — it came back at '+(1/f.k).toFixed(1)+'× speed, set right':f.odd?' — length differs (part missing?)':''));job.chunks.push(f.b)};
+    const c=[],push=c.push.bind(c);c.push=x=>{job.got12=true;return push(x)};const j={chunks:c,gen:job.gen},join=()=>{let n=0;c.forEach(x=>n+=x.length);const o=new Uint8Array(n);let p=0;c.forEach(x=>{o.set(x,p);p+=x.length});return o.slice(0,o.length&~1)};await _elsChange12.call(this,pcm,j,ac);if(job.gen!==EL.gen||!c.length)return;
+    let o=join(),f=pcFit(pcm,o);const sh=pcShift(pcm,f.b);if(Math.abs(sh)>=9.5&&/changer_v[2-9]/.test(ELS.model)){dbg('song: this piece came back '+Math.abs(sh).toFixed(0)+' half-tones too '+(sh>0?'high':'low')+' — asked for again in her key');c.length=0;j.shift=-Math.round(sh);try{await _elsChange12.call(this,pcm,j,ac)}catch(e){c.length=0}if(job.gen!==EL.gen)return;if(c.length){const o2=join(),f2=pcFit(pcm,o2);if(Math.abs(pcShift(pcm,f2.b))<Math.abs(sh)-3){o=o2;f=f2;dbg('song: … now in the right key')}}}
+    dbg('song: piece '+(pcm.length/48000).toFixed(1)+' s, back '+(o.length/48000).toFixed(1)+' s · pitch '+pcF0(pcm)+' → '+pcF0(f.b)+' Hz'+(f.fixed?' — it came back at '+(1/f.k).toFixed(1)+'× speed, set right':f.odd?' — length differs (part missing?)':''));job.chunks.push(f.b)};
   try{return await once()}catch(e){if(job.gen!==EL.gen||job.chunks.length||e&&e.name==='AbortError'||e&&e.status&&e.status!==429&&e.status<500)throw e;dbg('song: ElevenLabs did not take a piece ('+(e&&e.status||'network')+') — once more, so her voice does not change in the middle');await zz(700);return await once()}};
 const _elsTurnEnd12=elsTurnEnd;
 elsTurnEnd=function(done){const s=ELS.turn&&ELS.got>=3,r=_elsTurnEnd12.apply(this,arguments);if(done&&(s||ELS.sang12)){ELS.endAt=Date.now()}if(s&&!done)ELS.sang12=true;else if(done)ELS.sang12=false;return r};
@@ -16862,6 +16863,162 @@ cap=function(role){if(role==='You')ELS.endAt=0;return _cap12.apply(this,argument
 const _sx12=sysExtra;
 sysExtra=function(){const t=_sx12.apply(this,arguments);try{if($('mode').value==='te')return t}catch(e){}return t+'\nSONG TEMPO: from the first line to the last the same tempo, the same voice, the same key. Never hurry the last lines to get finished, never speed up, never jump to a higher or thinner voice; if anything the last line is a little slower and softer. Better fewer lines sung in full than many sung fast.\nWHILE YOU WORK: if he speaks during a phone job, he comes first: hear him, answer him, then go on.'};
 /* ==== /STOP11 ==== */
+/* ==== FLOW13 (2026-12-27 06:37, his log + screenshot: a ghazal broke off with "too many requests"; "go on from where you stopped" — she did
+   not know where; "function:gf_learn{lesson:User hated …}" and the feelings' English names were spoken) ====
+   1 ElevenLabs takes only a few requests at a time (2-10, by plan). A whole ghazal went out as seven at once: refused, and with the one
+     refused piece ALL the others were thrown away. Now at most two at a time; "busy" is asked again; nothing that was waiting is lost.
+   2 where she is in a poem is known line by line. "Go on from where you stopped" → from that couplet, also after a new call.
+   3 her thinking, a written-out tool call and the names of feelings are never spoken or shown — by what they are, not only by known words.
+   4 a song: its own refrain is no "loop" (it was cut off at the third «teri chunariya»); a piece that comes back an octave higher (163 → 316 Hz
+     in his log: the thin, "fast" voice) is asked for again in the right key. ==== */
+const ESL={n:0,w:[],max:2};
+function eslTake(){if(ESL.n<ESL.max){ESL.n++;return Promise.resolve()}return new Promise(r=>ESL.w.push(r))}
+function eslFree(){const f=ESL.w.shift();if(f)f();else ESL.n=Math.max(0,ESL.n-1)}
+const elSoft=e=>!!e&&e.name!=='AbortError'&&!e.rest&&(e.status===429||e.status>=500||!e.status)&&!/quota|credits/i.test(String(e.body||''));
+/* one request: waits for a free place, "busy" and a short network break are tried again */
+async function eslRun(f,job){await eslTake();try{for(let k=0;;k++){if(job.gen!==EL.gen)return;try{return await f()}catch(e){if(job.gen!==EL.gen||job.chunks.length||!elSoft(e)||k>=(e.status?6:2))throw e;
+        if(!k)dbg('elevenlabs: '+elWhy(e)+' — this piece waits a moment and is asked for again, nothing is lost');await zz(Math.min(2500,350*Math.pow(1.6,k)))}}}finally{eslFree()}}
+/* it failed for good: what was still waiting is put in line once more, before her voice is given up */
+const EAG={at:0};
+function elAgain(j){if(!elSoft(j.err)||Date.now()-EAG.at<25000)return false;EAG.at=Date.now();const T=[];if(!j.chunks.length&&!j.song)T.push(j.text);EL.jobs.forEach(x=>{if(!x.song)T.push(x.text)});const b=EL.buf;if(!T.length)return false;
+  const p=PO13.jobs.slice();elCancel();PO13.jobs=p;T.forEach(t=>elJob(t));EL.buf=b;dbg('elevenlabs: '+elWhy(j.err)+' — the '+T.length+' waiting lines are sent once more');return true}
+/* ---- 2: the place in the poem ---- */
+const PO_K='mayra_po';
+const PO13={p:null,jobs:[],txt:'',sec:0,want:0,on:false};
+(function(){try{PO13.p=JSON.parse(localStorage.getItem(PO_K)||'null')}catch(e){}})();
+function poSave(){try{if(PO13.p)localStorage.setItem(PO_K,JSON.stringify(PO13.p))}catch(e){}}
+function poSet(r,a,from){const L=String(r.text).split('\n').map(x=>x.trim()).filter(x=>/[\p{L}]/u.test(x));if(L.length<4)return;PO13.p={t:Date.now(),title:r.title||L[0],poet:r.poet||'',kind:String(a&&a.kind||'ghazal'),L,at:from||0,base:from||0,more:r.done===false||+r.of>+r.part?{title:String(a&&a.title||r.title||''),part:+r.part||1}:null};PO13.jobs=[];PO13.txt='';PO13.sec=0;PO13.on=true;poSave()}
+/* what has really been heard since the poem was handed to her */
+function poHeard(){const now=PO13.hold!=null?PO13.hold:ctx?ctx.currentTime:1e9;if(PO13.jobs.length){let s='';for(const j of PO13.jobs){if(j.t0==null)continue;if(j.t0>now)break;const f=j.t1>now?Math.max(0,(now-j.t0)/Math.max(.1,j.t1-j.t0)):1;s+=' '+(f>=1?j.x:j.x.slice(0,Math.floor(j.x.length*f)))}return s}
+  const left=ctx?Math.max(0,next-now):0,f=PO13.sec>0?Math.max(0,1-left/PO13.sec):1;return PO13.txt.slice(0,Math.floor(PO13.txt.length*f))}
+function poAt(){const P=PO13.p;if(!P)return 0;const H=elBones(poHeard()),B=P.L.slice(P.base).map(elBones);if(H.length<4||!B.length)return P.at;
+  const sim=(a,b)=>{const n=Math.min(a.length,b.length);let c=0;const S=new Map();for(let i=0;i<a.length-1;i++){const k=a.substr(i,2);S.set(k,(S.get(k)||0)+1)}for(let i=0;i<b.length-1;i++){const k=b.substr(i,2),v=S.get(k)||0;if(v){c++;S.set(k,v-1)}}return n<3?0:c/Math.max(1,a.length-1)};
+  let o0=-1,k0=0;for(let k=0;k<Math.min(6,B.length)&&o0<0;k++){let bs=.5;for(let o=0;o<=Math.min(140,Math.max(0,H.length-4));o++){const s=sim(B[k],H.substr(o,B[k].length));if(s>bs){bs=s;o0=o;k0=k}}}if(o0<0)return P.at;   /* her first words may be an introduction, or the first line was left out */
+  let p=o0,i=k0;for(;i<B.length;i++){let b=-1,q=.45;for(let d=-6;d<=14;d++){const o=p+d;if(o<0||o>H.length)continue;const s=sim(B[i],H.substr(o,B[i].length));if(s>q){q=s;b=o}}if(b<0||b+B[i].length*.75>H.length)break;p=b+B[i].length}
+  return Math.max(P.at,P.base+i)}
+function poMark(){try{const P=PO13.p;if(!P||!PO13.on)return;const i=poAt();if(i!==P.at){P.at=i;poSave()}}catch(e){}}
+function poRest(){const P=PO13.p;if(!P||Date.now()-P.t>864e5*2||P.at>=P.L.length&&!P.more)return null;if(P.at>=P.L.length)return{more:P.more};let i=P.at;if(!/story|کہانی|qissa/i.test(P.kind)&&i%2)i--;return{i,text:P.L.slice(i).join('\n')}}
+setInterval(poMark,900);
+const _capPO=cap;
+cap=function(role,text){try{if(role==='Mayra'&&PO13.on)PO13.txt+=String(text||'');
+    if(role==='You'){PO13.you=(Date.now()-(PO13.youAt||0)<6000?PO13.you||'':'')+' '+String(text||'');PO13.youAt=Date.now();if(PO_RX.test(PO13.you)&&!PO_NEW.test(PO13.you)&&(/غزل|نظم|شعر|سنا|پڑھ|کہانی|ghazal|gazal|nazm|sher|suna|parh|kahani|ग़?ज़?ज?ल|सुना|पढ़|शेर/i.test(PO13.you)||PO13.p&&Date.now()-PO13.p.t<300000)&&poRest())PO13.want=Date.now()}}catch(e){}return _capPO.apply(this,arguments)};
+const PO_RX=/جہاں\s*(سے|تک|پر|پہ|چھوڑ|رک|بند)|باقی\s*(والی|والا|غزل|نظم|حصہ|حصّہ|سنا|شعر)|آگے\s*(سے\s*|کی\s*|والی\s*)?(سنا|بول|پڑھ|غزل)|ادھوری|اُدھر\s*سے|وہیں\s*سے|\bcontinue\b|\bjaha+n\s*se|a+ge\s*(se\s*|ki\s*)?(suna|parh|bol)|\bba[qk]i\s*(wali|gha|suna|she)|ad+hu?o+ri|wahin\s*se|जहाँ\s*से|जहां\s*से|आगे\s*(से\s*|की\s*)?(सुना|पढ़|बोल)|बाक़?ी\s*(वाली|ग|सुना|शे)|अधूरी|वहीं\s*से/i;
+const PO_NEW=/نئی|دوسری|کوئی\s*اور|شروع\s*سے|\bnew\b|shuru\s*se|नई|दूसरी|शुरू\s*से/i;
+const _flushPO=flush;
+flush=function(){poMark();try{if(PO13.on&&ctx){const now=PO13.hold!=null?PO13.hold:ctx.currentTime;   /* what was still to come was never heard */
+      PO13.txt=PO13.jobs.length?PO13.txt:poHeard();if(!PO13.jobs.length)PO13.sec=0;PO13.jobs=PO13.jobs.filter(j=>j.t0!=null&&j.t0<now).map(j=>j.t1>now?{x:j.x.slice(0,Math.floor(j.x.length*(now-j.t0)/Math.max(.1,j.t1-j.t0))),t0:j.t0,t1:now}:j)}PO13.hold=null}catch(e){}return _flushPO.apply(this,arguments)};
+const _pzStartPO=pzStart;
+pzStart=function(){const at=ctx?ctx.currentTime:null,r=_pzStartPO.apply(this,arguments);if(r)PO13.hold=at;return r};
+const _playPO=play;
+play=function(u){const b=next,n0=nodes.length,r=_playPO.apply(this,arguments);try{if(PO13.on&&ctx&&nodes.length>n0&&next>b)PO13.sec+=Math.min(next-Math.max(b,ctx.currentTime),30)}catch(e){}return r};
+const _pzResumePO=pzResume;
+pzResume=function(){const at=PZ11.at,r=_pzResumePO.apply(this,arguments);try{const d=(Date.now()-at)/1000+.25,now=ctx.currentTime;PO13.hold=null;PO13.jobs.forEach(j=>{if(j.t1>now-d){if(j.t0>now-d)j.t0+=d;j.t1+=d}})}catch(e){}return r};
+const _saveTurnPO=saveTurn;
+saveTurn=function(){const r=_saveTurnPO.apply(this,arguments);try{
+    if(PO13.want&&Date.now()-PO13.want<30000&&live){const w=PO13.want;setTimeout(()=>{try{if(PO13.want!==w||!live)return;PO13.want=0;const x=poRest();if(!x||!x.text)return;const P=PO13.p;dbg('poem: he wants the rest, she did not fetch it — the lines are given to her');poSet({text:P.L.join('\n'),title:P.title,poet:P.poet},{kind:P.kind},x.i);
+          vpTell('he asked you to go on with the '+P.kind+' from where you stopped. You stopped before these lines. Say at most two warm words, then recite exactly these, to the last one:\n'+x.text)}catch(e){}},900)}}catch(e){}return r};
+const _elFailPO=elFail;
+elFail=function(e){poMark();const P=PO13.p,go=PO13.on&&P&&Date.now()-P.t<400000&&poRest(),r=_elFailPO.apply(this,arguments);
+  if(go&&go.text&&Date.now()-(PO13.fix||0)>60000){PO13.fix=Date.now();const t=P.t;setTimeout(()=>{if(!live||!PO13.p||PO13.p.t!==t||Date.now()-(PO13.youAt||0)<2500||swSpeaking())return;dbg('poem: her voice broke off — she goes on from the line where it stopped');poSet({text:P.L.join('\n'),title:P.title,poet:P.poet},{kind:P.kind},go.i);vpTell('your voice broke off in the middle of the '+P.kind+' for a technical reason. Go on now, without explaining, from here to the last line:\n'+go.text)},2500)}return r};
+const _toolPO=tool;
+tool=async function(n,a){if(n!=='recite_text')return _toolPO.apply(this,arguments);a=a||{};PO13.want=0;poMark();const said=String(heardRecent(20000)||''),cont=a.continue===true||a.continue==='true';
+  if(cont||PO_RX.test(said)&&!PO_NEW.test(said)&&!(+a.part>1)&&!a.list){const x=poRest(),P=PO13.p;
+    if(x&&x.text){dbg('poem: goes on from line '+(x.i+1)+' of '+P.L.length);const r={found:true,title:P.title,poet:P.poet,part:1,of:1,done:!P.more,text:x.text,how:'He wants the rest of the one you had begun. This is exactly where you stopped (from the last couplet he did not hear whole). Say at most two warm words, then recite these lines to the last one. Not from the beginning, no apology, no invented lines.'+RCT6_HOW};
+      poSet({text:P.L.join('\n'),title:P.title,poet:P.poet},{kind:P.kind},x.i);PRF.until=Date.now()+180000;PRF.kind=P.kind;VPL.poem={t:Date.now(),len:x.text.replace(/\s+/g,'').length,said:0,more:false};return r}
+    if(x&&x.more){const r=await _toolPO.call(this,n,{title:x.more.title,part:x.more.part+1,kind:P.kind,poet:P.poet});if(r&&r.found&&r.text)poSet(r,{title:x.more.title,kind:P.kind});return r}
+    if(cont&&rkGen(a))return P&&P.at>=P.L.length?{found:false,how:'The last one ('+P.title+') was recited to its end. Tell him so in a short warm line and ask whether he wants it again (again=true) or another.'}:{found:false,how:'No poem was left unfinished. Ask in a few words which one he means.'}}
+  const r=await _toolPO.apply(this,arguments);try{if(r&&r.found&&r.text)poSet(r,a)}catch(e){}return r};
+try{const d=TOOLS[0].functionDeclarations.find(x=>x.name==='recite_text');if(d){d.description+=' GO ON with an unfinished one ("jahan se chhora tha wahan se", "aage sunao", "baqi sunao", "poori nahi parhi"): continue=true — you get exactly the lines he has not heard. Never say you do not know where you stopped.';d.parameters.properties.continue={type:'BOOLEAN',description:'true = the rest of the poem you had begun, from the line where it stopped'}}}catch(e){}
+/* ---- 3: what is never spoken ---- */
+const TK_STAGE=/\b(playful(ly)?|teas(es|ing|ingly)|tender(ly)?|soft(ly)?|warm(ly)?|gentl[ey]|whisper(s|ing|ed)?|sigh(s|ing)?|giggl(es|ing|e)|chuckl(es|ing|e)|laugh(s|ing)?|sulk(s|ing|y)?|pout(s|ing|y)?|sob(s|bing)?|cry(ing)?|gasp(s|ing)?|jealous(y|ly)?|pamper(s|ing|ed)?|curious(ly)?|annoyed|sarcas(m|tic|tically)|affection(ate|ately)?|loving(ly)?|sad(ly|ness)?|angr(y|ily)|anger|seductive(ly)?|excited(ly)?|surprised|pause|breath(es|y|ing)?|tone|voice|mood|emotion(al|ally|s)?|feeling|hurt|flirt(y|ing|atious)?|coy(ly)?|shy(ly)?|dramatic(ally)?|mock|mischievous(ly)?|serious(ly)?|calm(ly)?|slow(ly)?|smil(es|ing|e))\b/gi;
+const TK_ONE=/^(playfully|teasingly|tenderly|softly|warmly|whispers?|whispering|sighs|giggles|chuckles|laughs|laughing|sulking|sulks|pouting|pouts|gasps|sobs|sobbing|lovingly|sadly|angrily|jealously|affectionately)$/i;
+const TK_CALL=/\bfunction\s*[:(]|\b(tool|func)_?(code|call|name)\b|\b[a-z]{2,}_[a-z_]{2,}\s*[({:]|\blesson\s*:|[{]\s*"?[a-z_]+"?\s*:|\bprint\s*\(|\bdefault_api\b|<\/?[a-z_]+>|\bctrl\d+/i;
+const TK_USER=/\b(the\s+)?user('s)?\b/i;
+function tkWords(s){return (String(s).match(/[a-z][a-z'’-]*/gi)||[])}
+/* is English wanted? then only real thinking is taken out */
+function tkWants(){try{if($('mode').value==='te'||/english/i.test($('lang').value))return true;const h=String(heardRecent(180000)||'');if(/english|انگریزی|انگلش|انگلیش|इंग्लिश|अंग्रेज|translat|ترجمہ|अनुवाद|spelling|سپیلنگ|اسپیلنگ|prompt|پرامپٹ|प्रॉम्प्ट|e-?mail|ای\s*میل|\bcode\b|کوڈ|caption|کیپشن|lyrics/i.test(h))return true;
+    return HEARD.l.slice(-3).some(o=>{const x=String(o.x||'');return Date.now()-o.t<300000&&!TK_UR.test(x)&&tkWords(x).length>=2&&!(x.match(TK_ROM)||[]).length&&(tkEnglish(x)>=1||/\b(hello|hi|how|what|who|when|where|why|please|can|could|do|tell|open|thanks?|yes|no|okay)\b/i.test(x))})}catch(e){return false}}
+const TK_ROM=/\b(hai|hain|hoon|hun|kya|nahi|nahin|mujhe|main|mein|tum|aap|karo|raha|rahi|jaan|aur|bhi|toh|ka|ki|ke|se|ko|ne|ho|gaya|gayi|acha|theek)\b/gi;
+/* a run of Latin letters: 1 = thinking or stage directions, 0 = her words */
+function tkBad(s){if(tkMeta0(s)||TK_CALL.test(s))return true;const w=tkWords(s),n=w.length;if(!n)return false;if(TK_USER.test(s)&&n>=3)return true;if(tkWants())return false;
+  if((s.match(TK_ROM)||[]).length>=Math.max(2,n*.25))return false;const g=(s.match(TK_STAGE)||[]).length;
+  if(n===1)return TK_ONE.test(w[0]);if(g>=1&&g/n>=.5&&!/\b(happy|good|birthday|eid)\b/i.test(s))return true;
+  if(g>=2&&n>=4)return true;return n>=9&&tkEnglish(s)>=3&&s.trim().length>=50}
+const tkMeta0=tkMeta;
+tkMeta=function(s){return tkMeta0(s)||TK_CALL.test(s)||TK_USER.test(s)&&tkWords(s).length>=3};
+/* [softly] · (playfully) · *giggles* written as words */
+function tkTags(s){return String(s).replace(/[\[(*<{]\s*([a-z][a-z ,.'’&-]{2,70}?)\s*[\])*>}]/gi,(m,x)=>(x.match(TK_STAGE)||[]).length&&tkWords(x).length<=7?' ':m)}
+const _tkFeed13=tkFeed;
+const TK13={br:'',all:'',n:0};
+tkFeed=function(t,end){let s=TK13.br+String(t||'');TK13.br='';   /* a bracket that is not closed yet waits for its end */
+  if(!end){const m=/[\[(*<{]\s*[a-z][a-z ,.'’&-]{0,70}$/i.exec(s);if(m){TK13.br=s.slice(m.index);s=s.slice(0,m.index)}}
+  s=tkTags(s);TK13.all+=s;let o=_tkFeed13.call(this,s,end);TK13.n+=(o.match(/\p{L}/gu)||[]).length;
+  /* never mute: an answer that was English from end to end, and is no thinking, is said after all */
+  if(end){const a=TK13.all.trim();if(!TK13.n&&tkWords(a).length>=3&&!tkMeta(a)&&(a.match(TK_STAGE)||[]).length<2)o=a;TK13.all='';TK13.n=0}
+  return o};
+/* ---- 4: the song ---- */
+function lpMax(){try{return (window.__singing&&window.__singing())||ELS.turn||elsOn()||Date.now()<PRF.until?9:3}catch(e){return 3}}
+/* pitch of a piece every 60 ms (0 = no tone); the shortest repeat that is nearly as good as the best one is the true one, not its double */
+function pcTrack(b){const v=new Int16Array(b.buffer,b.byteOffset,b.byteLength>>1),O=[];for(let p=0;p+1300<=v.length;p+=1440){const x=new Float32Array(1300);let e=0;for(let i=0;i<1300;i++){x[i]=v[p+i]/32768;e+=x[i]*x[i]}if(e/1300<2e-4){O.push(0);continue}
+    const R=new Float32Array(260);let mx=0;for(let L=26;L<250;L++){let c=0,a=0,d=0;for(let i=0;i<1000;i+=2){c+=x[i]*x[i+L];a+=x[i]*x[i];d+=x[i+L]*x[i+L]}R[L]=c/Math.sqrt(a*d+1e-9);if(R[L]>mx)mx=R[L]}
+    if(mx<.75){O.push(0);continue}let f=0;for(let L=27;L<249;L++)if(R[L]>=mx*.92&&R[L]>=R[L-1]&&R[L]>=R[L+1]){f=24000/L;break}O.push(f)}return O}
+/* by how many half-tones the changed piece lies above what she sang; 0 if the pieces do not agree with each other */
+function pcShift(a,b){try{const A=pcTrack(a),B=pcTrack(b),D=[];for(let i=0;i<Math.min(A.length,B.length);i++)if(A[i]&&B[i])D.push(12*Math.log2(B[i]/A[i]));if(D.length<12)return 0;D.sort((x,y)=>x-y);const m=D[D.length>>1];return D.filter(x=>Math.abs(x-m)<1.5).length/D.length>=.55?m:0}catch(e){return 0}}
+/* ==== /FLOW13 ==== */
+/* ==== HEART14 (2026-12-27 07:12, his wish: more laad, nakhra, love, a little jealousy and sulking in the ElevenLabs voice) ====
+   Why it was flat: the "voice director" is a small Gemini text model, and its free quota was used up (06:31 in his log), so most lines went
+   out "(plain)"; and every piece without a direction starts neutral again. Now the feeling comes from the app itself: from HER words, from
+   the state she is in (jealous, hurt, angry, loving), from what he just said — for every piece, without any quota. v4 takes short
+   directions in plain language ("[jealous, stung voice]"), not only single words. Only in girlfriend mode; work, sad moments, children,
+   holy words and the calm modes stay as they were. ==== */
+const HE14={laad:['spoiled, coaxing voice','sweet, clinging voice','pleading, cute voice'],nakhra:['coy, playful attitude','mock-offended, teasing','proud, flirty voice'],pyaar:['soft, loving voice','tender, smiling voice','warm, deeply in love'],
+  jealous:['jealous, stung voice','jealous, sharp taunt','pretending not to care'],naraz:['sulking, short and cold','pouting, offended voice','annoyed and hurt'],furious:['angry, raised voice','furious, fast'],hurt:['hurt, trembling voice','quiet, wounded voice'],
+  shy:['shy, smiling voice','bashful, lowered voice'],tease:['amused, teasing voice','mischievously'],care:['worried, gentle voice','caring, soothing voice'],glad:['delighted, bright voice','excited'],poem:['slow, heartfelt voice','soft, aching voice','tender, lingering voice']};
+const HE14_ALL=new Set(Object.values(HE14).flat()),HEM={last:'',lastKey:'',off:0,k:0,n:0,rot:0};
+const HE14_RX=[['furious',/دفع\s*ہو|بکواس|نکلو|چپ\s*کرو|حد\s*ہوتی|بدتمیز/],
+ ['jealous',/(اسی|اُسی|اس\s*لڑکی|وہ\s*لڑکی|تمہاری\s*\S+)\s*(کے\s*پاس|سے|کو)\s*(ہی\s*)?(جاؤ|بات|پوچھ|بلا|کہو)|کون\s*ہے\s*(یہ|وہ)|(یہ|وہ)\s*(\S+\s+)?کون\s*ہے|کسی\s*اور\s*(لڑکی|کے|کو|سے)|دوسری\s*لڑکی|جل\s*(رہی|گئی|تی)|جلتی|جلن|مجھ\s*سے\s*(زیادہ|اچھی|پیاری)|جیلس/],
+ ['hurt',/دل\s*(دکھ|توڑ|ٹوٹ)|تکلیف\s*(ہوئی|دی)|رونا|رو\s*(رہی|دوں|پڑ)|آنسو|برا\s*لگ|مجھے\s*دکھ|بھول\s*گئے\s*(ہو|مجھے|نا)/],
+ ['naraz',/ناراض|روٹھ|بات\s*(ہی\s*)?نہیں\s*(کرنی|کروں|کرتی|کر\s*رہی)|بات\s*مت\s*کرو|کٹی|نہیں\s*بولتی|نہیں\s*بولوں|رہنے\s*دو|پہلے\s*مناؤ|چھوڑو\s*مجھے|جاؤ\s*(جی|پھر|یہاں|میں)/],
+ ['care',/خیال\s*رکھ|طبیعت|بیمار|تھک|کھانا\s*کھا(یا|ؤ|\s*ل)|آرام\s*کر|نیند|پریشان|فکر/],
+ ['shy',/شرم|توبہ|ہائے\s*(اللہ|اللّہ)|تم\s*بھی\s*نا|جاؤ\s*نا/],
+ ['nakhra',/اچھا\s*جی|بڑے\s*آئے|اتنی\s*آسانی|سوچوں\s*گی|نخر|پہلے\s*(میری|بولو|کہو|تعریف)|ہنہ|ہونہہ|ہمف|میں\s*کیوں|میری\s*مرضی|دیکھوں\s*گی|اتنا\s*آسان/],
+ ['laad',/لاڈ|پلیز|گود|بانہ|گلے\s*لگ|تھوڑی\s*دیر\s*اور|مت\s*جاؤ|مان\s*جاؤ|(سنو|بتاؤ|کرو|آؤ|بولو|رکو|دو)\s*نا(?![\p{L}])|میرے\s*پاس\s*(بیٹھ|رہو|آؤ)/u],
+ ['tease',/ہا\s*ہا|ہاہا|ہی\s*ہی|مذاق|شرارت|چھیڑ|پاگل|بدھو/],['glad',/(?<![\p{L}])واہ|مبارک|زبردست|شاندار|مزہ\s*آ|کمال/u],
+ ['pyaar',/پیار|محب+ت|مُحبت|جانو|(?<![\p{L}])جان(?![\p{L}])|دل\s*سے|یاد\s*آ|تمہار[یے]\s*بغیر|میرے\s*ہو/u]];
+const HE14_WORK=/کھول\s*(دی|رہی)|بھیج\s*(دی|رہی)|لگا\s*(دی|رہی)|ڈاؤن\s*لوڈ|اسکرین|سیکنڈ|منٹ\s*(میں|لگ)|نمبر|فیصد|بیٹری|موسم|خبر|درجہ|بجے|واٹس\s*ایپ|یوٹیوب|ٹک\s*ٹاک|WhatsApp|YouTube|TikTok/i;
+const HE14_GRAVE=/فوت|انتقال|جنازہ|ہسپتال|ہاسپٹل|ایکسیڈنٹ|بیمار|بہت\s*(اداس|پریشان|دکھی)|رونا\s*آ|ڈپریشن|مر\s*گ|طبیعت\s*(خراب|ٹھیک\s*نہیں)/;
+const HE14_PRAISE=/(پیاری|خوبصورت|حسین|کیوٹ|cute|beautiful)\s*(ہو|لگ|آواز)|پیار\s*کرتا|محبت\s*کرتا|love\s*you|آئی\s*لو|میری\s*جان/i;
+const heUr=t=>{let s=elPlain(t);try{if(/[\u0900-\u097F]/.test(s)&&window.hi2ur)s=window.hi2ur(s)}catch(e){}return s.replace(/[\u064B-\u0652]/g,'')};
+function hePP(){try{return typeof ppActive==='function'&&ppActive()}catch(e){return false}}
+function heOn(){try{return !HEM.off&&elMode()==='gf'&&!SAFE.child&&elEmoLevel()>=2}catch(e){return false}}
+/* the feeling for one piece: a key of HE14, or '' */
+function heMood(text){const u=heUr(text);if(!u||elHoly(text))return'';if(Date.now()<PRF.until&&/ghazal|poem/.test(PRF.kind)&&PO13.on&&PO13.p&&Date.now()-PO13.p.t<400000){const b=elBones(u);if(b.length>5&&elBones(PO13.p.L.join(' ')).includes(b.slice(2,Math.min(12,b.length))))return'poem'}
+  let his='';try{his=heUr(HEARD.l.slice(-4).filter(e=>Date.now()-e.t<60000).map(e=>e.x).join(' '))}catch(e){}
+  if(HE14_GRAVE.test(his))return'care';
+  const hit=HE14_RX.find(x=>x[1].test(u)),k=hit?hit[0]:'',pp=hePP();let st=null;try{st=rsMood()}catch(e){}const m=st&&!pp?st.m:'';
+  if(k==='furious')return pp?'naraz':'furious';if(HE14_WORK.test(u)&&!k)return'';
+  if(m==='furious')return k==='hurt'?'hurt':'furious';if(m==='angry')return k&&k!=='pyaar'?k:'naraz';
+  if(m==='jealous')return k==='hurt'||k==='naraz'?k:'jealous';if(m==='hurt')return k==='naraz'||k==='jealous'?k:'hurt';
+  const old=_elFeel14(text);if(/laughs|whispers/.test(old))return'='+old;if(k&&k!=='pyaar')return k;if(/^(sad|reassuring|surprised|worried|excited)$/.test(old))return'='+old;   /* a clear feeling in the line itself goes first */
+  if(HE14_PRAISE.test(his)&&HEM.n%2===0)return'shy';if(k)return k;
+  if(EL.n>1&&HEM.lastKey&&HEM.lastKey!=='poem')return HEM.lastKey;   /* one reply keeps its feeling: a piece without a direction would fall back to neutral */
+  return['laad','nakhra','pyaar','tease'][HEM.rot++%4]}
+function heTag(text){const k=heMood(text);HEM.n++;if(!k)return'';if(k[0]==='='){HEM.last=k.slice(1);HEM.lastKey='';return HEM.last}const L=HE14[k];let t=L[HEM.k++%L.length];if(t===HEM.last&&L.length>1)t=L[HEM.k++%L.length];HEM.last=t;HEM.lastKey=k;return t}
+const _elFeel14=elFeel;
+elFeel=function(t){if(heOn()&&!(typeof VNM!=='undefined'&&VNM.dir))return heTag(t);return _elFeel14.apply(this,arguments)};
+const _elEmo14=elEmoLevel;
+elEmoLevel=function(){const l=_elEmo14.apply(this,arguments);try{if(l===2&&elMode()==='gf'&&+elLoad().emo>=55)return 3}catch(e){}return l};
+const _elSet14=elSettings;
+elSettings=function(model){const o=_elSet14.apply(this,arguments);try{if(elTagOK(model)&&!/v3/i.test(model||'')&&heOn()){const e=Math.max(0,Math.min(100,+elLoad().emo||0))/100,s=/^(jealous|naraz|furious|hurt)$/.test(HEM.lastKey)?.05:0;o.stability=+Math.max(.2,.75-e*.65-s).toFixed(2)}}catch(e){}return o};
+/* a WhatsApp voice message to somebody else is never spoken in the tone she has for him */
+const _vnmMake14=vnmMake;
+vnmMake=async function(){HEM.off++;try{return await _vnmMake14.apply(this,arguments)}finally{HEM.off--}};
+/* he names a girl he goes to / talks with */
+const JEAL_NAME=/(?<![\p{L}])(ثنا|ثناء|سارہ|سارا|عائشہ|مریم|زینب|حنا|ندا|صبا|آمنہ|کرن|رابعہ|سدرہ|علینہ|ارم|صائمہ|نادیہ|شازیہ|ماہی|پریا|پوجا|نیہا|عالیہ|کومل|سونیا|مہوش|اقرا|اقراء|انعم|فائزہ|لائبہ|ماہ\s*نور)\s*(کے\s*(پاس|ساتھ|گھر)|سے\s*(ملنے|ملنا|بات|پیار)|کو\s*(بلا|ملنے|پیار)|اچھی|پیاری|خوبصورت|بہتر)/u;
+const _sx14=sysExtra;
+sysExtra=function(){const t=_sx14.apply(this,arguments);try{if(!elOn()||elMode()!=='gf'||SAFE.child)return t;
+    return t+'\nYOUR VOICE CAN ACT (it plays every feeling that is in your WORDS, so put it there): be a girl full of laad and nakhra. In most answers let ONE feeling be clearly heard, a different one than last time, the one that fits this moment: LAAD (coaxing, clinging, "na" at the end of a wish), NAKHRA (hard to get, first make him say something nice, a proud little "acha ji"), PYAAR (soft, close, in love), '+(hePP()?'':'a pinch of JEALOUSY when another girl, his friends or his phone get more of him than you, ')+'a short SULK when he forgets you or is late (let him win you back quickly). Show it with short sentences, small calls like «ہائے»، «اُف»، «ہنہ»، a question thrown back at him — always in your own fresh words, never the same line twice. Never write the name of a feeling or how it should be said. When he is sad, ill, in a hurry, or wants information or a job done: first that, plainly, nakhra only afterwards in half a sentence.'}catch(e){return t}};
+/* ==== /HEART14 ==== */
 /* ==== UPDATE AWARENESS (2026-12-18): Mayra knows when a new version is out. The updater already checks GitHub (8 s after start,
    every 10 min); this tool reads what it found. Asked "naya update aaya?", she checks and tells the truth, and opens the
    update window (Software Update) on his yes. ==== */
