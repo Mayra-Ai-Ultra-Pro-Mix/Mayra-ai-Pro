@@ -15,7 +15,7 @@ class Beast {
   /* tint multiplies the skin colour */
   constructor(kind, tint, size = 1) {
     const D = BEAST[kind], B = this.B = {}, L = D.names.map(n => (B[n] = new THREE.Bone())); D.par.forEach((p, i) => { const a = D.J[i], q = p < 0 ? [0, 0, 0] : D.J[p]; L[i].position.set(a[0] - q[0], a[1] - q[1], a[2] - q[2]); if (p >= 0) L[p].add(L[i]); });
-    const mat = tint ? BMATS[tint] || (BMATS[tint] = Object.assign(beastMat.clone(), { color: new THREE.Color(tint), onBeforeCompile: furry })) : beastMat; const m = this.root = new THREE.SkinnedMesh(D.g, mat); m.add(L[0]); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(L)); m.scale.setScalar(size); const s = D.g.boundingSphere; m.boundingSphere = new THREE.Sphere(s.center.clone(), s.radius * 1.25); m.castShadow = m.receiveShadow = true; this.kind = kind; this.size = size; this.o = Math.random() * 60; this.ph = 0; this.head = 0; this.look = 0; this.eat = 0;
+    const mat = tint ? BMATS[tint] || (BMATS[tint] = Object.assign(beastMat.clone(), { color: Array.isArray(tint) ? new THREE.Color(...tint) : new THREE.Color(tint), onBeforeCompile: furry })) : beastMat; const m = this.root = new THREE.SkinnedMesh(D.g, mat); m.add(L[0]); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(L)); m.scale.setScalar(size); const s = D.g.boundingSphere; m.boundingSphere = new THREE.Sphere(s.center.clone(), s.radius * 1.25); m.castShadow = m.receiveShadow = true; this.kind = kind; this.size = size; this.o = Math.random() * 60; this.ph = 0; this.head = 0; this.look = 0; this.eat = 0;
   }
   /* sp: metres a second; eat: 0 head up .. 1 head down at the food; look: turn of the head */
   pose(dt, t, sp, eat = 0, look = 0) {
