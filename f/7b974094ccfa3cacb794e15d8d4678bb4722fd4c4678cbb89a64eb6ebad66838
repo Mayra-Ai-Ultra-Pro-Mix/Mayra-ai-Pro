@@ -1,0 +1,28 @@
+/* Animals: buffaloes, goats, dogs. The shapes come from beasts.json (own work); every animal has bones, so it chews, nods, swings its tail and walks. */
+'use strict';
+const BEAST = {}; let beastMat = null;
+async function loadBeasts() {
+  const J = await fetch('beasts.json').then(r => r.json()), un = (s, T) => { const a = atob(s), u = new Uint8Array(a.length); for (let i = 0; i < u.length; i++) u[i] = a.charCodeAt(i); return new T(u.buffer); };
+  beastMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  /* short hair: fine streaks along the body, stronger from close by */
+  beastMat.onBeforeCompile = furry;
+  for (const k in J) { const b = J[k], g = new THREE.BufferGeometry(), p = un(b.p, Int16Array), P = new Float32Array(p.length); for (let i = 0; i < p.length; i++) P[i] = p[i] / 4000; const c = un(b.c, Uint8Array), C = new Float32Array(c.length), q = new THREE.Color(); for (let i = 0; i < c.length; i += 3) { q.setRGB(c[i] / 255, c[i + 1] / 255, c[i + 2] / 255, THREE.SRGBColorSpace); C[i] = q.r; C[i + 1] = q.g; C[i + 2] = q.b; }
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(un(b.nm, Int8Array), 3, true)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(un(b.s, Uint8Array), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(un(b.w, Uint8Array), 4, true)); g.setIndex(new THREE.BufferAttribute(un(b.i, Uint16Array), 1)); g.computeBoundingSphere(); BEAST[k] = { g, J: b.J, par: b.par, names: b.bones }; }
+}
+function furry(s) { s.uniforms.NIGHT = NIGHT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float NIGHT; varying vec3 vF; float h3(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); } float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= .66 + .42 * n3(vF * vec3(85., 38., 20.)) + .26 * n3(vF * vec3(12., 11., 7.));').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(.42, .34, .26) * NIGHT * (1. - smoothstep(.0, .35, diffuseColor.g));'); }
+const BMATS = {};
+class Beast {
+  /* tint multiplies the skin colour */
+  constructor(kind, tint, size = 1) {
+    const D = BEAST[kind], B = this.B = {}, L = D.names.map(n => (B[n] = new THREE.Bone())); D.par.forEach((p, i) => { const a = D.J[i], q = p < 0 ? [0, 0, 0] : D.J[p]; L[i].position.set(a[0] - q[0], a[1] - q[1], a[2] - q[2]); if (p >= 0) L[p].add(L[i]); });
+    const mat = tint ? BMATS[tint] || (BMATS[tint] = Object.assign(beastMat.clone(), { color: new THREE.Color(tint), onBeforeCompile: furry })) : beastMat; const m = this.root = new THREE.SkinnedMesh(D.g, mat); m.add(L[0]); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(L)); m.scale.setScalar(size); const s = D.g.boundingSphere; m.boundingSphere = new THREE.Sphere(s.center.clone(), s.radius * 1.25); m.castShadow = m.receiveShadow = true; this.kind = kind; this.size = size; this.o = Math.random() * 60; this.ph = 0; this.head = 0; this.look = 0; this.eat = 0;
+  }
+  /* sp: metres a second; eat: 0 head up .. 1 head down at the food; look: turn of the head */
+  pose(dt, t, sp, eat = 0, look = 0) {
+    const B = this.B, big = this.kind.startsWith('buffalo'), dog = this.kind.startsWith('dog'); t += this.o; this.eat += (eat - this.eat) * Math.min(1, dt * 1.6); this.look += (look - this.look) * Math.min(1, dt * 2); const step = big ? 1.5 : dog ? .8 : .62; this.ph += dt * sp / step * 6.283 / this.size; const run = Math.min(1, sp / (big ? 1.2 : 1)), a = run * (sp > 2.2 && !big ? .62 : .42), f = this.ph, S = Math.sin, e = this.eat;
+    if (this.kind === 'dog_sleep') { this.root.scale.y = this.size * (1 + .025 * S(t * 1.7)); return; }
+    if (this.kind !== 'buffalo_lie') { [['fl', 'fk', 'L', 0], ['fl', 'fk', 'R', Math.PI], ['hl', 'hk', 'L', Math.PI * 1.5], ['hl', 'hk', 'R', Math.PI * .5]].forEach(([u, k, s, o]) => { const w = S(f + o), up = Math.max(0, Math.cos(f + o)); B[u + s].rotation.x = -w * a; B[k + s].rotation.x = (u === 'fl' ? 1 : -.6) * up * a * 1.5; }); B.body.position.y = B.body.userData.y == null ? (B.body.userData.y = B.body.position.y) : B.body.userData.y + Math.abs(S(f)) * .02 * run - (big ? .04 : .03) * e * (1 - run); B.body.rotation.z = S(f) * .02 * run; }
+    const chew = S(t * (big ? 5.2 : 9)) * (dog ? 0 : S(t * .31) > -.45 ? 1 : 0), low = big ? .78 : 1.05; B.neck.rotation.set(low * e + S(f * 2) * .05 * run + .02 * S(t * .7), this.look * .55, 0); B.head.rotation.set((big ? -.05 : .2) * e + .04 * S(t * .53) + (e > .5 ? .05 * S(t * 2.3) : 0), this.look * .45, .03 * S(t * .41)); B.jaw.rotation.set(.05 + .05 * chew, 0, .03 * chew);
+    [1, -1].forEach((s, i) => { const k = S(t * .9 + i * 2.1), fl = k > .93 ? S(t * 26) * .5 : 0; B[i ? 'earR' : 'earL'].rotation.set(0, s * fl * .6, s * (fl + .06 * S(t * .8 + i))); }); const sw = S(t * .37) > .1 ? 1 : .25; B.tail.rotation.set(dog ? -.1 : 0, dog ? 0 : 0, S(t * (dog ? 9 : 2.1)) * (dog ? .35 : .28) * (dog ? (sw > .5 ? 1 : .1) : sw)); B.tail2.rotation.set(0, 0, S(t * (dog ? 9 : 2.1) - .9) * .3 * sw);
+  }
+}

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ur" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>مکول کلاں</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root{color-scheme:light;--ajrak:#0b4f73;--deep:#062f47;--lime:#fff6e2;--gold:#ffc72e;--red:#d8372c;--green:#0f8a5f;--ink:#23160c}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:#cfe0dc;overscroll-behavior:none}
+body{background:#8fb6d3;font:500 16px/1.6 Vazirmatn,"Noto Naskh Arabic",Tahoma,sans-serif;color:var(--ink);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.big{min-height:58px;padding:8px 28px;border-radius:16px;background:var(--red);color:#fff;font-weight:900;font-size:21px;box-shadow:0 5px 0 #8f1c14}.big:active{transform:translateY(4px);box-shadow:0 1px 0 #8f1c14}
+.alt{min-height:48px;padding:6px 16px;border-radius:14px;background:#e6d5ac;color:var(--deep);font-weight:700}
+.panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#062f4777}
+.card{width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--lime);border-radius:22px;padding:16px 18px 20px;display:grid;gap:12px;box-shadow:0 10px 34px #0005}
+.card h2{margin:0;font:700 26px/1.9 "Noto Nastaliq Urdu",serif;color:var(--ajrak)}.card p{margin:0}
+.btns{display:grid;gap:10px;grid-template-columns:1fr 1fr}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<canvas id="view" aria-label="گاؤں میں گھومنے والی گیم"></canvas>
+<style>
+#title{justify-content:space-between;background:none;padding:max(18px,3cqh) 18px max(20px,3.4cqh);text-align:center}
+h1{margin:0;font:700 clamp(44px,13cqw,72px)/1.75 "Noto Nastaliq Urdu",serif;color:var(--lime);text-shadow:0 3px 0 var(--ajrak),0 6px 18px #062f4799}
+.sub{margin:-6px 0 0;font-weight:700;font-size:16px;color:var(--deep);background:#fff6e2e6;border-radius:12px;padding:4px 16px;display:inline-block}
+.foot{width:min(440px,100%);display:grid;gap:12px}#load{display:grid;gap:8px;color:var(--lime);font-weight:700;background:#062f47d9;border-radius:14px;padding:10px 16px 14px}#load div{height:10px;border-radius:6px;background:#fff3;overflow:hidden}#bar{display:block;height:100%;width:0;background:var(--gold)}
+#warm{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,#0000 58%,#2a120040 100%)}
+.note{margin:0;font-size:13.5px;line-height:1.7;color:var(--lime);background:#062f47d9;border-radius:12px;padding:7px 14px}
+</style>
+<div id="warm" aria-hidden="true"></div>
+<div id="title" class="panel"><div><h1>مکول کلاں</h1><p class="sub">بیچرا روڈ، تونسہ شریف</p></div>
+<button id="updT" class="alt" type="button" hidden>اپڈیٹ</button><div class="foot"><div id="load"><span id="loadT">گاؤں بن رہا ہے</span><div><i id="bar"></i></div></div><button id="go" class="big" type="button" hidden>گاؤں میں چلو</button><p class="note">بڑی سڑکیں اور دکانیں عوامی نقشے کی ترتیب سے ہیں، گلیوں کے موڑ، گھر اور لوگ فرضی ہیں۔ یہ کھیل ہے، اصل میں کسی کو نہ ماریں۔</p></div></div>
+
+<style>
+#hud{position:fixed;inset:0;pointer-events:none}#hud button{pointer-events:auto;touch-action:none}
+#mapB{position:absolute;top:12px;left:12px;width:118px;height:118px;border-radius:50%;padding:0;overflow:hidden;border:4px solid var(--lime);box-shadow:0 3px 10px #0005;background:#e6cf9f}#mini{width:100%;height:100%;display:block}
+#area{position:absolute;top:134px;left:12px;width:118px;text-align:center;font-weight:900;font-size:13px;color:#fff;text-shadow:0 1px 4px #000c}
+.info{position:absolute;top:12px;right:12px;display:grid;gap:6px;justify-items:start;width:min(170px,44cqw)}
+.cash{background:#062f47e0;color:var(--gold);font-weight:900;font-size:20px;border-radius:12px;padding:2px 14px;white-space:nowrap}.cash small{font-size:13px;color:var(--lime);font-weight:700}
+.meter{width:100%;height:13px;border-radius:7px;background:#062f47b8;padding:2.500px;overflow:hidden}.meter i{display:block;height:100%;border-radius:5px;background:var(--red);transition:width .2s}.meter.s{height:9px}.meter.s i{background:#49b6e8}
+#stars{display:flex;gap:4px}#stars i{width:25px;height:25px;background:var(--gold);clip-path:polygon(50% 0,63% 34%,100% 36%,71% 59%,81% 95%,50% 74%,19% 95%,29% 59%,0 36%,37% 34%)}#stars i.off{background:#062f4777}#stars.hidey i{animation:bl .5s infinite alternate}@keyframes bl{to{opacity:.35}}
+#plus{position:absolute;top:112px;right:16px;font-weight:900;font-size:20px;color:var(--gold);text-shadow:0 1px 4px #000a;opacity:0}#plus.on{animation:pl 1.3s}@keyframes pl{0%{opacity:1;transform:translateY(12px)}70%{opacity:1}100%{opacity:0;transform:translateY(-12px)}}
+#holdB{position:absolute;top:12px;left:138px;width:44px;height:44px;border-radius:12px;background:#062f47d0;display:grid;place-items:center}#holdB::before{content:"";width:16px;height:18px;border-inline:5px solid var(--lime)}
+#job{position:absolute;top:166px;inset-inline:0;margin:auto;width:max-content;max-width:min(330px,92cqw);background:var(--lime);border-radius:14px;padding:5px 16px;text-align:center;box-shadow:0 4px 14px #0003;font-weight:700}#job div{display:flex;gap:16px;justify-content:center;color:var(--green);font-weight:900}#job.late div{color:var(--red)}
+#stick{position:absolute;left:26px;bottom:44px;width:124px;height:124px;border-radius:50%;background:radial-gradient(circle,#062f4722 40%,#062f478a);border:2px solid #ffffff73;box-shadow:0 4px 14px #0005;display:grid;place-items:center}#stick.on{margin:-62px 0 0 -62px}#stick i{width:58px;height:58px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#fff,#d9d2c0 70%,#a79f8a);box-shadow:0 4px 10px #0008}
+.act{position:absolute;border-radius:50%;padding:0;color:#fff;background:radial-gradient(circle at 35% 25%,#2c7ca8,#0b4463 62%,#062b40);border:2px solid #ffffff59!important;box-shadow:0 5px 14px #0007,inset 0 2px 3px #ffffff40;display:grid;place-items:center;align-content:center;gap:0;opacity:.93;transition:transform .08s}.act svg{width:52%;fill:none;stroke:currentColor;stroke-width:2.200;stroke-linecap:round;stroke-linejoin:round}.act span{font-weight:900;font-size:13px;line-height:1.25;text-shadow:0 1px 2px #000a}.act.dn{transform:scale(.92);filter:brightness(1.35)}
+#bPunch{right:18px;bottom:40px;width:96px;height:96px;background:radial-gradient(circle at 35% 25%,#f0604f,#b3221a 60%,#741009)}#bRun{right:26px;bottom:148px;width:76px;height:76px;background:radial-gradient(circle at 35% 25%,#ffd257,#d98f08 60%,#9a5f00)}#bJump{right:124px;bottom:28px;width:74px;height:74px}
+#bAct{position:absolute;right:112px;bottom:122px;min-width:104px;min-height:56px;border-radius:28px;background:linear-gradient(#25c08a,#0c7a53);color:#fff;font-weight:900;font-size:18px;padding:4px 20px;border:2px solid #ffffff80;box-shadow:0 5px 14px #0007}#bAct.dn{transform:scale(.95)}
+#toast{position:fixed;inset-inline:0;top:33%;margin:auto;width:max-content;max-width:88cqw;padding:6px 20px;border-radius:16px;background:var(--ajrak);color:#fff;font-weight:900;font-size:19px;text-align:center;opacity:0;transform:translateY(12px);transition:.25s;pointer-events:none}#toast.on{opacity:1;transform:none}#toast.good{background:var(--green)}#toast.bad{background:var(--red)}
+#big{position:fixed;inset-inline:0;top:24%;text-align:center;opacity:0;transform:scale(.85);transition:.3s;pointer-events:none;padding:0 14px}#big.on{opacity:1;transform:none}#bigA{font:700 46px/1.8 "Noto Nastaliq Urdu",serif;color:var(--gold);text-shadow:0 3px 0 #5a2b00,0 5px 16px #000a}#bigB{display:inline-block;background:var(--lime);border-radius:14px;padding:4px 18px;font-weight:900}
+#help{position:absolute;inset-inline:0;bottom:250px;margin:auto;width:min(340px,92cqw);background:#062f47e0;color:var(--lime);border-radius:16px;padding:9px 16px;font-size:14.500px;font-weight:700;text-align:center}
+#says{display:none}
+#flash{position:fixed;inset:0;box-shadow:inset 0 0 90px 30px var(--red);opacity:0;pointer-events:none;transition:opacity .2s}#flash.on{opacity:.9}
+
+@media(hover:hover) and (pointer:fine){#stick{display:none}}
+</style>
+<div id="hud" hidden>
+  <button id="mapB" type="button" aria-label="پورا نقشہ"><canvas id="mini" width="220" height="220"></canvas></button><span id="area"></span>
+  <button id="holdB" type="button" aria-label="روکو"></button>
+  <div class="info"><span class="cash"><span id="cash">0</span> <small>روپے</small></span><div class="meter"><i id="hp"></i></div><div class="meter s"><i id="st"></i></div><div id="stars" hidden><i></i><i></i><i></i></div></div><span id="plus"></span>
+  <div id="job" hidden><span id="jT"></span><div><span id="jD"></span><span><span id="jS"></span> سیکنڈ</span></div></div>
+  <div id="help" hidden>بائیں انگلی سے چلو۔ دائیں طرف انگلی پھیرو تو کیمرہ پورا گھومے گا، دو انگلیوں سے پاس یا دور۔ گھروں کے دروازے کھلتے ہیں۔</div>
+  <div id="stick"><i></i></div><div id="steer"><div id="bL" class="act"><svg viewBox="0 0 32 32"><path d="M20 6L10 16l10 10" stroke-width="4.500"/></svg></div><div id="bR" class="act"><svg viewBox="0 0 32 32"><path d="M12 6l10 10-10 10" stroke-width="4.500"/></svg></div></div><button id="bGas" class="act" type="button"><svg viewBox="0 0 32 32"><path d="M16 26V7M8 14l8-8 8 8" stroke-width="4"/></svg><span>ریس</span></button><button id="bRev" class="act" type="button"><svg viewBox="0 0 32 32"><path d="M16 6v19M8 18l8 8 8-8" stroke-width="4"/></svg><span>پیچھے</span></button><button id="bAct" type="button" hidden></button><button id="bAct2" type="button" hidden></button><button id="bRun" class="act" type="button" aria-label="تیز دوڑ"><svg viewBox="0 0 32 32"><circle cx="20" cy="6" r="2.800" fill="currentColor"/><path d="M12 12l6-2 3 5 5 1M18 10l-4 8 5 3 0 6M14 18l-3 5H5"/><path d="M3 11h5M2 15.500h4"/></svg><span>تیز</span></button><button id="bPunch" class="act" type="button" data-k="punch"></button><button id="bJump" class="act" type="button"></button>
+</div>
+<style>
+#bAct{right:110px;bottom:180px;max-width:190px;line-height:1.35}#bAct2{position:absolute;right:110px;bottom:246px;min-width:104px;max-width:200px;min-height:48px;border-radius:24px;background:linear-gradient(#2c7ca8,#0b4463);color:#fff;font-weight:900;font-size:16px;line-height:1.35;padding:4px 18px;border:2px solid #ffffff80;box-shadow:0 5px 14px #0006}#bAct2.dn{transform:scale(.95)}#help{bottom:310px}
+
+#hud{z-index:2}#toast,#big,#chat,#work,.panel,#flash{z-index:3}#bubs{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden}.bub{position:absolute;left:0;top:0;width:max-content;max-width:min(168px,46cqw);background:#fffaf0e6;color:var(--ink);font-weight:700;font-size:12.500px;line-height:1.5;border-radius:11px;padding:2px 9px;box-shadow:0 3px 10px #0005;text-align:center}.bub::after{content:"";position:absolute;bottom:-7px;left:50%;margin-left:-7px;border:7px solid #0000;border-bottom:0;border-top-color:#fffaf0}.bub.me{background:#dff3e4}.bub.me::after{border-top-color:#dff3e4}
+/* talking: a small strip between the thumbs. The world stays in sight, and it steps back while he walks */
+#chat{position:fixed;inset-inline:0;bottom:12px;margin:auto;width:min(330px,calc(100% - 24px));background:#062f47d6;color:var(--lime);border-radius:14px;padding:6px 8px 8px;display:grid;gap:5px;max-height:44cqh;overflow:auto;transition:opacity .2s}#chat.away{opacity:.35}#cN{font-weight:900;color:var(--gold);font-size:12px;line-height:1.4;padding-inline:4px 34px}#cT{margin:0;font-weight:700;font-size:13.500px;line-height:1.5;padding-inline:4px}#cB{display:grid;gap:5px;grid-template-columns:1fr 1fr}.opt{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:38px;text-align:start;background:#fff6e2;color:var(--ink);border-radius:9px;padding:2px 9px;font-weight:700;font-size:12.500px;line-height:1.4}.opt:active{background:#dff3e4}.opt b{flex:none;background:var(--green);color:#fff;border-radius:7px;padding:0 6px;font-size:11.500px;white-space:nowrap}.opt:disabled{opacity:.5}.opt.bye{position:absolute;top:0;left:0;width:44px;height:36px;min-height:0;padding:0;font-size:0;background:none;justify-content:center;color:var(--lime)}.opt.bye::before{content:"";width:13px;height:13px;background:linear-gradient(45deg,#0000 43%,currentColor 43% 57%,#0000 57%),linear-gradient(-45deg,#0000 43%,currentColor 43% 57%,#0000 57%)}
+#work{position:fixed;inset-inline:0;top:168px;margin:auto;width:min(270px,76cqw);background:#062f47e0;color:var(--lime);border-radius:14px;padding:6px 14px 10px;font-weight:900;text-align:center;pointer-events:none}#work div{height:9px;border-radius:5px;background:#fff3;overflow:hidden}#wB{display:block;height:100%;width:0;background:var(--gold)}
+#nB{display:grid;gap:8px;background:#fff;border-radius:14px;padding:10px 12px}#nB p{font-weight:900;color:var(--green)}#nB input{font:inherit;min-height:46px;border:2px solid #d8c79c;border-radius:12px;padding:4px 10px;width:100%}
+</style>
+<style>
+#app{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden;transform-origin:0 0;container-type:size}
+/* lying down: thumbs in the two lower corners, the middle stays free */
+.low #mapB{width:104px;height:104px;top:10px;left:14px}.low #area{top:116px;left:14px;width:104px}.low #holdB{left:128px;top:10px;width:48px;height:48px}.low .info{top:10px;right:14px}
+.low #stick{left:44px;bottom:26px;width:142px;height:142px}.low #stick.on{margin:-71px 0 0 -71px}.low #stick i{width:66px;height:66px}
+.low #bPunch{right:24px;bottom:22px;width:112px;height:112px}.low #bRun{right:34px;bottom:146px;width:88px;height:88px}.low #bJump{right:148px;bottom:20px;width:88px;height:88px}.low .act span{font-size:14.500px}
+.low #bAct{right:134px;bottom:126px;min-height:58px;max-width:230px;font-size:19px}.low #bAct2{right:134px;bottom:194px;min-height:52px;max-width:230px;font-size:17px}
+.low #job{top:10px;max-width:min(330px,44cqw)}.low #work{top:78px}.low #toast{top:25%}.low #big{top:16%}.low #help{bottom:14px;width:min(400px,40cqw);left:0;right:0}
+.low #chat{left:212px;right:266px;width:auto;max-width:380px;bottom:8px;max-height:50cqh}
+.low .card{width:min(620px,calc(100% - 28px));gap:9px;padding:12px 18px 14px}.low .card h2{font-size:22px;line-height:1.7}.low #sL{grid-template-columns:1fr 1fr}.low #map .card{width:calc(100% - 20px)}.low #mapS{height:calc(100cqh - 128px)}.low .big{min-height:52px}
+.low #title{padding:8px 18px 12px}.low h1{font-size:54px;line-height:1.6}.low .foot{gap:8px;width:min(620px,100%)}.low .note{font-size:12.500px;padding:5px 12px}
+/* driving: arrows under the left thumb, throttle and brake under the right */
+#sens{grid-column:1/-1}#updT{position:absolute;top:14px;right:14px;z-index:3}#updT[hidden],#updH[hidden],#uR[hidden]{display:none}#updT.new{background:#ffc72e;color:#2a1500}#upd{z-index:60}#uN{margin:0 0 10px;padding-inline-start:22px;text-align:start;line-height:1.9}#uP{height:12px;border-radius:8px;background:#0003;overflow:hidden;margin:0 0 12px;direction:ltr}#uB{display:block;height:100%;width:0;background:#1a9c5b}#upd button:disabled{opacity:.5}#steer,#bGas,#bRev{display:none}.drive #stick,.drive #help{display:none!important}
+.drive #steer{display:block;position:absolute;left:0;bottom:0;width:212px;height:150px;pointer-events:auto;touch-action:none}#steer .act{position:absolute;bottom:40px;width:88px;height:88px;pointer-events:none}#bL{left:14px}#bR{right:12px}
+.drive #bGas{display:grid;right:16px;bottom:40px;width:96px;height:96px;background:radial-gradient(circle at 35% 25%,#45cf8d,#12824f 60%,#07502e)}.drive #bPunch{right:122px;bottom:30px;width:74px;height:74px}.drive #bJump{right:30px;bottom:148px;width:64px;height:64px}.drive #bAct{bottom:192px}.drive #bRev{display:grid;right:124px;bottom:116px;width:66px;height:66px;background:radial-gradient(circle at 35% 25%,#ffd257,#d98f08 60%,#9a5f00)}
+.low.drive #steer{width:310px;height:190px}.low #steer .act{bottom:24px;width:124px;height:124px}.low #bL{left:22px}.low #bR{right:14px}
+.low.drive #bGas{right:22px;bottom:22px;width:124px;height:124px}.low.drive #bPunch{right:160px;bottom:20px;width:100px;height:100px}.low.drive #bJump{right:46px;bottom:158px;width:76px;height:76px}.low.drive #bAct{right:150px;bottom:134px}.low.drive #bRev{right:274px;bottom:20px;width:88px;height:88px}@container (max-width:700px){.low.drive #bRev{right:168px;bottom:126px;width:80px;height:80px}.low.drive #bAct{right:134px;bottom:212px}}
+</style>
+<div id="bubs"></div><div id="work" hidden><span id="wT"></span><div><i id="wB"></i></div></div>
+<div id="chat" hidden><span id="cN"></span><p id="cT"></p><div id="cB"></div></div>
+<div id="flash"></div><div id="toast" role="status"></div><div id="big"><div id="bigA"></div><div id="bigB"></div></div>
+
+<style>
+#talk{justify-content:flex-end;padding-bottom:max(14px,3cqh);background:none}#tS{font-size:18px}#tP{font-weight:900;color:var(--green)}
+#sL{display:grid;gap:9px}.item{display:grid;grid-template-columns:1fr auto;gap:0 10px;text-align:start;background:#fff;border-radius:14px;padding:9px 14px;align-items:center}.item b{font-weight:900}.item small{grid-row:2;font-size:14px;color:#6b5537}.item span{grid-row:1/3;grid-column:2;background:var(--green);color:#fff;font-weight:900;border-radius:10px;padding:4px 12px;font-size:15px}.item:disabled{opacity:.55}
+#map .card{width:min(680px,calc(100% - 16px));padding:10px}#mapS{overflow:auto;height:min(62cqh,620px);border-radius:14px;direction:ltr;touch-action:pan-x pan-y}#full{width:1080px;max-width:none;display:block}#eBox{display:grid;gap:8px;background:#fff;border-radius:14px;padding:10px 12px}#eBox[hidden]{display:none}#eH{font-weight:900;color:var(--green)}.erow{display:grid;grid-template-columns:1fr auto;gap:8px}.erow input,.erow select{font:inherit;min-height:46px;border:2px solid #d8c79c;border-radius:12px;padding:4px 10px;background:#fff;color:var(--ink);width:100%}.erow button{grid-column:1/-1}.alt.go{background:var(--green);color:#fff}#mapS{height:min(50cqh,560px)}.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;font-weight:700;justify-content:center}.key i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-inline-end:5px;vertical-align:-1px}
+</style>
+<div id="talk" class="panel" hidden><div class="card"><h2 id="tN"></h2><p id="tS"></p><p id="tP"></p><div class="btns"><button id="tY" class="big" type="button">کر دوں گا</button><button id="tX" class="alt" type="button">ابھی نہیں</button></div></div></div>
+<div id="shop" class="panel" hidden><div class="card"><h2 id="sT"></h2><p id="sQ" style="font-weight:700"></p><p>آپ کے پاس <b id="sM">0</b> روپے ہیں</p><div id="sL"></div><button id="shopX" class="alt" type="button">باہر چلو</button></div></div>
+<div id="map" class="panel" hidden><div class="card"><div id="mapS"><canvas id="full" width="1320" height="1320"></canvas></div><div class="key"><span><i style="background:#c81e3a"></i>آپ اور دکانیں</span><span><i style="background:#d98a1a"></i>جگہ اندازے سے ؟</span><span><i style="background:#f2a900"></i>کام</span><span><i style="background:#12b886"></i>منزل</span><span><i style="background:#7a2bbf"></i>موٹر سائیکل</span></div><div id="eBox" hidden><p id="eH"></p><div class="erow"><input id="eT" type="text" maxlength="600" placeholder="نئی دکان کا نام" aria-label="نئی دکان کا نام"><select id="eK" aria-label="دکان کی قسم"></select><button id="eN" class="alt" type="button">نقشے پر رکھو</button></div><div class="btns"><button id="eGo" class="alt go" type="button" hidden>گاؤں دوبارہ بناؤ</button><button id="eC" class="alt" type="button">کاپی کرو</button></div></div><div class="btns"><button id="eB" class="alt" type="button">دکانوں کی جگہ ٹھیک کرو</button><button id="mapX" class="alt" type="button">واپس کھیل میں</button></div></div></div>
+<div id="hold" class="panel" hidden><div class="card"><h2>رکے ہوئے ہو</h2><button id="res" class="big" type="button">کھیل جاری رکھو</button><button id="updH" class="alt" type="button" hidden>گیم کی اپڈیٹ</button><div class="btns"><button id="snd" class="alt" type="button"></button><button id="qual" class="alt" type="button"></button><button id="sens" class="alt" type="button"></button></div><div class="btns"><button id="tod" class="alt" type="button"></button><button id="lay" class="alt" type="button"></button></div><div id="nB" hidden><p id="nQ"></p><input id="nI" type="text" maxlength="600" placeholder="اس دکان کا اصلی نام لکھیں یا بولیں" aria-label="دکان کا اصلی نام"><button id="nS" class="alt go" type="button">بورڈ پر یہ نام لگا دو</button></div><button id="nC" class="alt" type="button" hidden>سارے نام کاپی کرو (مجھے بھیجنے کے لیے)</button><button id="drop" class="alt" type="button">موجودہ کام چھوڑ دو</button></div></div>
+<div id="upd" class="panel" hidden><div class="card"><h2>گیم کی اپڈیٹ</h2><p id="uV"></p><p id="uS"></p><ul id="uN" hidden></ul><div id="uP" hidden><i id="uB"></i></div><button id="uG" class="big" type="button">دیکھو</button><div class="btns"><button id="uX" class="alt" type="button">بند کرو</button><button id="uR" class="alt" type="button" hidden>پچھلا ورژن واپس لاؤ</button></div></div></div><div id="out" class="panel" hidden><div class="card"><h2 id="oT"></h2><p id="oS"></p><button id="oB" class="big" type="button">دوبارہ اٹھو</button></div></div>
+
+</div>
+
+<script src="update.js"></script><script src="lib/three.min.js"></script>
+<script src="core.js"></script>
+<script src="wear.js"></script><script src="beast.js"></script><script src="strokes.js"></script><script src="motor.js"></script><script src="grip.js"></script><script src="siren.js"></script>
+<script src="build.js"></script>
+<script src="rooms.js"></script>
+<script src="talk.js"></script>
+<script src="farm.js"></script><script src="map.js"></script>
+<script src="play.js"></script>
+</body>
+</html>

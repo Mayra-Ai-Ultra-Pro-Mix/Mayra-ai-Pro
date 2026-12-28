@@ -1,0 +1,56 @@
+/* Engine sound of the vehicle he drives. One recording is made by calculation: a row of exhaust strokes, each a little different.
+   It is played faster or slower with the revs, and goes through fixed pipe tones, so the pipe keeps its voice while the revs climb.
+   gears: speed (m/s) at which each gear is at full revs. cyl: strokes come cyl times per two turns. */
+'use strict';
+const MOTOR = {
+  bike: { cyl: 1, idle: 1350, max: 8200, gears: [6.6, 11, 16, 25], up: .8, low: 170, pipe: [[240, 2.2, 7], [520, 2, 11], [980, 1.8, 10], [2100, 1.4, 7]], open: 1.25, vol: .5, rough: .16 },
+  rick: { cyl: 1, idle: 1250, max: 6200, gears: [5, 9, 15], up: .82, low: 190, pipe: [[320, 2.6, 9], [720, 2.8, 13], [1500, 2, 9]], open: 1, vol: .46, rough: .22 },
+  tractor: { cyl: 3, idle: 700, max: 2100, gears: [4.2, 11], up: .9, low: 48, pipe: [[92, 1.4, 7], [205, 1.8, 6], [420, 1.6, 4]], open: 1.25, vol: .56, rough: .14, real: [18, 28, 43] },
+  police: { cyl: 4, idle: 820, max: 4300, gears: [6, 11, 17, 26], up: .72, low: 110, pipe: [[190, 1.8, 6], [430, 1.8, 7], [900, 1.6, 4]], open: .6, vol: .32, rough: .06 }
+}; MOTOR.amb = MOTOR.police; MOTOR.tract = MOTOR.tractor;
+class Motor {
+  constructor(ac, out) { this.ac = ac; this.out = out; this.N = null; this.kind = ''; this.rpm = 0; this.gear = 0; this.cut = 0; this.load = 0; this.wake = 0; this.still = 0; }
+  /* 32 strokes at 20 a second, joined end to end without a seam */
+  static strokes(ac, K) {
+    const SR = ac.sampleRate, n = 32, L = Math.round(SR * n / 20), b = ac.createBuffer(1, L, SR), d = b.getChannelData(0), P = SR / 20; let s = 9176; const R = () => (s = (s * 16807) % 2147483647) / 2147483647 * 2 - 1;
+    for (let k = 0; k < n; k++) { const at = k * P + R() * P * K.rough * .1, A = 1 + R() * K.rough, S = SR / 1000; let lp = 0; for (let i = 0; i < P * 1.6; i++) { const ms = i / S, up = Math.min(1, ms / .9), body = up * (Math.exp(-ms / 4.2) - .55 * Math.exp(-ms / 11)) * 1.5; lp += (R() - lp) * .5; const air = up * Math.exp(-ms / 5.5) * lp * .75, tick = ms > 21 && ms < 24 ? Math.exp(-(ms - 21) / .5) * R() * .1 : 0; d[((Math.round(at) + i) % L + L) % L] += A * (body + air) + tick; } }
+    let m = 0, p = 0; for (const v of d) m += v; m /= L; for (let i = 0; i < L; i++) { d[i] -= m; p = Math.max(p, Math.abs(d[i])); } for (let i = 0; i < L; i++) d[i] *= .9 / p; return b;
+  }
+  /* the tractor: strokes cut from a real engine, over the deep push of a big slow diesel. rate: strokes a second */
+  static diesel(ac, K, rate) {
+    if (!Motor.real) { const s = atob(STROKES.d), n = s.length / 2, f = new Float32Array(n); for (let i = 0; i < n; i++) { const v = s.charCodeAt(i * 2) | s.charCodeAt(i * 2 + 1) << 8; f[i] = (v > 32767 ? v - 65536 : v) / 32768; } Motor.real = f; }
+    const SR = ac.sampleRate, n = 48, P = SR / rate, L = Math.round(P * n), b = ac.createBuffer(1, L, SR), d = b.getChannelData(0), Z = STROKES.len, q = STROKES.sr / SR, one = Math.floor(Z / q), cyl = [1, .8, .92]; let s = 4177; const R = () => (s = (s * 16807) % 2147483647) / 2147483647 * 2 - 1;
+    for (let k = 0; k < n; k++) { const at = Math.round(k * P + (R() * K.rough * .12 + [0, .035, -.02][k % 3]) * P), A = cyl[k % 3] * (1 + R() * K.rough), o = (k * 7 % STROKES.n) * Z, S = SR / 1000; for (let i = 0; i < one; i++) { const t = i * q, j = Math.floor(t), f = t - j; d[((at + i) % L + L) % L] += A * .46 * (Motor.real[o + j] * (1 - f) + (j + 1 < Z ? Motor.real[o + j + 1] : 0) * f); } for (let i = 0; i < P * 1.9; i++) { const ms = i / S - 3, up = ms < 0 ? 0 : Math.min(1, ms / 1.8); d[((at + i) % L + L) % L] += A * up * (Math.exp(-ms / 7.5) - .52 * Math.exp(-ms / 19)) * 1.15; } }
+    let m = 0, p = 0; for (const v of d) m += v; m /= L; for (let i = 0; i < L; i++) { d[i] -= m; p = Math.max(p, Math.abs(d[i])); } for (let i = 0; i < L; i++) d[i] *= .9 / p; return b;
+  }
+  start(kind) {
+    const A = this.ac, K = this.K = MOTOR[kind] || MOTOR.bike, s = A.createBufferSource(), warm = A.createWaveShaper(), lp = A.createBiquadFilter(), hp = A.createBiquadFilter(), g = A.createGain(), c = new Float32Array(257); this.kind = kind; for (let i = 0; i < 257; i++) c[i] = Math.tanh((i - 128) / 128 * 1.7) / Math.tanh(1.7);
+    Motor.bank = Motor.bank || {}; const set = K.real || [20], S = set.map((rate, i) => { const e = i ? A.createBufferSource() : s, a = A.createGain(), id = K.real ? 'd' + rate : kind; e.buffer = Motor.bank[id] || (Motor.bank[id] = K.real ? Motor.diesel(A, K, rate) : Motor.strokes(A, K)); e.loop = true; a.gain.value = i ? 0 : 1; e.connect(a); a.connect(hp); return { e, a, rate }; }); warm.curve = c; hp.type = 'highpass'; hp.frequency.value = K.low; lp.type = 'lowpass'; lp.Q.value = .5; lp.frequency.value = 500; g.gain.value = 0; let at = hp; K.pipe.forEach(([f, q, db]) => { const b = A.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = f; b.Q.value = q; b.gain.value = db; at.connect(b); at = b; }); const pre = A.createGain(); pre.gain.value = .5; at.connect(pre); pre.connect(warm); warm.connect(lp); lp.connect(g); g.connect(this.out); S.forEach(q => q.e.start()); this.N = { S, lp, g }; this.rpm = K.idle * .35; this.gear = 0; this.cut = 0; this.load = 0; this.wake = .55;
+  }
+  stop() { const N = this.N, t = this.ac.currentTime; if (!N) return; this.N = null; N.g.gain.cancelScheduledValues(t); N.g.gain.setTargetAtTime(0, t, .09); N.S.forEach(q => q.e.stop(t + .6)); N.S[0].e.onended = () => N.g.disconnect(); }
+  /* v = speed, gas = 0..1 */
+  update(dt, kind, v, gas, t = this.ac.currentTime) {
+    if (!this.N || this.kind !== kind) { this.stop(); this.start(kind); } const K = this.K, N = this.N; v = Math.abs(v); if (this.wake > 0) { this.wake -= dt; if (this.wake > .15) gas = Math.max(gas, .45); }
+    const at = i => v / K.gears[i], top = K.gears.length - 1; if (this.cut > 0) this.cut -= dt; else if (this.gear < top && at(this.gear) > K.up * (.72 + .28 * gas)) { this.gear++; this.cut = .17; } else if (this.gear > 0 && at(this.gear - 1) < K.up * .56) { this.gear--; this.cut = .09; }
+    const slip = this.gear === 0 ? K.idle + gas * (K.max - K.idle) * .34 : K.idle, want = Math.min(K.max, Math.max(slip, at(this.gear) * K.max)); this.rpm += (want - this.rpm) * Math.min(1, dt * (want > this.rpm ? 9 : 6)); const L = this.cut > 0 ? .1 : gas; this.load += (L - this.load) * Math.min(1, dt * (L > this.load ? 14 : 7));
+    /* an idling engine never runs quite even */
+    const n = this.rpm / K.max, hunt = 1 + (1 - Math.min(1, n * 3)) * .03 * Math.sin(t * 5.1) * Math.sin(t * 1.7), fire = this.rpm / 120 * K.cyl; this.fire = fire; N.S.forEach(({ e, a, rate }, i) => { e.playbackRate.setTargetAtTime(fire / rate * hunt, t, .025); if (N.S.length > 1) { /* the recording nearest to the revs is the loudest, so the engine keeps its own voice */ const x = Math.log(fire / rate), lo = i ? Math.log(N.S[i - 1].rate / rate) : -9, hi = i + 1 < N.S.length ? Math.log(N.S[i + 1].rate / rate) : 9, w = Math.max(0, x < 0 ? 1 - x / lo : 1 - x / hi); a.gain.setTargetAtTime(Math.sin(w * Math.PI / 2), t, .06); } }); N.lp.frequency.setTargetAtTime(K.open * (520 + 1500 * n + this.load * (900 + 3600 * n)), t, .04); N.g.gain.setTargetAtTime(K.vol * (.42 + .22 * n + .36 * this.load), t, .05);
+  }
+}
+
+/* Horns. The tone has the overtones of a real electric horn; the plate is slow for a moment, then it sounds as long as it is pressed, and the houses give a little of it back */
+const HORNS = {
+  bike: { f: [436], res: [2900, 3, 9], low: 330, vol: .26 }, rick: { f: [352], res: [2300, 2.5, 8], low: 260, vol: .28, wob: 1 },
+  tractor: { f: [296, 370], res: [1500, 1.5, 6], low: 180, vol: .2 }, police: { f: [404, 508], res: [2200, 1.5, 5], low: 230, vol: .17 }
+}; HORNS.tract = HORNS.tractor; HORNS.amb = HORNS.police;
+class Horn {
+  constructor(ac, out, kind, vol = 1) {
+    const K = HORNS[kind] || HORNS.bike, t = ac.currentTime, g = this.g = ac.createGain(), hp = ac.createBiquadFilter(), pk = ac.createBiquadFilter(), lp = ac.createBiquadFilter(), d = ac.createDelay(.4), d2 = ac.createDelay(.4), w = ac.createGain(), w2 = ac.createGain(), el = ac.createBiquadFilter(), end = this.end = ac.createGain(); this.ac = ac; this.t0 = t;
+    if (!Horn.wave || Horn.ac !== ac) { Horn.ac = ac; const n = HORN_TONE.length + 1, re = new Float32Array(n), im = new Float32Array(n); HORN_TONE.forEach((v, i) => { const a = i * i * .7; re[i + 1] = v * Math.cos(a); im[i + 1] = v * Math.sin(a); }); Horn.wave = ac.createPeriodicWave(re, im); }
+    hp.type = 'highpass'; hp.frequency.value = K.low; pk.type = 'peaking'; pk.frequency.value = K.res[0]; pk.Q.value = K.res[1]; pk.gain.value = K.res[2]; lp.type = 'lowpass'; lp.frequency.value = 6500;
+    this.o = K.f.map((f, i) => { const o = ac.createOscillator(); o.setPeriodicWave(Horn.wave); o.frequency.setValueAtTime(f * .9, t); o.frequency.exponentialRampToValueAtTime(f, t + .035 + i * .012); if (K.wob) { const l = ac.createOscillator(), a = ac.createGain(); l.frequency.value = 27; a.gain.value = 5; l.connect(a); a.connect(o.frequency); l.start(t); (this.l = this.l || []).push(l); } o.connect(hp); o.start(t); return o; });
+    hp.connect(pk); pk.connect(lp); lp.connect(g); const V = this.V = K.vol * vol; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(V * 1.12, t + .018); g.gain.exponentialRampToValueAtTime(V, t + .09); g.connect(end); d.delayTime.value = .083; d2.delayTime.value = .171; w.gain.value = .16; w2.gain.value = .09; el.type = 'lowpass'; el.frequency.value = 1900; g.connect(el); el.connect(d); el.connect(d2); d.connect(w); d2.connect(w2); w.connect(end); w2.connect(end); end.connect(out);
+  }
+  /* never shorter than a real press */
+  stop(len = .17) { if (this.done) return; this.done = 1; const t = Math.max(this.ac.currentTime, this.t0 + len), g = this.g.gain; g.setValueAtTime(this.V, t); g.setTargetAtTime(0, t, .018); const all = [...this.o, ...(this.l || [])]; all.forEach(o => o.stop(t + .15)); this.o[0].onended = () => setTimeout(() => this.end.disconnect(), 400); }
+}

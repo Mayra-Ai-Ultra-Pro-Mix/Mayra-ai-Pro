@@ -1,0 +1,57 @@
+/* Hands that really hold what they drive with, and feet on the pedals.
+   The movement clip only sits him down; here the arms are bent so that the palms close on the bar or the steering wheel. */
+'use strict';
+const Grip = (() => {
+  const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion(), S = V(), E = V(), D = V(), T = V(), a = V(), b = V(), p = V(), W = V(), W2 = V(), qp = Qn(), qu = Qn(), ql = Qn(), qd = Qn(), qh = Qn(), qi = Qn(), M = new THREE.Matrix4(), chain = [];
+  /* where a bone is and how it is turned, in the frame of the whole body */
+  function at(R, i, P, Q) { chain.length = 0; for (let k = i; k >= 0; k = ANIM.parent[k]) chain.push(k); P.set(0, 0, 0); Q.identity(); for (let k = chain.length - 1; k >= 0; k--) { const B = R.B[chain[k]]; P.add(a.copy(B.position).applyQuaternion(Q)); Q.multiply(B.quaternion); } }
+  /* turn a bone by d, given in the frame of the body */
+  function turn(R, i, d) { const o = ANIM.parent[i]; if (o < 0) qp.identity(); else at(R, o, W, qp); const B = R.B[i]; B.quaternion.premultiply(qp).premultiply(d).premultiply(qi.copy(qp).invert()); }
+  /* two bones to a target, the elbow or knee bending towards 'pole' */
+  function limb(R, u, l, e, to, pole) {
+    at(R, u, S, qu); const la = R.B[l].position.length(), lb = R.B[e].position.length(); D.copy(to).sub(S); const far = D.length(), d = Math.min((la + lb) * .998, Math.max(Math.abs(la - lb) + .02, far)); D.normalize(); const c = (la * la + d * d - lb * lb) / (2 * la * d), s = Math.sqrt(Math.max(0, 1 - c * c)); p.copy(pole).addScaledVector(D, -pole.dot(D)).normalize(); E.copy(D).multiplyScalar(c * la).addScaledVector(p, s * la);
+    b.copy(R.B[l].position).applyQuaternion(qu).normalize(); W2.copy(S).addScaledVector(D, d); turn(R, u, qd.setFromUnitVectors(b, T.copy(E).normalize()));
+    at(R, l, S, ql); b.copy(R.B[e].position).applyQuaternion(ql).normalize(); turn(R, l, qd.setFromUnitVectors(b, T.copy(W2).sub(S).normalize())); return far - (la + lb) * .998;
+  }
+  /* the hand at rest: X to the thumb side, F along the fingers, P out of the palm. left hand; the right one is its mirror */
+  const AX = s => { const F = V().set(-.21 * s, -.38, .9).normalize(), P = V().set(-.74 * s, -.54, -.4); P.addScaledVector(F, -P.dot(F)).normalize(); const X = V().crossVectors(P, F).multiplyScalar(s); return { X, F, P }; }, REST = { 1: AX(1), '-1': AX(-1) }, HOLD = new Map(), grown = new Map();
+  /* a copy of the body whose fingers are closed round a bar */
+  function closed(R) {
+    const g0 = R.G[0]; if (grown.has(g0)) return grown.get(g0); let H = HOLD.get(R.type);
+    if (!H) {
+      const A = g0.attributes, P0 = A.position.array, N0 = A.normal.array, si = A.skinIndex.array, sw = A.skinWeight.array, J = MEN[R.type].J, pos = P0.slice(), nor = N0.slice(), n = A.position.count; H = { at: {} };
+      [[1, BI.hand_l], [-1, BI.hand_r]].forEach(([s, h]) => {
+        const B = REST[s], o = J[h], L = []; for (let i = 0; i < n; i++) { let w = 0; for (let k = 0; k < 4; k++) if (si[i * 4 + k] === h) w += sw[i * 4 + k]; if (w < 150) continue; const x = P0[i * 3] - o[0], y = P0[i * 3 + 1] - o[1], z = P0[i * 3 + 2] - o[2]; L.push([i, x * B.X.x + y * B.X.y + z * B.X.z, x * B.F.x + y * B.F.y + z * B.F.z, x * B.P.x + y * B.P.y + z * B.P.z]); }
+        let mx = 0, mf = 0, top = 0; L.forEach(q => { mx += q[1]; mf += q[2]; top = Math.max(top, q[2]); }); mx /= L.length; mf /= L.length; const k = top / .183, f0 = mf - .004 * k, r = .027; let pn = 0, c = 0; L.forEach(q => { if (Math.abs(q[2] - f0) < .014 && q[1] - mx < .03 * k) { pn += q[3]; c++; } }); pn /= c || 1;
+        L.forEach(([i, x, f, d]) => {
+          const thumb = x - mx > .036 * k, f1 = thumb ? mf - .022 * k : f0, r1 = thumb ? .036 : r; if (f <= f1) return; let m = 0, q = 0; for (const o of L) if (Math.abs(o[1] - x) < .008 && Math.abs(o[2] - f) < .008) { m += o[3]; q++; }
+          const mid = m / q, t = Math.min(2.75, (f - f1) / r1), base = thumb ? mid * .35 + pn * .65 : pn, ra = r1 - Math.max(-.013, Math.min(.013, d - mid)), nf = f1 + ra * Math.sin(t), np = base + r1 - ra * Math.cos(t), df = nf - f, dp = np - d; for (let z = 0; z < 3; z++) { const ax = 'xyz'[z]; pos[i * 3 + z] += df * B.F[ax] + dp * B.P[ax]; }
+          const N = V().set(N0[i * 4], N0[i * 4 + 1], N0[i * 4 + 2]), a1 = N.dot(B.F), a2 = N.dot(B.P), C = Math.cos(t), Z = Math.sin(t); N.addScaledVector(B.F, a1 * C - a2 * Z - a1).addScaledVector(B.P, a1 * Z + a2 * C - a2).normalize().multiplyScalar(126); nor[i * 4] = N.x; nor[i * 4 + 1] = N.y; nor[i * 4 + 2] = N.z;
+        }); H.at[s] = V().copy(B.F).multiplyScalar(f0).addScaledVector(B.P, pn + r - .003).addScaledVector(B.X, mx + .006 * k);
+      }); H.pos = new THREE.BufferAttribute(pos, 3); H.nor = new THREE.BufferAttribute(nor, 4, true); HOLD.set(R.type, H);
+    }
+    const g = new THREE.BufferGeometry(); for (const n in g0.attributes) g.setAttribute(n, g0.attributes[n]); g.setAttribute('position', H.pos); g.setAttribute('normal', H.nor); g.setIndex(g0.index); g.hold = H; grown.set(g0, g); return g;
+  }
+  const basis = (X, F, P) => M.makeBasis(X, F, P), R0 = {}; [1, -1].forEach(s => { const B = REST[s]; R0[s] = Qn().setFromRotationMatrix(basis(V().crossVectors(B.F, B.P), B.F, B.P)).invert(); });
+  const F = V(), P = V(), X = V(), to = V(), pole = V(), ax = V(), q2 = Qn();
+  /* one hand on a bar: c = middle of the grip, F = where the fingers go over it, P = from the palm to the bar (frame of the body) */
+  function hand(R, s, c, F, P) {
+    P.addScaledVector(F, -P.dot(F)).normalize(); X.crossVectors(F, P); qh.setFromRotationMatrix(basis(X, F, P)).multiply(R0[s]); const n = s > 0 ? 'l' : 'r', h = BI['hand_' + n], l = BI['lowerarm_' + n], g = closed(R).hold.at[s]; to.copy(g).applyQuaternion(qh).negate().add(c); pole.set(s * .75, -.8, -.35);
+    const miss = limb(R, BI['upperarm_' + n], l, h, to, pole); at(R, l, W, ql); q2.copy(ql).invert().multiply(qh); /* two thirds of the twist goes into the forearm */ ax.copy(R.B[h].position).normalize(); const t = q2.x * ax.x + q2.y * ax.y + q2.z * ax.z; let an = 2 * Math.atan2(t, q2.w); if (an > Math.PI) an -= 2 * Math.PI; if (an < -Math.PI) an += 2 * Math.PI; R.B[l].quaternion.multiply(qd.setFromAxisAngle(ax, an * .62)); at(R, l, W, ql); R.B[h].quaternion.copy(ql).invert().multiply(qh); return miss;
+  }
+  const fw = V().set(1, 0, 0), c = V(), foot = V();
+  /* car: C.hold = { bar: [x, y, z] of a grip } or { wheel: [y, z, radius, tilt] }, in the frame of the vehicle (front = -z) */
+  function drive(R, car, st) {
+    const C = car.C, K = C.hold; if (!K) return 0; const sy = C.sy, f = C.seat[1]; if (K.bend) { turn(R, BI.spine_01, qd.setFromAxisAngle(fw, K.bend * .55)); turn(R, BI.spine_02, qd.setFromAxisAngle(fw, K.bend * .45)); turn(R, BI.neck_01, qd.setFromAxisAngle(fw, -K.bend * .8)); } let miss = 0;
+    const bothHands = () => { miss = -1; [1, -1].forEach(s => { /* s = 1: his left */
+      if (K.bar) { const [x, y, z] = K.bar; c.set(s * x, y - sy, -z - f); if (K.along) { /* grips that point backwards: the palms lie on them from outside */ F.set(-s * .86, -.5, .1).normalize(); P.set(-s * .5, -.86, 0); } else { F.set(0, -.28, 1).normalize(); P.set(0, -1, -.2); } }
+      else { const [y, z, r, tl] = K.wheel, an = .32 + s * st * .42, ca = Math.cos(an), sa = Math.sin(an), cu = Math.cos(tl), su = Math.sin(tl); /* s*(cos)·side + sin·up of the ring */ c.set(s * ca * r, y - sy + sa * r * cu, -z - f - sa * r * su); F.set(0, su, cu); P.set(-s * ca, -sa * cu, sa * su); }
+      miss = Math.max(miss, hand(R, s, c, F, P)); }); }; bothHands();
+    /* arms too short for this vehicle: he leans forward a little more */
+    for (let k = 0; k < 2 && miss > -.004; k++) { const w = Math.min(.3, (miss + .012) / .42); turn(R, BI.spine_01, qd.setFromAxisAngle(fw, w * .55)); turn(R, BI.spine_02, qd.setFromAxisAngle(fw, w * .45)); turn(R, BI.neck_01, qd.setFromAxisAngle(fw, -w * .8)); bothHands(); }
+    if (K.crank) { const [y, z, r, w] = K.crank, ph = car.ped || 0; [1, -1].forEach(s => { const q = ph + (s > 0 ? 0 : Math.PI), n = s > 0 ? 'l' : 'r'; foot.set(s * w, y - r * Math.cos(q) - sy + .1, -(z + r * Math.sin(q)) - f - .07); limb(R, BI['thigh_' + n], BI['calf_' + n], BI['foot_' + n], foot, pole.set(s * .12, .3, 1)); at(R, BI['calf_' + n], W, ql); R.B[BI['foot_' + n]].quaternion.copy(ql).invert().multiply(qd.setFromAxisAngle(fw, .12 + .18 * Math.sin(q))); }); }
+    if (K.peg) [1, -1].forEach(s => { const n = s > 0 ? 'l' : 'r'; foot.set(s * K.peg[0], K.peg[1] - sy, -K.peg[2] - f); limb(R, BI['thigh_' + n], BI['calf_' + n], BI['foot_' + n], foot, pole.set(s * .35, .3, 1)); at(R, BI['calf_' + n], W, ql); R.B[BI['foot_' + n]].quaternion.copy(ql).invert().multiply(qd.setFromAxisAngle(fw, .05)); });
+    return miss;
+  }
+  return { closed, drive };
+})();

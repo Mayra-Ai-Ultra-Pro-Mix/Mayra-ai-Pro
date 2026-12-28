@@ -1,0 +1,35 @@
+/* Police siren that lives on a moving vehicle.
+   Every vehicle has its own Siren: its own tone, clock, place, loudness and Doppler, joined in one bus with a limiter.
+   update(dt, V, L, t): V = vehicle {x, z}, L = listener {x, z, yaw, in}; call it every frame. Lights read .red / .blue from the same clock as the tone. */
+'use strict';
+const SIREN = { ref: 7, roll: .85, from: 125, far: 185, c: 343, doppler: true, push: 1.5, level: .1, inside: .3, long: .55 };
+class SirenBus {
+  constructor(ac, out) { this.ac = ac; this.n = 0; this.g = ac.createGain(); const k = ac.createDynamicsCompressor(); k.threshold.value = -14; k.ratio.value = 8; k.attack.value = .004; k.release.value = .2; this.g.connect(k); k.connect(out); }
+  count(d) { this.n += d; this.g.gain.setTargetAtTime(1 / Math.sqrt(Math.max(1, this.n)), this.ac.currentTime, .15); }
+}
+class Siren {
+  constructor(bus, seed = Math.random()) { this.bus = bus; this.on = false; this.ph = seed * 7; this.rate = .96 + seed * .09; this.base = 1 + (seed - .5) * .05; this.N = null; this.D = null; this.vr = 0; this.vol = 0; this.idle = 0; this.red = this.blue = 0; }
+  /* loudness by distance: 1 close by, falling smoothly, exactly 0 at the far edge so it never stops with a click */
+  static gain(D) { const S = SIREN, a = S.ref / (S.ref + S.roll * Math.max(0, D - S.ref)), k = Math.min(1, Math.max(0, (S.far - D) / (S.far - S.from))); return a * k * k * (3 - 2 * k); }
+  /* the tune: slow wail for 6 s, then quick yelp for 3 s */
+  static tone(p) { const q = p % 9, yelp = q > 6, w = yelp ? (q - 6) * 3.33 % 1 : q / 3 % 1, u = yelp ? w : w < .55 ? w / .55 : 1 - (w - .55) / .45; return { f: 620 + 820 * (yelp ? 1 - (1 - u) ** 2 : u * u * (3 - 2 * u)), yelp }; }
+  start(t) {
+    const A = this.bus.ac, o = A.createOscillator(), o2 = A.createOscillator(), mix = A.createGain(), horn = A.createBiquadFilter(), air = A.createBiquadFilter(), g = A.createGain(), p = A.createPanner(); o.type = 'square'; o2.type = 'sawtooth'; o2.detune.value = 9; mix.gain.value = .5; horn.type = 'bandpass'; horn.frequency.value = 1350; horn.Q.value = .8; air.type = 'lowpass'; air.frequency.value = 900; g.gain.value = 0;
+    p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; o.connect(mix); o2.connect(mix); mix.connect(horn); horn.connect(air); air.connect(g); g.connect(p); p.connect(this.bus.g); o.start(t); o2.start(t); this.N = { o, o2, air, g, p }; this.bus.count(1);
+  }
+  stop(t) { const N = this.N; if (!N) return; this.N = null; N.g.gain.cancelScheduledValues(t); N.g.gain.setTargetAtTime(0, t, .12); N.o.stop(t + 1); N.o2.stop(t + 1); N.o.onended = () => N.p.disconnect(); this.bus.count(-1); }
+  update(dt, V, L, t = this.bus ? this.bus.ac.currentTime : 0) {
+    this.ph += dt * this.rate; const k = Siren.tone(this.ph), dx = V.x - L.x, dz = V.z - L.z, D = Math.hypot(dx, dz);
+    /* lights beat with the tone: two flashes a side in the wail, faster in the yelp */
+    const b = this.ph * (k.yelp ? 3.33 : 1.333) % 1, fl = b % .5 < .34 && (b % .25 < .16) ? 1 : 0; this.red = this.on && b < .5 ? fl : 0; this.blue = this.on && b >= .5 ? fl : 0;
+    /* how fast the gap closes or opens; a jump in place (new spawn) is not a speed */
+    let v = this.D === null || dt <= 0 ? 0 : (D - this.D) / dt; if (Math.abs(v) > 60) v = 0; this.D = D; this.vr += (v - this.vr) * Math.min(1, dt * 14);
+    this.shift = SIREN.doppler ? SIREN.c / (SIREN.c + this.vr * SIREN.push) : 1; this.vol = this.on ? Siren.gain(D) * (L.in ? SIREN.inside : 1) : 0;
+    /* the ear gets used to it: a siren that stays close for long sinks back, and is fresh again after a pause */
+    this.tire = Math.min(1, Math.max(0, (this.tire || 0) + (this.on && D < 45 ? dt / 9 : -dt / 14))); this.ease = 1 - (1 - SIREN.long) * Math.max(0, this.tire - .5) * 2;
+    if (!this.bus) return; if (this.vol > 0) { this.idle = 0; if (!this.N) this.start(t); } else if (this.N && (this.idle += dt) > .8) return this.stop(t); const N = this.N; if (!N) return;
+    const f = k.f * this.base * this.shift; N.o.frequency.setTargetAtTime(f, t, .012); N.o2.frequency.setTargetAtTime(f, t, .012); N.g.gain.setTargetAtTime(this.vol * this.ease * SIREN.level * 2, t, .09); N.air.frequency.setTargetAtTime((L.in ? 1300 : 1100 + 7500 * Math.exp(-D / 45)), t, .1);
+    /* side: turned by where the listener looks; straight in front = -z of the ear */
+    const a = Math.atan2(dx, dz) - L.yaw, s = Math.min(1, D / 2.5), X = -Math.sin(a) * s, Z = -Math.cos(a) * s, P = N.p; if (P.positionX) { P.positionX.setTargetAtTime(X, t, .04); P.positionZ.setTargetAtTime(Z, t, .04); P.positionY.setTargetAtTime(.25, t, .04); } else P.setPosition(X, .25, Z);
+  }
+}
