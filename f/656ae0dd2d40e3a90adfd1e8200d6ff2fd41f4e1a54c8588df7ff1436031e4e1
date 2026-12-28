@@ -118,7 +118,7 @@ h1{margin:0;font:700 clamp(44px,13cqw,72px)/1.75 "Noto Nastaliq Urdu",serif;colo
 <script src="build.js"></script>
 <script src="rooms.js"></script>
 <script src="talk.js"></script>
-<script src="farm.js"></script><script src="map.js"></script>
+<script src="farm.js"></script><script src="nahr.js"></script><script src="map.js"></script>
 <script src="play.js"></script>
 </body>
 </html>

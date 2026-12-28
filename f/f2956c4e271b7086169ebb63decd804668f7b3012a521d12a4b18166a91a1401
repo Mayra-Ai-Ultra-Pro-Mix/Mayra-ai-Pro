@@ -1,0 +1,97 @@
+/* The canal: it bends through the fields, a dirt track runs on its bank, boys bathe in it, others run along the track.
+   There is one canal on the public map; its bends, the track and everything beside it are our own choice. */
+'use strict';
+const NAHR = (() => {
+  const WL = -.42, sm = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, win = z => sm(Math.abs(z - CANAL_Z), 9, 44);
+  const cx = z => CANAL_X + win(z) * (6.6 * Math.sin((z - 150) / 37) + .9 * Math.sin(z / 13)), hw = z => 3.5 + win(z) * (.9 + .35 * Math.sin(z / 9) + .2 * Math.sin(z / 4.1)), way = z => cx(z) - 10.1, Z0 = 24, Z1 = 224;
+  const add = (g, p, ix, col, fl) => { g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); if (col) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); if (fl) { g.setAttribute('fl', new THREE.Float32BufferAttribute(fl, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); } g.setIndex(ix); if (!fl) g.computeVertexNormals(); return g; };
+  /* rows of points that belong together, sewn to a strip; every row runs from west to east */
+  const sew = (n, k) => { const ix = []; for (let i = 1; i < n; i++) for (let j = 1; j < k; j++) { const a = (i - 1) * k + j - 1, b = a + 1, c = i * k + j - 1, d = c + 1; ix.push(a, c, b, b, c, d); } return ix; };
+  /* broad slow water: green like silt, the sky on it, small waves that run with the stream */
+  function mat() {
+    const m = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x6f8894, shininess: 90 }); m.onBeforeCompile = s => {
+      s.uniforms.WIND = WIND; s.uniforms.SKYC = FARM_SKY; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 fl; varying vec3 vFl, vWf;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFl = fl; vWf = (modelMatrix * vec4(position, 1.)).xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float WIND; uniform vec3 SKYC; varying vec3 vFl, vWf; float hw(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float nw(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(hw(i), hw(i + vec2(1, 0)), f.x), mix(hw(i + vec2(0, 1)), hw(i + vec2(1, 1)), f.x), f.y); }')
+        .replace('#include <color_fragment>', `vec2 q = vec2(vFl.x, vFl.y - WIND * .55); float n1 = nw(q * vec2(.9, .55)), n2 = nw(q * vec2(2.3, 5.2) + 7. + n1), n3 = nw(q * vec2(5., 11.) - 3.), n0 = nw(vWf.xz * .09); vec3 V = normalize(cameraPosition - vWf); float fr = pow(1. - max(0., V.y), 3.), edge = smoothstep(.55, 1., abs(vFl.z)); vec3 deep = mix(vec3(.030, .085, .072), vec3(.062, .128, .098), n0 * .7 + n1 * .3); diffuseColor.rgb = mix(deep, vec3(.115, .125, .070), edge * .75);`)
+        .replace('#include <normal_fragment_maps>', 'float nk = .55 / (1. + length(cameraPosition - vWf) * .035); normal = normalize(normal + (viewMatrix * vec4(n2 - .5, 0., (n3 - .5) * 1.2 + (n2 - .5) * .8, 0.)).xyz * nk);')
+        .replace('#include <emissivemap_fragment>', 'float gl = smoothstep(.50, .80, n2 * .62 + n3 * .42); totalEmissiveRadiance += SKYC * (.022 + .34 * fr) * (.50 + .95 * gl) * mix(vec3(.62, 1., .90), vec3(.92, 1., 1.), fr);');
+    }; m.customProgramCacheKey = () => 'nahr'; return m;
+  }
+  /* the ground of the whole village, with a cut for the canal, its banks and the water in it */
+  function land(scene) {
+    const E = 396, st = 3, rows = []; for (let z = -E; z <= E; z += st) rows.push(z); const jog = (z, k) => Math.sin(z * 1.7 + k * 5) * .5 + Math.sin(z * .73 + k * 3.1) * .5, W = [], X = [], BL = [], BR = [], CL = [], CR = [], wp = [], wf = [];
+    const o = z => hw(z) + 3.0 + win(z) * .5 * jog(z, 1), oe = z => o(z) + win(z) * 9, G = [[1, 1, 1], [.66, .88, .42], [.52, .80, .32], [.60, .72, .36], [.62, .50, .36], [.36, .31, .24]];
+    let run = 0; rows.forEach((z, i) => { const c = cx(z), h = hw(z), l = o(z), w = win(z); if (i) run += Math.hypot(st, c - cx(z - st)); W.push(-650, -.02, z, c - l, -.02, z); X.push(c + oe(z), -.02, z, 650, -.02, z);
+      const P = [[l, -.02], [h + 2.0, .05 + .05 * w], [h + .95, .10 + .05 * jog(z, 2) * w], [h + .42 + .16 * jog(z, 3) * w, -.06], [h + .02 + .14 * jog(z, 4) * w, -.44], [h - 1.0, -1.0]]; P.forEach((q, k) => { const g = G[k], t = 1 + .1 * jog(z, k + 6); BL.push(c - q[0], q[1], z); CL.push(g[0] * t, g[1] * t, g[2] * t); }); P.concat([[oe(z), -.02]]).sort((a, b) => a[0] - b[0]).forEach((q, k) => { const g = [G[5], G[4], G[3], G[2], [.60, .86, .38], [.62, .84, .42], [1, 1, 1]][k], t = 1 + .1 * jog(z, k + 9); BR.push(c + q[0], q[1], z); CR.push(g[0] * t, g[1] * t, g[2] * t); });
+      [-1, -.6, 0, .6, 1].forEach(u => { wp.push(c + u * (h + .12), WL, z); wf.push(u * h, run, u); }); });
+    const n = rows.length, M = (p, k, m, col) => { const q = new THREE.Mesh(add(new THREE.BufferGeometry(), p, sew(n, k), col), m); q.receiveShadow = true; scene.add(q); return q; };
+    M(W, 2, MAT.dirt); M(X, 2, MAT.dirt); [-1, 1].forEach(s => { const q = new THREE.Mesh(new THREE.PlaneGeometry(1300, 254).rotateX(-Math.PI / 2), MAT.dirt); q.position.set(0, -.02, s * (E + 127)); q.receiveShadow = true; scene.add(q); });
+    M(BL, 6, MAT.bank, CL); M(BR, 7, MAT.bank, CR); const w = new THREE.Mesh(add(new THREE.BufferGeometry(), wp, sew(n, 5), null, wf), mat()); w.receiveShadow = true; scene.add(w);
+  }
+  /* eucalyptus: tall, thin, the wind in it */
+  function safeda(g, L, x, z, r, k = 1) { const h = (6.4 + r() * 1.4) * k, lx = .5 + r() * .5; for (let i = 0; i < 4; i++) g.add('tap', 'bark', '#e2d8c6', x + lx * (i / 4) ** 2, h * (i + .5) / 4, z, (.30 - i * .05) * k, h / 4 + .1, (.30 - i * .05) * k, 0, 0, -.04 * i); for (let i = 0; i < 9; i++) { const t = i / 8, y = h * (.42 + .64 * t), R = (1.25 - .75 * t) * k; crown(L, x + lx * t + .35 * t, y, z, R, 1.15 * k, 9, LEAF.neem, 1.15 * k, r, [.92, 1.08, .86]); } }
+  /* the old banyan: a trunk of many stems, limbs that reach far, roots that hang down from them */
+  function bohar(g, L, x, z, r) {
+    const B = '#b39c7e', H = 2.7; for (let i = 0; i < 9; i++) { const a = i * .698, q = i ? .42 : 0; g.add('tap', 'bark', i % 2 ? B : '#9f8a6e', x + Math.cos(a) * q, H / 2, z + Math.sin(a) * q, .62 + r() * .2, H + r() * .3, .62 + r() * .2, Math.sin(a) * .08, r() * 3, -Math.cos(a) * .08); rod(g, 'bark', B, x + Math.cos(a) * .55, .32, z + Math.sin(a) * .55, x + Math.cos(a) * (1.35 + r() * .5), -.04, z + Math.sin(a) * (1.35 + r() * .5), .26); }
+    for (let i = 0; i < 11; i++) { const a = i * .571 + r() * .25, l = 3.6 + r() * 1.3, ex = x + Math.cos(a) * l, ez = z + Math.sin(a) * l, ey = H + 1.3 + r() * .7, mx = x + Math.cos(a) * l * .5, mz = z + Math.sin(a) * l * .5; rod(g, 'bark', B, x + Math.cos(a) * .3, H - .3, z + Math.sin(a) * .3, mx, H + .75, mz, .36); rod(g, 'bark', B, mx, H + .7, mz, ex, ey, ez, .22);
+      crown(L, ex, ey + .55, ez, 2.1, 1.25, 24, LEAF.broad, 1.45, r, [.62, .86, .56]); crown(L, mx, H + 2.7 + r() * .6, mz, 2.2, 1.35, 22, LEAF.broad, 1.45, r, [.70, .94, .62]);
+      for (let q = 0; q < 6; q++) { const t = .32 + r() * .42, X = x + Math.cos(a) * l * t + (r() - .5) * .5, Z = z + Math.sin(a) * l * t + (r() - .5) * .5, y = H + .55 + t * .7, down = q === 0 && i % 2; rod(g, 'bark', '#7d6a52', X, y, Z, X + (r() - .5) * .16, down ? -.02 : 1.35 + r() * 1.2, Z + (r() - .5) * .16, down ? .12 : .028); if (down) VIL.put({ x: X, z: Z, r: .1, h: 2.5 }); } }
+    crown(L, x, H + 3.7, z, 2.8, 1.3, 34, LEAF.broad, 1.5, r, [.76, 1.0, .66]); VIL.put({ x, z, r: 1.0, h: 5 });
+  }
+  /* called when all shops, houses and trees have their place: nothing of them is moved, only trees that would stand in the water or on the track are left out */
+  function plan(scene, todo, H) {
+    const r = rng(7171), out = (x, z) => { const c = cx(z), d = x - c; return Math.abs(d) < hw(z) + 3.6 || (z > 10 && z < 236 && d < 0 && x > 225); }; VIL.plots.forEach(p => { if (p.sol && out(p.x, p.z)) { p.gone = 1; p.sol.off = true; } });
+    /* the track: from the lane of the mosque to the canal, along it, and up to the bridge */
+    const P = [[190, 10], [205, 5], [231, 11]]; for (let k = 0; k < 8; k++) { const z = Z0 + 12 + k * 26; P.push([Math.round(way(z) * 10) / 10, z]); } P.push([240, 240]); ROADS.push({ n: 'نہر والا راستہ', w: 4.8, f: 'dirt', p: P }); VIL.extend(P, 4.8, 'dirt', ROADS.length - 1);
+    /* nobody walks into the water by mistake */
+    for (let z = -HALF; z < HALF; z += 6) { const m = z + 3; if (Math.abs(m - CANAL_Z) < 7.6) continue; const dx = cx(m + 1) - cx(m - 1), l = Math.hypot(dx, 2); VIL.put({ x: cx(m), z: m, ux: 2 / l, uz: -dx / l, hx: hw(m) + .75, hz: 3.3, h: .4, low: 1, nahr: 1 }); } [-1, 1].forEach(q => VIL.put({ x: CANAL_X, z: CANAL_Z + q * 4.7, ux: 1, uz: 0, hx: 6, hz: .25, h: 1, low: 1 }));
+    /* a yard with its family beside the track */
+    { const z = 68, w = 14.2, D = 14.6, fx = way(z) - 4.4; VIL.plots.push({ x: fx - D / 2, z, ux: 1, uz: 0, hx: D / 2, hz: w / 2 }); H.mkDera({ x: fx, z, nx: -1, nz: 0, w, D, cx: fx - D / 2, cz: z, seats: [], cook: null, pets: null, kind: 1 }); }
+    /* the bathing place */
+    const KZ = 164, fx = way(KZ), HO = H.mkHome('nahr', fx, KZ, 1, 0, 60, 14), R = H.reg(fx, KZ, 1, 0, null, HO), kx = cx(KZ) - .9; spot = { x: kx, z: KZ };
+    ['#2f9fa6|#262a36', '#d8a81e|#2c3f6b', '#b3202c|#27376a'].forEach((c, i) => { const a = i * 2.094 + .5, x = kx + Math.cos(a) * 1.12, z = KZ + Math.sin(a) * 1.12; HO.who.push({ role: 'nahrboy', act: 'splash', x, z, yaw: Math.atan2(kx - x, KZ - z), up: 0, y: WL - .66, k: i, c: c.split('|') }); });
+    const run = []; for (let z = 210; z >= 120; z -= 9) run.push([way(z) - 1.25, z]); HO.path = run; ['#2f8f86|#24336b', '#d9702a|#24336b', '#eceae2|#24336b', '#c9447a|#e6dcc8'].forEach((c, i) => HO.who.push({ role: i === 3 ? 'nahrgirl' : 'nahrboy', act: 'race', x: run[5][0] - (i % 2) * .8, z: run[5][1] + i * 1.3, yaw: 0, up: 0, k: i, c: c.split('|') }));
+    /* under the banyan: string bed, an old man, a place to sit */
+    const bz = 101, bx = way(bz) - 5.6; todo.push(() => H.at(bx, bz, null, (g, s, l) => { bohar(g, l, bx, bz, r); const k = SHOPG; charpai(k, bx + 2.3, bz + 2.3, .5, 1.9); pot(k, bx + 1.3, bz - 1.6, .55, '#b26a42'); })); VIL.put({ x: bx + 2.3, z: bz + 2.3, ux: 1, uz: 0, hx: .6, hz: .95, h: .5, low: 1 }); VIL.put({ x: bx + 1.3, z: bz - 1.6, r: .3, h: .6, low: 1 });
+    { const A = (x, z) => [x - fx, z - KZ]; R.who('elder', 'sit', ...A(bx + 2.8, bz + 2.2), 1, .5, { up: .02 }); const q = A(bx + 2.45, bz + 2.95); R.free(q[0], q[1], 1, .5, .02); }
+    /* trees along the track and on the far bank */
+    [[118.5, -3.9, 1], [121.5, -4.6, 1.1], [125, -3.8, .95], [30, -4.2, 1], [44, -4.4, 1.05], [214, -4, .95]].forEach(([z, d, k]) => { const x = way(z) + d; VIL.put({ x, z, r: .22, h: 6 }); todo.push(() => H.at(x, z, null, (g, s, l) => safeda(g, l, x, z, r, k))); });
+    for (let z = -290; z < 300; z += 23 + r() * 12) { if (Math.abs(z - CANAL_Z) < 20) continue; const x = cx(z) + hw(z) + 5.2 + r() * 2, k = r(); if (VIL.plots.some(p => !p.gone && Math.hypot(p.x - x, p.z - z) < Math.hypot(p.hx, p.hz) + 2)) continue; VIL.put({ x, z, r: .3, h: 6 }); todo.push(() => H.at(x, z, null, (g, s, l) => (k < .35 ? safeda(g, l, x, z, r, .9) : tree(g, l, x, z, r, 1 + r() * .4)))); }
+    /* the tall green crop right beside the track */
+    for (let z = 130; z < 212; z += 10) todo.push(() => H.at(way(z + 5) - 9, z + 5, null, (g, s, l) => { for (let q = 0; q < 10; q += 1) { const Z = z + q, e = way(Z) - 3.1, rim = z + q < 131 || z + q > 210; const ta = Math.atan2(way(Z + 1) - way(Z), 1); for (let x = e - r() * .25; x > 226.5; x -= .92) { const a = 1.12 + r() * .34, first = e - x < 1; l.card(x + (r() - .5) * .3, -.03, Z + .5, 1.7, a, Math.PI / 2 + ta + (r() - .5) * .45, (r() - .5) * .16, LEAF.crop, first ? .5 : 0, .9, 0, .66 + r() * .34, [.80, 1.16, .58]); if (first || rim || r() < .35) l.card(x, -.03, Z + .5, 1.8, a, (r() - .5) * .6, 0, LEAF.crop, .2, .9, rim ? .3 : 0, .66 + r() * .34, [.80, 1.16, .58]); } } }));
+    for (let z = 20; z < 224; z += 10) todo.push(() => H.at(cx(z + 5) + 14, z + 5, null, (g, s, l) => { for (let q = 0; q < 10; q += 1.25) { const Z = z + q, x0 = cx(Z) + hw(Z) + 9.5; for (let x = x0 + r() * .3; x < 281; x += 1.5) { const a = .62 + r() * .22; l.card(x, -.03, Z, 2.2, a, Math.PI / 2 + (r() - .5) * .5, 0, LEAF.crop, x - x0 < 1.6 ? -.5 : 0, .9, 0, .66 + r() * .34, [.74, 1.08, .54]); if (x - x0 < 1.6) l.card(x, -.03, Z, 1.8, a, (r() - .5) * .6, 0, LEAF.crop, -.3, .9, 0, .8, [.74, 1.08, .54]); } } }));
+    /* grass, thick where he walks along it */
+    for (let z = -HALF; z < HALF; z += 11) todo.push(() => H.at(cx(z + 5.5), z + 5.5, null, (g, s, l) => { const N = z > 5 && z < 232 ? 118 : 34; for (let i = 0; i < N; i++) { const Z = z + r() * 11, q = r() < .5 ? -1 : 1; if (Math.abs(Z - CANAL_Z) < 8.5) continue; const t = r(), X = cx(Z) + q * (hw(Z) + .12 + Math.pow(t, 1.5) * (q > 0 ? 6.5 : 2.9)), y = t < .25 ? -.24 + t : .02, big = r() < .10, h = (big ? .66 : .24) + r() * .30, u = big && r() < .6 ? LEAF.bush : LEAF.grass, w1 = .86 + r() * .28, c = [.46 * w1, .84 * w1, .33 * w1], ry = r() * 3; l.card(X, y, Z, h * 1.5, h, ry, 0, u, 0, 1, 0, .85 + r() * .25, c); l.card(X, y, Z, h * 1.5, h, ry + 1.5, 0, u, 0, 1, 0, .85 + r() * .25, c); } }));
+    /* the edge of the track towards the crop */
+    for (let z = Z0; z < Z1; z += 20) todo.push(() => H.at(way(z + 10) - 3, z + 10, null, (g, s, l) => { for (let i = 0; i < 44; i++) { const Z = z + r() * 20, X = way(Z) - 2.55 - r() * .8, h = .22 + r() * .3; l.card(X, -.02, Z, h * 1.6, h, r() * 3, 0, LEAF.grass, 0, 1, 0, .9, [.50, .88, .36]); } }));
+    /* the bridge */
+    todo.push(() => { land(scene); H.at(CANAL_X, CANAL_Z, H.spot(CANAL_X, CANAL_Z, 0), g => { g.box('concrete', '#c9c3b6', 0, .02, 0, 13.4, .2, 9.4); [-1, 1].forEach(q => { g.box('brick', '#ffffff', 0, .55, q * 4.6, 12, 1.0, .38); g.box('concrete', '#d8d2c4', 0, 1.1, q * 4.6, 12.1, .14, .5); g.box('brick', '#d8c4b4', q * 4.4, -.6, 0, 1.2, 1.2, 9.2); }); }); });
+  }
+  let spot = { x: 0, z: 0 };
+
+  /* ---------- while the game runs ---------- */
+  const P1 = new THREE.Vector3(), PO = new THREE.Vector3(), ease = t => t * t * (3 - 2 * t);
+  /* arms that throw water, or wave in the air. t: time, h.sk: his own beat */
+  function arms(R, h, t) {
+    const k = MEN[R.type].J[BI.head][1] / 1.60; [1, -1].forEach(s => { const n = s > 0 ? 'l' : 'r'; if (h.splash) { const u = (t * h.splash + (h.sk || 0) + (s < 0 ? .06 : 0)) % 1, a = u < .42 ? 0 : u < .60 ? ease((u - .42) / .18) : 1 - ease((u - .60) / .40); P1.set(s * (.24 - .12 * a) * k, (.80 + .52 * a) * k, (.26 + .26 * a) * k); PO.set(s * .8, -.6, -.4); }
+      else { const w = Math.sin(t * 9 + (h.sk || 0) * 6 + s); P1.set(s * (.42 + .10 * w) * k, (1.86 + .08 * Math.sin(t * 7 + s)) * k, .10 * k); PO.set(s, 0, -.3); } Grip.limb(R, BI['upperarm_' + n], BI['lowerarm_' + n], BI['hand_' + n], P1, PO); });
+  }
+  /* drops, rings and foam */
+  let pts = null, rings = [], foams = []; const ND = 320, D = [];
+  function make(scene) {
+    const dot = new THREE.CanvasTexture(canvas(32, 32, x => { const g = x.createRadialGradient(16, 16, 1, 16, 16, 15); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.5, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); })), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ND * 3).fill(-50), 3)); pts = new THREE.Points(g, new THREE.PointsMaterial({ map: dot, size: .13, transparent: true, depthWrite: false, opacity: .9 })); pts.frustumCulled = false; pts.visible = false; scene.add(pts); for (let i = 0; i < ND; i++) D.push({ t: 0 });
+    const rt = new THREE.CanvasTexture(canvas(128, 128, x => { [[56, .55, 3], [44, .35, 5], [30, .18, 4]].forEach(([q, a, w]) => { x.strokeStyle = `rgba(255,255,255,${a})`; x.lineWidth = w; x.beginPath(); x.arc(64, 64, q, 0, 7); x.stroke(); }); })), ft = new THREE.CanvasTexture(canvas(128, 128, x => { for (let i = 0; i < 300; i++) { const a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * 52, s = 2 + Math.random() * 7 * (1 - q / 60); x.fillStyle = `rgba(255,255,255,${.10 + .35 * (1 - q / 60)})`; x.beginPath(); x.arc(64 + Math.cos(a) * q, 64 + Math.sin(a) * q, s, 0, 7); x.fill(); } })), pl = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const mk = (map, n, y) => Array.from({ length: n }, () => { const m = new THREE.Mesh(pl, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity: 0 })); m.visible = false; m.position.y = y; m.renderOrder = 2; scene.add(m); m.t = 0; return m; }); rings = mk(rt, 12, WL + .014); foams = mk(ft, 6, WL + .022);
+  }
+  let di = 0, ri = 0; function burst(x, z, yaw, n, y0 = WL + .35) { for (let i = 0; i < n; i++) { const d = D[di = (di + 1) % ND], a = yaw + (Math.random() - .5) * 1.0, v = .7 + Math.random() * 1.9; Object.assign(d, { x: x + Math.sin(yaw) * .42 + (Math.random() - .5) * .25, y: y0 + Math.random() * .2, z: z + Math.cos(yaw) * .42 + (Math.random() - .5) * .25, vx: Math.sin(a) * v, vy: 1.4 + Math.random() * 2.3, vz: Math.cos(a) * v, t: 1.4 }); } }
+  const ring = (x, z, s = 1) => { const m = rings[ri = (ri + 1) % rings.length]; m.t = 1.9; m.s = s; m.position.x = x; m.position.z = z; };
+  /* who: everybody who stands in the water and splashes. snd(x, z, strength): the sound of it */
+  function tick(scene, dt, t, me, who, snd) {
+    const near = Math.hypot(spot.x - me.x, spot.z - me.z) < 75 || me.bath; if (!pts) { if (!near) return; make(scene); } pts.visible = !!near; if (!near) { rings.forEach(m => { m.visible = false; }); foams.forEach(m => { m.visible = false; }); return; }
+    who.forEach(h => { const b = Math.floor(t * h.splash + (h.sk || 0) + .46); if (h.sb == null) h.sb = b; if (b !== h.sb) { h.sb = b; const D0 = Math.hypot(h.x - me.x, h.z - me.z); if (D0 < 45) burst(h.x, h.z, h.yaw, D0 < 22 ? 24 : 10); ring(h.x + Math.sin(h.yaw) * .3, h.z + Math.cos(h.yaw) * .3); snd(h.x, h.z, 1); } });
+    foams.forEach((m, i) => { const h = who[i]; m.visible = !!h; if (h) { m.position.x = h.x + Math.sin(h.yaw) * .25; m.position.z = h.z + Math.cos(h.yaw) * .25; m.rotation.y = i * 2 + t * .12; m.scale.setScalar(1.75 + .25 * Math.sin(t * 3 + i * 2)); m.material.opacity = .8 + .2 * Math.sin(t * 5 + i); m.material.color.copy(FARM_SKY.value).lerp(m.material.color.clone().setScalar(FARM_SKY.value.g), .7); } });
+    rings.forEach(m => { m.t -= dt; m.visible = m.t > 0; if (m.visible) { const u = 1 - m.t / 1.9; m.scale.setScalar((.7 + u * 3.0) * m.s); m.material.opacity = (1 - u) * .55; m.material.color.setScalar(FARM_SKY.value.g); } });
+    const a = pts.geometry.attributes.position; for (let i = 0; i < ND; i++) { const d = D[i]; if (d.t > 0) { d.t -= dt; d.vy -= 9 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; if (d.y < WL) { d.t = 0; if (i % 23 === 0) ring(d.x, d.z, .35); } } if (d.t > 0) a.setXYZ(i, d.x, d.y, d.z); else a.setY(i, -50); } a.needsUpdate = true; pts.material.color.setScalar(.35 + .65 * FARM_SKY.value.g);
+  }
+  return { WL, cx, hw, way, plan, arms, tick, burst, ring, get spot() { return spot; } };
+})();
