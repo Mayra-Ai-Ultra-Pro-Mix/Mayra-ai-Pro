@@ -105,6 +105,6 @@ h1{margin:0;font:700 clamp(44px,13cqw,72px)/1.75 "Noto Nastaliq Urdu",serif;colo
 <script src="rooms.js"></script>
 <script src="talk.js"></script>
 <script src="farm.js"></script><script src="nahr.js"></script><script src="ghat.js"></script><script src="map.js"></script>
-<script src="ctrl.js"></script><script src="crash.js"></script><script src="nav.js"></script><script src="stance.js"></script><script src="arms.js"></script><script src="lang.js"></script><script src="play.js"></script>
+<script src="ctrl.js"></script><script src="crash.js"></script><script src="nav.js"></script><script src="stance.js"></script><script src="arms.js"></script><script src="lang.js"></script><script src="lib/nostr.min.js"></script><script src="net.js"></script><script src="together.js"></script><script src="social.js"></script><script src="play.js"></script>
 </body>
 </html>

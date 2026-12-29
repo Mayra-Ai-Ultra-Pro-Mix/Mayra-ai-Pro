@@ -1,0 +1,66 @@
+/* Friends without a server of our own. Small signed notes go over public message relays (Nostr) that anybody may use for nothing:
+   who I am, a request, an answer, a message. What is meant for one person is locked so that only he can read it. The game itself
+   and the voices never go this way, they run straight from phone to phone (together.js). */
+'use strict';
+const NET = (() => {
+  const MAIN = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom', 'wss://offchain.pub', 'wss://relay.snort.social', 'wss://nostr.bitcoiner.social'], SPARE = ['wss://purplerelay.com', 'wss://relay.nostr.net', 'wss://soloco.nl', 'wss://nostr.data.haus'], KEEP = 30078, LIVE = 21777, DAY = 86400;
+  const get = (k, d) => { try { return JSON.parse(localStorage.getItem('mkn_' + k)) ?? d; } catch (e) { return d; } }, put = (k, v) => { try { localStorage.setItem('mkn_' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }, now = () => Math.floor(Date.now() / 1000), hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join(''), bin = h => new Uint8Array(h.match(/../g).map(b => parseInt(b, 16)));
+  const L = {}, on = (k, f) => { (L[k] = L[k] || []).push(f); }, emit = (k, ...a) => (L[k] || []).forEach(f => { try { f(...a); } catch (e) { console.error(e); } });
+  const S = { on: false, name: '', pub: '', id: 0, open: 0, find: get('find', true) }; let sk = null;
+  /* the eight figures belong to the key: nobody can take the number of somebody else */
+  const idOf = pub => { const h = NOSTR.sha256(bin(pub)); let v = 0; for (let i = 0; i < 6; i++) v = v * 256 + h[i]; return 10000000 + v % 90000000; };
+  const clean = n => String(n || '').replace(/[<>&\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16), norm = n => clean(n).toLowerCase().replace(/[\s._\-]/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[\u064b-\u065f]/g, '');
+  function keys() { if (sk) return; let k = get('key', ''); if (!/^[0-9a-f]{64}$/.test(k)) { k = hex(NOSTR.generateSecretKey()); put('key', k); } sk = bin(k); S.pub = NOSTR.getPublicKey(sk); S.id = idOf(S.pub); }
+
+  /* ---------- the relays ---------- */
+  const R = [], subs = new Map(), seen = new Set(), old = [], wait = []; let subN = 0;
+  const once = id => { if (seen.has(id)) return false; seen.add(id); old.push(id); if (old.length > 1500) seen.delete(old.shift()); return true; };
+  const count = () => { const n = R.filter(r => r.ok).length; if (n !== S.open) { S.open = n; emit('state'); } };
+  function link(url) {
+    const r = { url, ok: false, ws: null, back: 1500, dead: false, tries: 0 }; R.push(r); const go = () => {
+      if (r.dead || !S.on) return; let w; try { w = r.ws = new WebSocket(url); } catch (e) { return; } const slow = setTimeout(() => { if (!r.ok) try { w.close(); } catch (e) { } }, 9000);
+      w.onopen = () => { clearTimeout(slow); r.ok = true; r.back = 1500; r.tries = 0; subs.forEach((s, id) => w.send(JSON.stringify(['REQ', id, ...s.f()]))); wait.forEach(m => w.send(m.t)); count(); };
+      w.onmessage = m => { let d; try { d = JSON.parse(m.data); } catch (e) { return; } if (d[0] === 'EVENT') { const s = subs.get(d[1]), e = d[2]; if (!s || !e || !e.id || e.pubkey === S.pub && !s.own) return; if (s.all ? s.all.has(e.id) : !once(e.id)) return; if (s.all) s.all.add(e.id); if (String(e.content).length > 20000 || !NOSTR.verifyEvent(e)) return; s.cb(e); } else if (d[0] === 'EOSE') { const s = subs.get(d[1]); if (s && s.end) s.end(); } };
+      w.onclose = () => { clearTimeout(slow); r.ok = false; count(); if (r.dead || !S.on) return; r.tries++; if (r.tries > 3 && SPARE.length && !r.gave) { r.gave = 1; link(SPARE.shift()); } setTimeout(go, r.back + Math.random() * 800); r.back = Math.min(60000, r.back * 2); }; w.onerror = () => { };
+    }; r.go = go; go(); return r;
+  }
+  const send = t => { let n = 0; R.forEach(r => { if (r.ok) { try { r.ws.send(t); n++; } catch (e) { } } }); return n; };
+  function sub(f, cb, o = {}) { const id = 'm' + (++subN), F = typeof f === 'function' ? f : () => [f]; subs.set(id, { f: F, cb, ...o }); send(JSON.stringify(['REQ', id, ...F()])); return () => { subs.delete(id); send(JSON.stringify(['CLOSE', id])); }; }
+  /* ask once: everything that comes within a short time, the newest of each */
+  const ask = (f, ms = 5000) => new Promise(ok => { const out = new Map(); let ends = 0, tm = 0; const fin = () => { clearTimeout(tm); stop(); ok([...out.values()]); }, stop = sub(f, e => { const k = e.pubkey + (e.tags.find(t => t[0] === 'd') || [])[1], q = out.get(k); if (!q || q.created_at < e.created_at) out.set(k, e); }, { all: new Set(), own: true, end: () => { if (++ends >= Math.max(2, Math.ceil(S.open * .7))) setTimeout(fin, 250); } }); tm = setTimeout(fin, ms); });
+  let last = 0; function say(kind, tags, content) { /* two notes in one second would hide each other */ let t = now(); if (kind === KEEP) { t = Math.max(t, last + 1); last = t; if (t > now() + 20) t = now(); } const e = NOSTR.finalizeEvent({ kind, created_at: t, tags, content }, sk), m = JSON.stringify(['EVENT', e]); if (kind === KEEP) { const w = { t: m }; wait.push(w); setTimeout(() => { const i = wait.indexOf(w); if (i >= 0) wait.splice(i, 1); }, 40000); } return send(m); }
+  /* locked for one person */
+  const CK = new Map(), ck = p => { let k = CK.get(p); if (!k) CK.set(p, k = NOSTR.nip44.v2.utils.getConversationKey(sk, p)); return k; }, lock = (p, o) => NOSTR.nip44.v2.encrypt(JSON.stringify(o), ck(p)), unlock = (p, t) => { try { return JSON.parse(NOSTR.nip44.v2.decrypt(t, ck(p))); } catch (e) { return null; } };
+
+  /* ---------- who I am ---------- */
+  function card() { if (!S.on || !S.name) return; const n = norm(S.name), t = [['d', 'makwal:me'], ['expiration', String(now() + 200 * DAY)]]; if (S.find) { t.push(['t', 'makwal-id-' + S.id]); for (let i = 2; i <= Math.min(8, n.length); i++) t.push(['t', 'makwal-n-' + n.slice(0, i)]); if (n.length < 2 || n.length > 8) t.push(['t', 'makwal-n-' + n]); } say(KEEP, t, JSON.stringify({ n: S.name })); put('card', now()); }
+  const who = e => { let n = ''; try { n = clean(JSON.parse(e.content).n); } catch (x) { } return n ? { pub: e.pubkey, id: idOf(e.pubkey), n } : null; };
+  async function search(q) { q = clean(q); const d = q.replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/\s/g, ''), num = /^\d{8}$/.test(d), tag = num ? 'makwal-id-' + d : 'makwal-n-' + norm(q).slice(0, 8); if (!num && norm(q).length < 2) return []; const ev = await ask({ kinds: [KEEP], '#t': [tag], limit: 60 }); return ev.sort((a, b) => b.created_at - a.created_at).map(who).filter(w => w && w.pub !== S.pub && !block[w.pub] && (num ? String(w.id) === d : norm(w.n).startsWith(norm(q)))).slice(0, 20); }
+
+  /* ---------- friends ---------- */
+  let F = get('fr', {}), block = get('block', {}), DM = get('dm', {}), done = get('done', {}); let phT = 0; const LIVEF = new Map(), save = () => { put('fr', F); emit('friends'); clearTimeout(phT); phT = setTimeout(phone, 800); }, short = p => p.slice(0, 16), X = d => ['expiration', String(now() + d)];
+  const note = (p, what, o, days) => say(KEEP, [['d', `makwal:${what}:${short(p)}`], ['p', p], ['t', 'makwal-' + what.split(':')[0]], ['n', S.name], X(days * DAY)], lock(p, { ...o, n: S.name }));
+  const request = w => { if (F[w.pub] && F[w.pub].st === 'in') return accept(w.pub); if (F[w.pub] && F[w.pub].st === 'friend') return; F[w.pub] = { n: w.n, st: 'out', at: now() }; note(w.pub, 'req', { q: Date.now() }, 30); save(); }, accept = p => { const f = F[p]; if (!f) return; f.st = 'friend'; f.at = now(); note(p, 'acc', { q: Date.now() }, 30); ping([p]); save(); }, refuse = p => { delete F[p]; save(); }, remove = p => { delete F[p]; LIVEF.delete(p); note(p, 'bye', { q: Date.now() }, 30); save(); }, blockHim = (p, n) => { block[p] = n || (F[p] || {}).n || '?'; put('block', block); delete F[p]; LIVEF.delete(p); save(); emit('block', p); }, unblock = p => { delete block[p]; put('block', block); emit('friends'); };
+  const isFriend = p => !!F[p] && F[p].st === 'friend', tell = (p, o) => say(LIVE, [['p', p]], lock(p, o));
+  /* he who is there answers. Nothing is sent all the time */
+  const mine = () => ({ n: S.name, r: S.room || '', c: S.inRoom || 0 }), ping = L2 => (L2 || Object.keys(F).filter(isFriend)).forEach(p => tell(p, { k: 'ping', ...mine() })), alive = p => { const l = LIVEF.get(p); return l && Date.now() - l.at < 75000 ? l : null; };
+  function message(p, text) { text = String(text).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 300); if (!text || !isFriend(p)) return; const D = DM[p] = DM[p] || { l: [], k: 0 }; D.k = (D.k + 1) % 24; note(p, 'dm:' + D.k, { x: text, at: Date.now() }, 30); keepDM(p, [1, text, Date.now()]); }
+  function keepDM(p, m) { const D = DM[p] = DM[p] || { l: [], k: 0 }; if (D.l.some(q => q[0] === m[0] && q[2] === m[2])) return false; D.l.push(m); D.l.sort((a, b) => a[2] - b[2]); if (D.l.length > 60) D.l.splice(0, D.l.length - 60); if (!m[0]) D.un = (D.un || 0) + 1; put('dm', DM); emit('dm', p, m); return true; }
+  const invite = p => { note(p, 'inv', { r: S.room, q: Date.now() }, .02); };
+  function inbox(e) {
+    const p = e.pubkey; if (block[p] || !e.tags.some(t => t[0] === 'p' && t[1] === S.pub)) return; const o = unlock(p, e.content); if (!o) return; const n = clean(o.n) || '?';
+    if (e.kind === LIVE) { if (Math.abs(now() - e.created_at) > 90) return; if (o.k === 'ping' || o.k === 'pong') { if (!isFriend(p)) return; const was = alive(p); LIVEF.set(p, { at: Date.now(), r: String(o.r || '').slice(0, 8), c: +o.c || 0 }); if (F[p].n !== n) { F[p].n = n; put('fr', F); } if (o.k === 'ping') tell(p, { k: 'pong', ...mine() }); if (!was) emit('online', p); emit('friends'); } else emit('live', p, o, n); return; }
+    const kind = ((e.tags.find(t => t[0] === 't') || [])[1] || '').slice(7), key = short(p) + kind + (kind === 'dm' ? o.at : ''), q = +(o.q || o.at) || e.created_at * 1000; if (done[key] >= q) return; done[key] = q; { const K = Object.keys(done); if (K.length > 400) K.slice(0, 150).forEach(k => delete done[k]); } put('done', done);
+    if (kind === 'req') { const f = F[p]; if (f && f.st === 'friend') { note(p, 'acc', { q: Date.now() }, 30); return; } if (f && f.st === 'out') { F[p] = { n, st: 'in' }; accept(p); emit('accepted', p, n); return; } if (Object.values(F).filter(v => v.st === 'in').length > 40) return; F[p] = { n, st: 'in', at: now() }; save(); emit('request', p, n); }
+    else if (kind === 'acc') { const f = F[p]; if (f && f.st === 'out') { f.st = 'friend'; f.n = n; save(); ping([p]); emit('accepted', p, n); } } else if (kind === 'bye') { if (F[p]) { delete F[p]; LIVEF.delete(p); save(); } }
+    else if (kind === 'dm') { if (isFriend(p) && o.x) keepDM(p, [0, String(o.x).slice(0, 300), +o.at || Date.now()]); } else if (kind === 'inv') { if (isFriend(p) && o.r && now() - e.created_at < 1800) emit('invite', p, n, String(o.r).slice(0, 8)); }
+  }
+
+  /* ---------- on and off ---------- */
+  let beat = 0; function start(name) { S.name = clean(name); if (!S.name) return false; keys(); put('on', 1); if (S.on) { card(); emit('state'); return true; } S.on = true; (window.__relays || MAIN).forEach(link); sub(() => [{ kinds: [KEEP], '#p': [S.pub], since: now() - 30 * DAY, limit: 300 }, { kinds: [LIVE], '#p': [S.pub], since: now() - 20 }], inbox); setTimeout(card, 1800); setTimeout(() => ping(), 2600); beat = setInterval(() => { if (!document.hidden) ping(); }, 50000); emit('state'); phone(); return true; }
+  function stop() { put('on', 0); S.on = false; clearInterval(beat); R.forEach(r => { r.dead = true; try { r.ws.close(); } catch (e) { } }); R.length = 0; subs.clear(); count(); emit('state'); phone(); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.on) { R.forEach(r => { if (!r.ok && (!r.ws || r.ws.readyState > 1)) { r.back = 1500; r.go(); } }); setTimeout(() => ping(), 1500); } });
+  /* the app looks for requests now and then while the game is closed (needs the newer app) */
+  const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.MakwalNet; function phone() { if (P && P.watch) P.watch({ on: !!(S.on && get('bell', true)), pub: S.pub, relays: MAIN.slice(0, 4).join('|'), friends: Object.keys(F).filter(isFriend).join(), blocked: Object.keys(block).join() }).catch(() => { }); }
+  return { S, on, start, stop, search, request, accept, refuse, remove, block: blockHim, unblock, ping, alive, message, invite, tell, sub, say, isFriend, idOf, clean, LIVE, phone, get plugin() { return P; }, get friends() { return F; }, get blocked() { return block; }, DM, readDM(p) { if (DM[p]) { DM[p].un = 0; put('dm', DM); emit('friends'); } }, wasOn: () => !!get('on', 0), get, put, set find(v) { S.find = !!v; put('find', S.find); card(); }, get find() { return S.find; }, key: () => { keys(); return hex(sk); }, useKey(k) { if (!/^[0-9a-f]{64}$/.test(k)) return false; put('key', k); put('fr', {}); return true; }, keys };
+})();
