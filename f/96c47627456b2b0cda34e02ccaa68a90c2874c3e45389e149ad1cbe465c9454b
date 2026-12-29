@@ -1,0 +1,83 @@
+/* Settings and the player's own screen: every button can be moved, made bigger or smaller and fainter; how fast the camera
+   and the vehicles turn; how loud each kind of sound is; how much work the picture gives the phone. */
+'use strict';
+const CFG0 = { name: '', cam: 100, camCar: 100, turn: 100, steer: 100, vAll: 100, vVoice: 100, vCar: 100, vAmb: 100, vFx: 100, size: 100, see: 88, names: true, fix: false, sharp: 0, shadow: true, auto: true, cap: 60, fps: false, lay: {} };
+const CTRL = { cfg: { ...CFG0 } };
+/* what can be moved: on foot, in a vehicle, and what is always there */
+const HUDS = {
+  walk: { stick: 'چلنے والا گولا', bPunch: 'مکا', bRun: 'تیز', bJump: 'چھلانگ', bAct: 'کام والا بٹن', bAct2: 'دوسرا کام' },
+  drive: { steer: 'دائیں بائیں', bGas: 'ریس', bPunch: 'بریک', bRev: 'پیچھے', bBoost: 'بوسٹر', bJump: 'ہارن', bAct: 'اترنے والا بٹن', bAct2: 'دوسرا کام' },
+  both: { mapB: 'نقشہ', holdB: 'روکو', setB: 'سیٹنگ', info: 'پیسے اور صحت' }
+};
+function makeCtrl(H) {
+  const $ = id => document.getElementById(id), C = CTRL.cfg, SC = H.SC, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  Object.assign(C, H.store.get('cfg', {})); if (!C.lay || typeof C.lay !== 'object') C.lay = {}; ['walk', 'drive', 'both'].forEach(k => { C.lay[k] = C.lay[k] || {}; });
+  { const s = H.store.get('sens', null); if (s !== null && H.store.get('cfg', null) === null) C.turn = C.cam = C.camCar = C.steer = [72, 100, 135][s] || 100; }
+  let saveT = 0; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => H.store.set('cfg', C), 150); };
+  const now = () => H.app.classList.contains('drive') ? 'drive' : 'walk', slot = (id, m) => (HUDS.both[id] ? 'both' : m || now());
+
+  /* ---------- putting the buttons where he wants them. The numbers are kept as parts of the screen's height, so they fit another phone too ---------- */
+  const IDS = [...new Set([...Object.keys(HUDS.walk), ...Object.keys(HUDS.drive), ...Object.keys(HUDS.both)])], TOP = id => !!HUDS.both[id];
+  const mid = id => { const e = $(id), r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, q = { clientX: x, clientY: y }; return { x: H.PX(q), y: H.PY(q), w: SC.rot ? r.height : r.width, h: SC.rot ? r.width : r.height, on: r.width > 0 }; };
+  function apply(m = now()) {
+    IDS.forEach(id => { const e = $(id), L = C.lay[slot(id, m)][id] || {}, s = (L.s || 1) * (TOP(id) ? 1 : C.size / 100), o = LUX.no('hop') ? 1 : clamp((L.o == null ? 1 : L.o) * (TOP(id) ? 1 : C.see / 100), .08, 1); let x = (L.x || 0) * SC.H, y = (L.y || 0) * SC.H;
+      e.style.scale = s === 1 ? '' : s; e.style.opacity = o === 1 ? '' : o; if (id === 'stick' && e.classList.contains('on')) return; e.style.translate = x || y ? `${x}px ${y}px` : '';
+      /* never outside the screen, whatever phone it is */
+      if ((L.x || L.y || s !== 1) && !(id === 'stick' && e.classList.contains('on'))) { const c = mid(id); if (c.on) { const dx = clamp(c.x, c.w / 2 + 3, SC.W - c.w / 2 - 3) - c.x, dy = clamp(c.y, c.h / 2 + 3, SC.H - c.h / 2 - 3) - c.y; if (Math.abs(dx) > .5 || Math.abs(dy) > .5) { x += dx; y += dy; e.style.translate = `${x}px ${y}px`; } } } });
+    { const L = C.lay.both.mapB || {}, s = L.s || 1, e = $('area'); e.style.translate = $('mapB').style.translate || ''; e.style.marginTop = (s - 1) * $('mapB').offsetHeight / 2 + 'px'; e.style.opacity = L.o == null ? '' : L.o; }
+    H.app.classList.toggle('nonames', !C.names); CTRL.stickS = ((C.lay.walk.stick || {}).s || 1) * C.size / 100; const st = mid('stick'); if (st.on && !$('stick').classList.contains('on')) CTRL.rest = { x: st.x, y: st.y, r: st.w / 2 };
+  }
+  CTRL.apply = apply;
+  /* only for our own tests: which effects to leave out */
+  LUX.T.split('.').filter(k => k[0] === 'h').forEach(k => H.app.classList.add(k));
+  /* the two arrows are one pad: where its middle is now, and how wide half of it is */
+  CTRL.pad = () => { const p = mid('steer'); return { x: p.x, h: p.w / 2 }; };
+
+  /* ---------- the workshop for the buttons ---------- */
+  const ed = $('lay2'); let mode = 'walk', pick = null, back = null, drag = null, from = 'set';
+  ed.innerHTML = `<div id="lBox"></div><div id="lBar"><div class="seg"><button data-m="walk" type="button">پیدل</button><button data-m="drive" type="button">گاڑی</button></div><p id="lN"></p><label>سائز <input id="lS" type="range" min="60" max="170" step="5"><b></b></label><label>نظر آئے <input id="lO" type="range" min="10" max="100" step="5"><b></b></label><div class="row"><button id="lR" type="button">یہ بٹن اصل پر</button><button id="lZ" type="button">سب اصل پر</button></div><div class="row"><button id="lX" type="button">چھوڑ دو</button><button id="lY" class="yes" type="button">محفوظ کرو</button></div></div>`;
+  const inMode = () => [...Object.keys(HUDS[mode]), ...Object.keys(HUDS.both)], L0 = id => { const g = C.lay[slot(id, mode)]; return g[id] = g[id] || {}; }, title = id => HUDS[mode][id] || HUDS.both[id];
+  const round = id => !['bAct', 'bAct2', 'info', 'holdB', 'setB', 'steer'].includes(id);
+  function clash() { const o = inMode().map(id => ({ id, ...mid(id) })).filter(q => q.on), bad = new Set(); for (let a = 0; a < o.length; a++) for (let b = a + 1; b < o.length; b++) { const p = o[a], q = o[b], dx = Math.abs(p.x - q.x), dy = Math.abs(p.y - q.y), hit = round(p.id) && round(q.id) ? Math.hypot(dx, dy) < (p.w + q.w) / 2 - 2 : dx < (p.w + q.w) / 2 - 3 && dy < (p.h + q.h) / 2 - 3; if (hit) { bad.add(p.id); bad.add(q.id); } } return { o, bad }; }
+  CTRL.clash = m => { mode = m; const r = clash(); return { bad: [...r.bad], out: r.o.filter(q => q.x - q.w / 2 < -1 || q.y - q.h / 2 < -1 || q.x + q.w / 2 > SC.W + 1 || q.y + q.h / 2 > SC.H + 1).map(q => q.id), o: r.o }; };
+  function paintEd() {
+    apply(mode); const { o, bad } = clash(); $('lBox').innerHTML = o.map(q => `<i class="${q.id === pick ? 'me ' : ''}${bad.has(q.id) ? 'bad ' : ''}${round(q.id) ? 'rd' : ''}" style="left:${q.x - q.w / 2 - 4}px;top:${q.y - q.h / 2 - 4}px;width:${q.w + 8}px;height:${q.h + 8}px"></i>`).join('');
+    const L = pick ? C.lay[slot(pick, mode)][pick] || {} : {}, S = $('lS'), O = $('lO'); S.disabled = O.disabled = $('lR').disabled = !pick; S.value = Math.round((L.s || 1) * 100); O.value = Math.round((L.o == null ? 1 : L.o) * 100); S.nextElementSibling.textContent = S.value + '٪'; O.nextElementSibling.textContent = O.value + '٪';
+    $('lN').textContent = bad.size ? 'لال نشان والے بٹن ایک دوسرے پر ہیں، ذرا ہٹا دیں' : pick ? title(pick) + ': انگلی سے کھینچ کر جگہ بدلیں' : 'جس بٹن کو بدلنا ہے اسے دبائیں'; $('lN').className = bad.size ? 'bad' : ''; ed.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
+  }
+  function edMode(m) { mode = m; pick = null; H.icons(m === 'drive'); ['bAct', 'bAct2'].forEach((k, i) => { const b = $(k); b.hidden = false; b.textContent = m === 'drive' ? ['اتر جاؤ', 'بات کرو'][i] : ['اندر جاؤ', 'بات کرو'][i]; }); paintEd(); }
+  CTRL.edit = (m = 'walk') => { back = JSON.stringify(C.lay); H.menu(''); $('help').hidden = $('job').hidden = true; $('hud').hidden = false; H.app.classList.add('editing'); ed.hidden = false; edMode(m); };
+  const leave = keep => { if (!keep) { C.lay = JSON.parse(back); } save(); ed.hidden = true; H.app.classList.remove('editing'); H.icons(); H.label(); apply(); CTRL.open('btn'); if (keep) H.toast('بٹن محفوظ ہو گئے', 'good'); };
+  ed.addEventListener('pointerdown', e => { if (e.target.closest('#lBar')) return; e.preventDefault(); const x = H.PX(e), y = H.PY(e); let b = null, bd = 26; inMode().forEach(id => { const q = mid(id); if (!q.on) return; const d = Math.max(Math.abs(q.x - x) - q.w / 2, Math.abs(q.y - y) - q.h / 2); const v = d < 0 ? -1 / (1 + Math.hypot(q.x - x, q.y - y)) - 1 : d; if (v < bd) { bd = v; b = id; } }); pick = b; if (b) { const L = L0(b), q = mid(b); drag = { p: e.pointerId, x, y, lx: parseFloat($(b).style.translate) || 0, ly: parseFloat(($(b).style.translate || '').split(' ')[1]) || 0, q }; try { ed.setPointerCapture(e.pointerId); } catch (_) { } } paintEd(); });
+  ed.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.p) return; const L = L0(pick), q = drag.q, dx = clamp(H.PX(e) - drag.x, q.w / 2 + 3 - q.x, SC.W - q.w / 2 - 3 - q.x), dy = clamp(H.PY(e) - drag.y, q.h / 2 + 3 - q.y, SC.H - q.h / 2 - 3 - q.y); L.x = +((drag.lx + dx) / SC.H).toFixed(4); L.y = +((drag.ly + dy) / SC.H).toFixed(4); paintEd(); });
+  ['pointerup', 'pointercancel'].forEach(n => ed.addEventListener(n, () => { drag = null; }));
+  ed.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) edMode(b.dataset.m); });
+  $('lS').oninput = e => { if (pick) { L0(pick).s = e.target.value / 100; paintEd(); } }; $('lO').oninput = e => { if (pick) { L0(pick).o = e.target.value / 100; paintEd(); } };
+  $('lR').onclick = () => { if (pick) { delete C.lay[slot(pick, mode)][pick]; paintEd(); } }; $('lZ').onclick = () => { C.lay[mode] = {}; C.lay.both = {}; pick = null; paintEd(); }; $('lX').onclick = () => leave(0); $('lY').onclick = () => leave(1);
+
+  /* ---------- the settings ---------- */
+  const box = $('set'), TABS = [['me', 'کھلاڑی'], ['btn', 'بٹن'], ['sen', 'حساسیت'], ['snd', 'آواز'], ['pic', 'گرافکس']];
+  const slide = (k, t, a, b, st = 5, sub = '') => `<label class="sl"><span>${t}${sub ? `<small>${sub}</small>` : ''}</span><input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}"><b></b></label>`, tog = (k, t, sub = '') => `<label class="tg"><span>${t}${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" data-c="${k}"><i></i></label>`;
+  box.innerHTML = `<div class="sBox"><header><h2>سیٹنگ</h2><button id="setX" type="button" aria-label="بند کرو"></button></header><nav>${TABS.map(([k, t]) => `<button data-t="${k}" type="button">${t}</button>`).join('')}</nav><div class="pages">
+  <section data-p="me"><label class="nm"><span>آپ کا نام</span><input id="pN" type="text" maxlength="16" placeholder="اپنا نام لکھیں" autocomplete="off"></label><div class="stats" id="pS"></div></section>
+  <section data-p="btn"><button id="edW" class="wide" type="button">بٹن اپنی مرضی سے لگاؤ<small>جگہ، سائز اور مدھم، ہر بٹن الگ الگ</small></button>${slide('size', 'سب بٹنوں کا سائز', 70, 140)}${slide('see', 'سب بٹن کتنے نظر آئیں', 20, 100)}${tog('names', 'بٹنوں پر نام لکھے ہوں')}${tog('fix', 'چلنے والا گولا ایک جگہ رہے', 'بند ہو تو جہاں انگلی رکھیں وہیں آ جاتا ہے')}</section>
+  <section data-p="sen">${slide('cam', 'کیمرہ، پیدل', 40, 220)}${slide('camCar', 'کیمرہ، گاڑی میں', 40, 220)}${slide('turn', 'کھلاڑی کا مڑنا', 50, 180)}${slide('steer', 'گاڑی کا ہینڈل', 50, 180)}</section>
+  <section data-p="snd"><div class="two" id="sndW"></div>${slide('vAll', 'ساری آواز', 0, 100)}${slide('vVoice', 'لوگوں کی آوازیں', 0, 150)}${slide('vCar', 'انجن، ہارن، سائرن', 0, 150)}${slide('vAmb', 'گاؤں کا ماحول', 0, 150, 5, 'جانور، نہر، بازار')}${slide('vFx', 'باقی آوازیں', 0, 150, 5, 'مکا، قدم، سکے')}</section>
+  <section data-p="pic"><div class="seg" id="pre"><button data-g="low" type="button">ہلکی</button><button data-g="mid" type="button">درمیانی</button><button data-g="high" type="button">اعلیٰ</button></div>${slide('sharp', 'تصویر کی صفائی', 60, 200, 10)}${tog('shadow', 'سائے')}<div class="seg" id="cap"><button data-f="30" type="button">30 فریم<small>بیٹری کم خرچ</small></button><button data-f="60" type="button">60 فریم<small>زیادہ رواں</small></button></div>${tog('auto', 'فون پر بوجھ ہو تو خود ہلکی ہو جائے')}${tog('fps', 'رفتار کا نمبر دکھاؤ (FPS)')}<div class="two" id="picW"></div></section></div><footer><button id="setR" type="button">یہ صفحہ اصل پر</button><button id="setY" class="yes" type="button">کھیل میں واپس</button></footer></div>`;
+  ['snd'].forEach(k => $('sndW').append($(k))); ['tod', 'surf', 'glow', 'qual', 'lay'].forEach(k => $('picW').append($(k)));
+  const PAGE = { me: [], btn: ['size', 'see', 'names', 'fix'], sen: ['cam', 'camCar', 'turn', 'steer'], snd: ['vAll', 'vVoice', 'vCar', 'vAmb', 'vFx'], pic: ['sharp', 'shadow', 'auto', 'cap', 'fps'] }; let tab = 'btn';
+  const use = k => { if (k === 'size' || k === 'see' || k === 'names') apply(); if (k[0] === 'v') H.volume(); if (['sharp', 'shadow'].includes(k)) H.picture(k); if (k === 'fps') $('fpsN').hidden = !C.fps; };
+  function paint() {
+    box.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tab)); box.querySelectorAll('[data-p]').forEach(b => { b.hidden = b.dataset.p !== tab; });
+    box.querySelectorAll('[data-k]').forEach(e => { const k = e.dataset.k, v = k === 'sharp' ? C.sharp || Math.round(H.ratio() * 100) : C[k]; e.value = v; e.nextElementSibling.textContent = Math.round(v) + '٪'; e.style.setProperty('--f', (v - e.min) / (e.max - e.min)); }); box.querySelectorAll('[data-c]').forEach(e => { e.checked = !!C[e.dataset.c]; });
+    box.querySelectorAll('[data-f]').forEach(b => b.classList.toggle('on', +b.dataset.f === C.cap)); const g = H.preset(); box.querySelectorAll('[data-g]').forEach(b => b.classList.toggle('on', b.dataset.g === g)); $('pN').value = C.name;
+    const S = H.stats(), km = v => v < 1000 ? Math.round(v) + ' میٹر' : (v / 1000).toFixed(1) + ' کلومیٹر'; $('pS').innerHTML = [['پیسے', S.money + ' روپے'], ['مکمل کام', S.jobs], ['پیدل چلے', km(S.walk)], ['گاڑی چلائی', km(S.drive)], ['کھیل کا وقت', S.time < 3600 ? Math.round(S.time / 60) + ' منٹ' : (S.time / 3600).toFixed(1) + ' گھنٹے']].map(([a, b]) => `<div><small>${a}</small><b>${b}</b></div>`).join('');
+  }
+  CTRL.open = t => { if (t) tab = t; H.menu('set'); paint(); }; CTRL.paint = paint;
+  box.addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; C[k] = +e.target.value; save(); use(k); e.target.nextElementSibling.textContent = Math.round(C[k]) + '٪'; e.target.style.setProperty('--f', (C[k] - e.target.min) / (e.target.max - e.target.min)); });
+  box.addEventListener('change', e => { const k = e.target.dataset.c; if (k) { C[k] = e.target.checked; save(); use(k); } }); $('pN').addEventListener('input', e => { C.name = e.target.value.replace(/[<>&]/g, '').trim().slice(0, 16); save(); });
+  box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t) { tab = b.dataset.t; paint(); } else if (b.dataset.f) { C.cap = +b.dataset.f; save(); paint(); } else if (b.dataset.g) { H.choose(b.dataset.g); save(); paint(); } else if (b.closest('#picW')) paint(); });
+  $('setX').onclick = $('setY').onclick = () => { H.audio(); H.resume(); }; $('setR').onclick = () => { PAGE[tab].forEach(k => { C[k] = CFG0[k]; use(k); }); if (tab === 'btn') { C.lay = { walk: {}, drive: {}, both: {} }; apply(); } if (tab === 'pic') H.choose('high'); save(); paint(); }; $('edW').onclick = () => CTRL.edit(H.driving() ? 'drive' : 'walk');
+  $('setB').onclick = () => { if (H.playing()) CTRL.open(); }; $('setH').onclick = () => CTRL.open(); $('fpsN').hidden = !C.fps;
+  return CTRL;
+}
