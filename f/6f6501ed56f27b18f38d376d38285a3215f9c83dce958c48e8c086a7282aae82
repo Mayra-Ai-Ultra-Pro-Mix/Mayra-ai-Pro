@@ -53,5 +53,5 @@ const Grip = (() => {
     if (K.peg) [1, -1].forEach(s => { const n = s > 0 ? 'l' : 'r'; foot.set(s * K.peg[0], K.peg[1] - sy, -K.peg[2] - f); limb(R, BI['thigh_' + n], BI['calf_' + n], BI['foot_' + n], foot, pole.set(s * .35, .3, 1)); at(R, BI['calf_' + n], W, ql); R.B[BI['foot_' + n]].quaternion.copy(ql).invert().multiply(qd.setFromAxisAngle(fw, .05)); });
     return miss;
   }
-  return { closed, drive, limb };
+  return { closed, drive, limb, hand, at, turn };
 })();

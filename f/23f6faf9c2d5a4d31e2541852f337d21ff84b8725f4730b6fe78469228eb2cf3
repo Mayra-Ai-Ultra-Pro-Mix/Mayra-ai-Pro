@@ -2,7 +2,8 @@
 'use strict';
 const WEAR = new Map(), MEAS = {}; let wearMat = null;
 /* how wide and deep a body is at a height; side = how far from the middle still counts */
-function girth(type, y, dy, side) { const P = MEN[type].at.position.array, a = MEN[type].part, o = { x: .05, z0: 9, z1: -9 }; for (let i = 0; i < MEN[type].k; i++) { const X = Math.abs(P[i * 3]); if (Math.abs(P[i * 3 + 1] - y) > dy || X > side || a[i * 4] === 8 && y > MEN[type].J[5][1] + .2) continue; o.x = Math.max(o.x, X); o.z0 = Math.min(o.z0, P[i * 3 + 2]); o.z1 = Math.max(o.z1, P[i * 3 + 2]); } if (o.z0 > o.z1) { o.z0 = -.06; o.z1 = .12; } return o; }
+const GIRTH = new Map(); function girth(type, y, dy, side) { const k = type + Math.round(y * 200) + ',' + dy + ',' + side; let r = GIRTH.get(k); if (!r) GIRTH.set(k, r = girth0(type, y, dy, side)); return { ...r }; }
+function girth0(type, y, dy, side) { const P = MEN[type].at.position.array, a = MEN[type].part, o = { x: .05, z0: 9, z1: -9 }; for (let i = 0; i < MEN[type].k; i++) { const X = Math.abs(P[i * 3]); if (Math.abs(P[i * 3 + 1] - y) > dy || X > side || a[i * 4] === 8 && y > MEN[type].J[5][1] + .2) continue; o.x = Math.max(o.x, X); o.z0 = Math.min(o.z0, P[i * 3 + 2]); o.z1 = Math.max(o.z1, P[i * 3 + 2]); } if (o.z0 > o.z1) { o.z0 = -.06; o.z1 = .12; } return o; }
 function wearGeo(type, spec) {
   const key = type + JSON.stringify(spec); if (WEAR.has(key)) return WEAR.get(key); const J = MEN[type].J, p = [], n = [], c = [], u = [], si = [], sw = [], ix = [], k = J[5][1] / 1.42;
   /* a cloth tube or sheet: rows of points, each row a function of the angle or side */

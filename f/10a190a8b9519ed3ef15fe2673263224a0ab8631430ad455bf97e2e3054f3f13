@@ -51,7 +51,7 @@
 /* ---------- the settings ---------- */
 #set{background:#071019a8;padding:8px}
 .sBox{width:min(780px,100%);height:min(400px,100%);background:#0e1a25;color:#f2f5f7;border:1px solid #ffffff2b;border-radius:16px;display:grid;grid-template:auto minmax(0,1fr) auto/136px minmax(0,1fr);overflow:hidden;box-shadow:0 10px 40px #000a}
-.sBox header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:4px 16px;border-bottom:1px solid #ffffff1f}.sBox h2{margin:0;font-size:18px;font-weight:900;line-height:1.9}#setX{width:44px;height:40px;background:none;position:relative}#setX::before,#setX::after{content:"";position:absolute;left:13px;top:19px;width:18px;height:2.500px;background:#fff;border-radius:2px;transform:rotate(45deg)}#setX::after{transform:rotate(-45deg)}
+.sBox header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 16px;border-bottom:1px solid #ffffff1f}.sBox h2{margin:0;font-size:18px;font-weight:900;line-height:1.9}#setX{width:44px;height:40px;background:none;position:relative}#setX::before,#setX::after{content:"";position:absolute;left:13px;top:19px;width:18px;height:2.500px;background:#fff;border-radius:2px;transform:rotate(45deg)}#setX::after{transform:rotate(-45deg)}
 .sBox nav{display:grid;align-content:start;gap:3px;padding:8px;background:#ffffff0a;overflow:auto}.sBox nav button{min-height:44px;border-radius:10px;background:none;color:#ffffffc4;font-weight:700;font-size:15px;text-align:start;padding:2px 14px}.sBox nav button.on{background:#ffd75e;color:#1d1503;font-weight:900}
 .pages{overflow:auto;overscroll-behavior:contain;padding:6px 16px 12px}.pages section{display:grid;gap:4px}
 .sl{display:grid;grid-template-columns:minmax(118px,34%) 1fr 48px;gap:12px;align-items:center;min-height:46px;font-weight:700;font-size:14.500px;line-height:1.4;border-bottom:1px solid #ffffff12}.sl b{text-align:end;color:#ffd75e;font-size:14px}.sl small,.tg small,.wide small{display:block;font-weight:500;font-size:12px;color:#ffffff99}
@@ -65,3 +65,34 @@
 .sBox footer{grid-column:1/-1;display:flex;gap:8px;justify-content:space-between;padding:7px 12px;border-top:1px solid #ffffff1f}.sBox footer button{min-height:42px;border-radius:10px;background:#ffffff1a;color:#fff;font-weight:700;font-size:14px;padding:2px 18px}.sBox footer .yes{background:#129a5c;font-weight:900}
 #app:not(.low) .sBox{height:min(680px,100%);grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr)}#app:not(.low) .sBox nav{grid-auto-flow:column;grid-auto-columns:1fr;padding:6px;gap:2px}#app:not(.low) .sBox nav button{padding:2px;text-align:center;font-size:13.500px}
 .hmask .ring{display:none!important}.hsh #hud *{box-shadow:none!important;text-shadow:none!important}
+
+/* ---------- standing low, guns ---------- */
+.act[hidden],#gunB[hidden],#bSc[hidden],#bSw[hidden],#sight[hidden],#scope[hidden]{display:none!important}
+#bFl{--c:176 34 24}#bCr,#bPr,#bLL,#bLR,#bRel,#bNade{--k:.34}#bAim{--c:30 78 120}#bNade{--c:70 84 40}
+#bSc{position:absolute;border-radius:13px;min-width:46px;height:36px;padding:0 9px;background:rgb(11 22 32/.55);border:1.500px solid #ffffff85;color:#ffd75e;font-weight:900;font-size:16px;direction:ltr}
+#bSw{position:absolute;width:36px;height:36px;border-radius:12px;padding:0;background:rgb(11 22 32/.46);border:1.500px solid #ffffff70;display:grid;place-items:center}#bSw svg{width:20px;fill:none;stroke:#fff;stroke-width:2.600;stroke-linecap:round;stroke-linejoin:round}
+#gunB{position:absolute;display:flex;gap:5px;direction:ltr;pointer-events:none}#gunB button{pointer-events:auto;display:flex;align-items:center;gap:6px;height:38px;border-radius:10px;padding:0 9px;background:rgb(11 22 32/.40);border:1.500px solid #ffffff55;color:#fff}#gunB button.on{background:rgb(11 22 32/.72);border-color:#ffd75e}#gunB svg{height:20px;width:43px;fill:#fff}#gunB .on svg{fill:#ffd75e}#gunB b{font-weight:900;font-size:14px;line-height:1}#gunB small{font-size:11px;font-weight:700;color:#ffffffb0}#gunB .k svg{width:24px;height:24px;fill:none}
+#navT{position:absolute;text-align:center;font-weight:900;font-size:11.500px;line-height:1.5;color:#fff;background:#0b9a4ed9;border-radius:8px;padding:1px 6px;text-shadow:0 1px 2px #0008}
+#sight{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;z-index:1;--w:8px;color:#fff}#sight i{position:absolute;background:currentColor;box-shadow:0 0 2px #000,0 0 1px #000}#sight i:nth-child(1),#sight i:nth-child(2){width:9px;height:2px;top:-1px}#sight i:nth-child(1){left:var(--w)}#sight i:nth-child(2){right:var(--w)}#sight i:nth-child(3),#sight i:nth-child(4){width:2px;height:9px;left:-1px}#sight i:nth-child(3){top:var(--w)}#sight i:nth-child(4){bottom:var(--w)}#sight.hot{color:#ff4a36}
+#scope{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+#hitM{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;z-index:3;pointer-events:none;opacity:0;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round}#hitM.on{animation:hm .26s ease-out}#hitM.head{stroke:#ffd23a;stroke-width:3.600}#hitM.dead{stroke:#ff3322;stroke-width:4;animation-duration:.5s}@keyframes hm{0%{opacity:1;scale:1.35}35%{opacity:1;scale:1}100%{opacity:0;scale:1}}
+#dmgA{position:absolute;left:50%;top:50%;width:250px;height:250px;margin:-125px 0 0 -125px;z-index:3;pointer-events:none;opacity:0;fill:#ff3a28}#dmgA.on{animation:da 1.1s ease-out}@keyframes da{0%,45%{opacity:.85}100%{opacity:0}}
+#kitR{display:flex;gap:5px;width:100%}#kitR[hidden]{display:none}#kitR span{flex:1;background:rgb(11 22 32/.46);border:1px solid var(--c);border-radius:7px;padding:0 5px 3px;display:grid;gap:1px}#kitR small{font-size:10.500px;font-weight:700;line-height:1.5;color:var(--c)}#kitR i{display:block;height:3px;border-radius:2px;background:linear-gradient(90deg,var(--c) var(--v),#ffffff30 0)}
+.sHd{grid-column:1/-1;margin:6px 0 0!important;font-weight:900;color:var(--ajrak);border-bottom:2px solid #0b4f7326}#mapH{font-weight:900;color:var(--green);text-align:center;font-size:14.500px;line-height:1.5}
+#map .btns{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}#info:has(#kitR:not([hidden])){width:150px}
+/* standing up */
+#navT{top:134px;left:6px;width:128px}#bAct{bottom:140px}#bAct2{bottom:192px}
+#bCr{left:150px;bottom:38px;width:46px;height:46px}#bPr{left:150px;bottom:92px;width:42px;height:42px}#bAim{right:28px;bottom:218px;width:58px;height:58px}#bSc{right:96px;bottom:250px}#bRel{right:160px;bottom:250px;width:44px;height:44px}#bNade{right:32px;bottom:290px;width:50px;height:50px}#bSw{right:92px;bottom:298px}#bFl{left:32px;bottom:184px;width:56px;height:56px}#bLL{left:24px;bottom:254px;width:46px;height:46px}#bLR{left:80px;bottom:254px;width:46px;height:46px}#gunB{bottom:1px;left:8px}#gunB button{height:34px;padding:0 6px;gap:4px}#gunB svg{width:34px}
+#bCr span,#bPr span,#bRel span,#bNade span{font-size:9.500px}
+/* lying down */
+.low #navT{top:128px;left:4px;width:132px}.low:not(.drive) #bAct{bottom:108px}.low:not(.drive) #bAct2{bottom:160px}
+.low #bCr{left:auto;right:210px;bottom:22px;width:58px;height:58px}.low #bPr{left:auto;right:278px;bottom:22px;width:54px;height:54px}.low #bRel{left:220px;right:auto;bottom:187px;width:50px;height:50px}.low #bSw{right:238px;bottom:230px}.low #bAim{right:36px;bottom:216px;width:64px;height:64px}.low #bSc{right:112px;bottom:230px}.low #bNade{right:176px;bottom:220px;width:54px;height:54px}.low #bFl{left:150px;bottom:182px;width:60px;height:60px}.low #bLL{left:18px;bottom:186px;width:50px;height:50px}.low #bLR{left:78px;bottom:186px;width:50px;height:50px}
+.low #gunB{left:188px;bottom:9px}.low #gunB button{height:38px;padding:0 8px;gap:6px}.low #gunB svg{width:40px}
+.scoped #bubs{visibility:hidden}
+.low #help{bottom:62px!important}
+#lng{margin-inline-start:auto;min-width:210px}#lng button{min-height:34px;font-size:14px;padding:0 12px}
+/* Latin letters: the page runs the other way */
+.ro h1,.ro .card h2,.ro #bigA{font-family:Vazirmatn,sans-serif;font-weight:900;line-height:1.35}.ro h1{font-size:46px}.ro #bigA{font-size:36px}.ro .act span{font-size:10px;letter-spacing:-.1px}.ro .tg i::before{right:auto;left:3px;transition:left .15s}.ro .tg input:checked+i::before{right:auto;left:23px}
+/* smaller phones */
+@container (max-width:860px) and (orientation:landscape){.low #gunB{left:178px}.low #gunB button{padding:0 5px;gap:4px}.low #gunB svg{width:33px}.low #gunB .k svg{width:20px}}
+@container (max-height:392px) and (orientation:landscape){.low #bAim{bottom:208px;width:58px;height:58px}.low #bNade{width:50px;height:50px}}

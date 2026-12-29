@@ -1,0 +1,37 @@
+/* Where to: he presses a place on the map, it turns green, and a green line leads there along the roads,
+   on the small map, on the big one and on the ground before his feet. */
+'use strict';
+function makeNav(H) {
+  const { me, VIL, scene } = H, GREEN = '#16d36b', N = 42, W = .42, $ = id => document.getElementById(id); let to = null, path = [], t = 0, told = '', on = false;
+  const g = new THREE.BufferGeometry(), P = new Float32Array(N * 6), U = new Float32Array(N * 4), ix = []; for (let i = 0; i < N - 1; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2).setUsage(THREE.DynamicDrawUsage)); g.setIndex(ix);
+  const C = document.createElement('canvas'); C.width = 64; C.height = 128; { const x = C.getContext('2d'); x.fillStyle = 'rgba(14,190,92,.62)'; x.fillRect(6, 0, 52, 128); x.fillStyle = 'rgba(120,255,176,.95)'; x.fillRect(4, 0, 5, 128); x.fillRect(55, 0, 5, 128); x.strokeStyle = 'rgba(240,255,246,.98)'; x.lineWidth = 11; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(18, 84); x.lineTo(32, 56); x.lineTo(46, 84); x.stroke(); }
+  const tex = new THREE.CanvasTexture(C); tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const line = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 })); line.frustumCulled = false; line.visible = false; line.renderOrder = 2; scene.add(line);
+  const bc = document.createElement('canvas'); bc.width = 4; bc.height = 128; { const x = bc.getContext('2d'), q = x.createLinearGradient(0, 0, 0, 128); q.addColorStop(0, 'rgba(22,211,107,0)'); q.addColorStop(.6, 'rgba(22,211,107,.26)'); q.addColorStop(1, 'rgba(60,255,150,.72)'); x.fillStyle = q; x.fillRect(0, 0, 4, 128); }
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(.75, .75, 26, 20, 1, true), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false })); post.visible = false; scene.add(post);
+  /* the shortest way along the roads, from where he stands to the door */
+  function way(a, b) {
+    const A = VIL.near(a.x, a.z), B = VIL.near(b.x, b.z), out = [[a.x, a.z]]; if (Math.hypot(a.x - b.x, a.z - b.z) < 14) return [...out, [b.x, b.z]]; if (A.d > 1.2) out.push([A.x, A.z]); if (A.i !== B.i) {
+      const Q = VIL.nodes, D = Q.map(() => 1e9), from = Q.map(() => -1), did = Q.map(() => 0); D[A.e.a] = A.t; D[A.e.b] = A.e.l - A.t; for (; ;) { let k = -1; for (let i = 0; i < D.length; i++) if (!did[i] && D[i] < 1e9 && (k < 0 || D[i] < D[k])) k = i; if (k < 0) break; did[k] = 1; Q[k].e.forEach(i => { const e = VIL.edges[i], o = e.a === k ? e.b : e.a; if (D[k] + e.l < D[o]) { D[o] = D[k] + e.l; from[o] = k; } }); }
+      let k = D[B.e.a] + B.t < D[B.e.b] + B.e.l - B.t ? B.e.a : B.e.b; const L = []; for (let q = 0; k >= 0 && q < 90; q++) { L.unshift([Q[k].x, Q[k].z]); k = from[k]; } out.push(...L);
+    } if (B.d > 1.2) out.push([B.x, B.z]); out.push([b.x, b.z]); return out;
+  }
+  const len = L => { let s = 0; for (let i = 1; i < L.length; i++) s += Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]); return s; };
+  function lay() { /* the strip on the ground: the next sixty metres of the way, corners rounded off */
+    const L = []; let left = 64, d = me.car ? 3.2 : 1.1; for (let i = 1; i < path.length && left > 0; i++) { const a = path[i - 1], b = path[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .01) continue; while (d < l && left > 0) { L.push([a[0] + (b[0] - a[0]) * d / l, a[1] + (b[1] - a[1]) * d / l]); d += 1.62; left -= 1.62; } d -= l; }
+    for (let q = 0; q < 2; q++) for (let i = 1; i < L.length - 1; i++) { L[i] = [(L[i - 1][0] + L[i][0] * 2 + L[i + 1][0]) / 4, (L[i - 1][1] + L[i][1] * 2 + L[i + 1][1]) / 4]; } const n = Math.min(N, L.length); let s = 0;
+    for (let i = 0; i < n; i++) { const a = L[Math.max(0, i - 1)], b = L[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, w = me.car ? W * 1.7 : W; if (i) s += Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]); P[i * 6] = L[i][0] + dz / l * w; P[i * 6 + 1] = P[i * 6 + 4] = .085; P[i * 6 + 2] = L[i][1] - dx / l * w; P[i * 6 + 3] = L[i][0] - dz / l * w; P[i * 6 + 5] = L[i][1] + dx / l * w; U[i * 4] = 0; U[i * 4 + 2] = 1; U[i * 4 + 1] = U[i * 4 + 3] = s / 1.7; }
+    g.setDrawRange(0, Math.max(0, n - 1) * 6); g.attributes.position.needsUpdate = g.attributes.uv.needsUpdate = true;
+  }
+  const aim = () => to || H.job(), say = s => { if (s !== told) { told = s; const e = $('navT'); e.textContent = s; e.hidden = !s; } };
+  function tick(dt) {
+    const T = aim(); on = !!T && H.playing(); line.visible = on && path.length > 1; post.visible = on && !!to; if (!T) { path = []; say(''); return; } tex.offset.y = (tex.offset.y - dt * .9) % 1; if (post.visible) { post.position.set(T.x, 13, T.z); post.material.opacity = .75 + .25 * Math.sin(H.now() * 3); }
+    if ((t -= dt) > 0) return; t = .34; path = way(me, T); lay(); const d = Math.hypot(T.x - me.x, T.z - me.z); if (to) { say(`${to.n || 'نشان'} · ${Math.round(len(path))} میٹر`); if (d < (me.car ? 9 : 5)) { H.toast('منزل پر پہنچ گئے!', 'good'); H.chime(); clear(); } } else say('');
+  }
+  function clear() { to = null; path = []; t = 0; line.visible = post.visible = false; say(''); }
+  function set(x, z, n) { to = { x, z, n: n || '' }; t = 0; path = way(me, to); }
+  /* on a map drawn in metres: s = how many dots one metre has */
+  function draw(x, s, big) { const T = aim(); if (!T || path.length < 2) return; x.save(); x.lineCap = x.lineJoin = 'round'; const go = () => { x.beginPath(); path.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(me.x, me.z))); x.stroke(); }; x.strokeStyle = '#05502a'; x.lineWidth = (big ? 6.4 : 8.5) / s; go(); x.strokeStyle = GREEN; x.lineWidth = (big ? 3.8 : 5.4) / s; go(); x.restore(); if (to) { x.fillStyle = GREEN; x.strokeStyle = '#fff'; x.lineWidth = 2.4 / s; x.beginPath(); x.arc(T.x, T.z, (big ? 8.5 : 7.5) / s, 0, 7); x.fill(); x.stroke(); if (big) { x.strokeStyle = GREEN; x.lineWidth = 2; x.beginPath(); x.arc(T.x, T.z, 14, 0, 7); x.stroke(); } } }
+  return { tick, set, clear, draw, way, get to() { return to; }, get path() { return path; }, line };
+}
