@@ -1,0 +1,20 @@
+/* The opening: the village wakes up while it is being built. The sun comes up as far as the work has got; buffaloes, tractor and milkman go by.
+   Ready pictures only (painted by tools/dawn_art.py), moved by CSS transform or opacity, so it runs on evenly while the script is busy, and costs the phone little memory. */
+'use strict';
+const DAWN = (() => {
+  const $ = id => document.getElementById(id), box = $('dawn');
+  if (!box) return { at() { }, open() { } };
+  const el = (c, h = '', st = '') => { const e = document.createElement('div'); e.className = c; e.innerHTML = h; if (st) e.style.cssText = st; box.append(e); return e; }, pic = n => `<img src="dawn_${n}.webp" alt="">`;
+  const day = el('dDay'), sun = el('dSun', pic('sun'));
+  for (let i = 0; i < 2; i++) el('dBirds', `<u>${pic('birds')}</u>`, `top:${7 + i * 15}%;height:${i ? 9 : 14}cqh;animation-duration:${i ? 27 : 21}s;animation-delay:${i ? -13 : -2}s`);
+  const palm = (n, x, h, b, d) => el('dPalm', pic('palm' + n), `left:${x}%;height:${h}cqh;bottom:${b}%;animation-duration:${d}s;animation-delay:${-d * .4}s`);
+  palm(1, 8, 42, 33, 5.2); palm(2, 71, 32, 34, 4.8); palm(1, 83, 45, 33, 6.1);
+  el('dLand', pic('land')); for (let i = 0; i < 2; i++) el('dSmoke', '', `animation-delay:${-i * 3}s`);
+  palm(2, -2, 60, 26, 5.6); palm(1, 93, 63, 25, 6.6);
+  /* who goes by, from right to left: [picture, height, shape of one step (0 = stands still), seconds of a step, seconds across, waits, lane] */
+  [['tractor', 34, 0, 0, 24, -21, -2], ['cycle', 27, 0, 0, 19, -1, -1], ['man', 26, 128 / 250, 1.1, 30, -5.5, .5], ['goat', 10.5, 1.1, .62, 30, -3.6, .3], ['buffalo', 23, 400 / 230, 1.25, 30, -8.3, 0], ['buffalo', 24, 400 / 230, 1.25, 30, -10.4, .6], ['goat', 11.5, 1.1, .62, 30, -4.2, 1.2], ['buffalo', 15, 400 / 230, .95, 30, -12, 1.4], ['bike', 28, 0, 0, 9, -4.7, 1.6]].forEach(([n, h, q, s, T, w, l]) => el(q ? 'dGo st' : 'dGo', q ? `<u style="width:${(h * q).toFixed(2)}cqh">${pic(n)}</u>` : pic(n), `height:${h}cqh;bottom:${15.5 - l * 2.6}%;animation-duration:${T}s;animation-delay:${w}s;--s:${s}s`));
+  el('dWheat', pic('wheat'));
+  let p0 = -1; const at = p => { p = Math.max(p0, Math.min(1, p)); if (p - p0 < .02 && p < 1) return; p0 = p; sun.style.transform = `translate(-50%,${((1 - p) * 74).toFixed(1)}cqh)`; day.style.opacity = (p * p).toFixed(2); $('bar').style.transform = `scaleX(${p.toFixed(3)})`; };
+  at(0);
+  return { at, open() { if (!box.isConnected || box.classList.contains('go')) return; at(1); box.classList.add('go'); setTimeout(() => box.remove(), 1700); } };
+})();
