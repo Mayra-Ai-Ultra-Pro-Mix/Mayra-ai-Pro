@@ -1,0 +1,50 @@
+/* One and the same robbers on every phone. He on whose phone they stand thinks for them and tells the others ten times a second
+   where they are; there they are only shown. Whoever hits one tells the owner, and the owner tells everybody when one falls. */
+'use strict';
+function makeShare(H) {
+  const { me, scene, cars, CX } = H, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), fin = v => typeof v === 'number' && isFinite(v), r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
+  const GK = Object.keys(GUNS), ACT = ['', 'ride', 'down', 'hurt', 'punch'], T = () => H.tog(), A = () => H.arm(), G = new Map(); let ids = 0, sendT = 0; /* G: a friend's key -> { F: his robbers here, B: his motorcycles, off } */
+  const box = p => { let g = G.get(p.pub); if (!g) G.set(p.pub, g = { F: new Map(), B: new Map(), off: null, at: 0 }); return g; }, live = () => T().live(), own = () => A().foes.filter(h => !h.rem);
+
+  /* ---------- the owner's side ---------- */
+  const card = h => ({ k: 'fn', i: h.nid || (h.nid = ++ids), g: GK.indexOf(h.gun), v: h.look || 0, r: h.raid ? 1 : 0, c: A().CAMPS.indexOf(h.camp), l: h.camp.lv, h: r2(h.hp) });
+  function born(h) { h.nid = ++ids; if (live().length) T().all(card(h)); }
+  function fell(h, x, z, by) { if (h.rem || !h.nid) return; T().all({ k: 'fx', i: h.nid, x: r2(h.x), z: r2(h.z), dx: r2(x), dz: r2(z), by: by === me ? H.pub() : by && by.net ? by.net.pub : '' }); }
+  function shot(h, a, b) { if (live().length) T().quick({ k: 'fb', i: h.nid, a: [r2(a.x), r2(a.y), r2(a.z)], b: [r2(b.x), r2(b.y), r2(b.z)] }); }
+  function camp(c, on, clean) { if (live().length) T().all({ k: 'fc', c: A().CAMPS.indexOf(c), on: on ? 1 : 0, cl: clean ? 1 : 0, n: c.all || 0 }); }
+  function joined(p) { own().forEach(h => { if (h.mode !== 'down' || h.light) T().to(p, card(h)); }); A().CAMPS.forEach((c, i) => { if (c.on && !c.rem) T().to(p, { k: 'fc', c: i, on: 1, cl: 0, n: c.all || 0 }); }); const R = H.raid(); if (R.on) T().to(p, { k: 'rd', on: 1, n: R.on.all, p: R.on.name }); const q = H.air().state(); if (q && T().isHost()) T().to(p, { k: 'ad', q }); }
+  function send() {
+    const F = own().filter(h => h.nid && (h.mode !== 'down' || h.light)); const B = cars.filter(c => c.raid && c.raid !== 1 && !c.net && c !== me.car); if (!F.length && !B.length) return;
+    T().quick({ k: 'fs', t: Date.now() % 1e7, L: F.map(h => [h.nid, r2(h.x), r2(h.y || 0), r2(h.z), r2(wrap(h.yaw)), r2(h.sp || 0), Math.max(0, ACT.indexOf(h.act)), (h.aim ? 1 : 0) | (h.low ? 2 : 0) | (h.back ? 4 : 0) | (h.wake ? 8 : 0) | (h.rise ? 16 : 0), r2(h.aimP || 0), r2(h.lt || 0), h.car ? h.car.bid || (h.car.bid = ++ids) : 0]), B: B.map(c => [c.bid || (c.bid = ++ids), r2(c.x), r2(c.z), r2(wrap(c.yaw)), r2(c.v), r2(c.lean || 0), c.over || c.toss ? 1 : 0]) });
+  }
+
+  /* ---------- the others' side ---------- */
+  const gone = h => { if (h.gone) return; h.gone = 1; scene.remove(h.rig.root); const L = A().foes, i = L.indexOf(h); if (i >= 0) L.splice(i, 1); }, noBike = c => { scene.remove(c.m); const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); };
+  function left(p) { const g = G.get(p.pub); if (!g) return; g.F.forEach(h => { if (h.mode !== 'down') gone(h); }); g.B.forEach(noBike); G.delete(p.pub); A().CAMPS.forEach(c => { if (c.rem === p.pub) { c.rem = null; c.left = 0; } }); H.raid().far(null, 0); }
+  function heard(p, o) {
+    const g = box(p); if (o.k === 'fn') { if (!fin(o.i) || g.F.has(o.i) || g.F.size > 14) return; const c = A().CAMPS[o.c], h = Object.assign(A().robber(o.v ? 1 : 0), { foe: 1, rem: p, nid: o.i, raid: o.r ? 1 : 0, camp: c || { lv: clamp(+o.l || 1, 1, 3), x: 0, z: 0, left: 9 }, mode: 'foe', hp: 9, gun: GK[o.g] || 'pistol', voice: 130, buf: [], at0: performance.now() }); h.rig.root.visible = false; h.x = h.z = 999; g.F.set(o.i, h); A().foes.push(h); }
+    else if (o.k === 'fs') { if (!Array.isArray(o.L) || !Array.isArray(o.B)) return; const t = performance.now(), dT = t - o.t; g.off = g.off == null || Math.abs(dT - g.off) > 3000 ? dT : Math.min(g.off + .4, dT); const w = o.t + g.off; g.at = t; o.L.slice(0, 14).forEach(a => { if (!Array.isArray(a) || a.length < 11 || !a.every(fin)) return; const h = g.F.get(a[0]); if (!h || h.mode === 'down') return; h.at0 = t; if (h.buf.length && w <= h.buf[h.buf.length - 1].t) return; h.buf.push({ t: w, a }); if (h.buf.length > 12) h.buf.shift(); }); o.B.slice(0, 8).forEach(a => { if (!Array.isArray(a) || a.length < 7 || !a.every(fin)) return; let c = g.B.get(a[0]); if (!c) { c = H.newCar('bike', a[1], a[2], a[3], undefined, 'bikeD'); c.net = p; c.roam = 1; c.buf = []; g.B.set(a[0], c); } c.at0 = t; if (c.buf.length && w <= c.buf[c.buf.length - 1].t) return; c.buf.push({ t: w, a }); if (c.buf.length > 12) c.buf.shift(); }); }
+    else if (o.k === 'fx') { const h = g.F.get(o.i); if (!h || h.mode === 'down') return; if (fin(o.x) && fin(o.z)) { h.x = o.x; h.z = o.z; } h.car = null; h.aim = 0; h.hp = 0; CX.fling(h, clamp(+o.dx || 0, -9, 9), clamp(+o.dz || 0, -9, 9), 1.1, true); H.speak(h, 'hit4 hit3', 1.1, 1); A().drop(h.x, h.z, h.gun); if (h.raid) H.coins(h.x, h.z, 4); if (o.by === H.pub()) { A().mark(0, 1); H.earn(25); } g.F.delete(o.i); }
+    else if (o.k === 'fb') { const h = g.F.get(o.i), a = o.a, b = o.b; if (!h || h.mode === 'down' || !Array.isArray(a) || !Array.isArray(b) || a.length !== 3 || b.length !== 3 || ![...a, ...b].every(fin)) return; A().shotOf(h.gun, a, b, h); }
+    else if (o.k === 'fh') { /* he hit one of mine */ const h = own().find(q => q.nid === o.i); if (!h || h.mode === 'down' || !p.h) return; const d = clamp(+o.d || 0, 0, 400); A().strike(h, d, false, clamp(+o.x || 0, -9, 9), clamp(+o.z || 0, -9, 9), p.h); if (h.mode !== 'down') A().foes.forEach(f => { if (f.camp === h.camp && !f.car && !f.rem) f.wake = 1; }); }
+    else if (o.k === 'fw') { const h = g.F.get(o.i); if (h) H.wound(clamp(+o.d || 0, 0, 26), h); }
+    else if (o.k === 'fc') { const c = A().CAMPS[o.c]; if (!c) return; if (o.cl) { if (c.rem === p.pub || !c.on) { const by = dist(c, me) < 140; c.rem = null; c.all = clamp(+o.n || 1, 1, 6); c.left = 0; c.clean = H.now(); c.on = 0; if (by) A().won(c); } } else if (o.on) { if (c.on && !c.rem) { /* both woke the same camp: the smaller key keeps it */ if (H.pub() < p.pub) return; A().foes.filter(h => h.camp === c && !h.rem).forEach(gone); c.on = 0; } c.rem = p.pub; c.left = c.all = clamp(+o.n || 1, 1, 6); } else if (c.rem === p.pub) { c.rem = null; c.left = 0; } }
+    else if (o.k === 'rd') H.raid().far(p, o.on ? 1 : 0, clamp(o.n | 0, 1, 4), String(o.p || '').slice(0, 40), !!o.ok);
+    else if (o.k === 'ad') { const q = o.q; if (q && [q.x, q.z, q.a, q.s].every(fin) && Math.max(Math.abs(q.x), Math.abs(q.z)) < 330 && !(H.air().on && H.air().on.s === q.s)) { H.air().start({ x: q.x, z: q.z, a: q.a, s: q.s }); if (fin(q.t)) H.air().skip(clamp(q.t, 0, 400)); } }
+  }
+  /* my bullet, my fist, my grenade on one of theirs */
+  function hit(h, dmg, x, z) { if (h.mode === 'down') return; T().to(h.rem, { k: 'fh', i: h.nid, d: r2(dmg), x: r2(x), z: r2(z) }); if (Math.random() < .3 && h.act === '') { h.act = 'hurt'; h.at = 0; h.hurtT = .35; } }
+  const wounded = (q, d, h) => T().to(q.net, { k: 'fw', i: h.nid, d: r2(d) });
+
+  /* everybody a robber can see: me, and my friends' men */
+  const us = () => { const L = live().filter(p => p.h && p.h.act !== 'down' && !p.h.away).map(p => p.h); return H.state() === 'play' || !L.length ? [me, ...L] : L; }, near = h => { let b = me, d = 1e9; us().forEach(q => { const e = dist(q, h); if (e < d) { d = e; b = q; } }); return b; };
+  const lerp = (a, b, k) => a + (b - a) * k;
+  function tick(dt) {
+    if (live().length && (sendT -= dt) < 0) { sendT = .1; send(); }
+    const now = performance.now(), t = now - 170; G.forEach((g, pub) => {
+      g.B.forEach((c, id) => { if (now - c.at0 > 3500) { noBike(c); g.B.delete(id); return; } const L = c.buf; if (!L.length) return; let i = L.length - 1; while (i > 0 && L[i].t > t) i--; const a = L[i].a, B = L[i + 1] || L[i], b = B.a, k = B === L[i] ? 0 : clamp((t - L[i].t) / (B.t - L[i].t), 0, 1); c.x = lerp(a[1], b[1], k); c.z = lerp(a[2], b[2], k); c.yaw = a[3] + wrap(b[3] - a[3]) * k; c.v = b[4]; c.lean = b[6] ? 1.2 : b[5]; c.gasOn = Math.abs(c.v) > .5; c.m.visible = dist(c, me) < 200; });
+      g.F.forEach((h, id) => { if (h.mode === 'down') return; if (now - h.at0 > 3500) { gone(h); g.F.delete(id); return; } const L = h.buf; if (!L.length) return; let i = L.length - 1; while (i > 0 && L[i].t > t) i--; const a = L[i].a, B = L[i + 1] || L[i], b = B.a, k = B === L[i] ? 0 : clamp((t - L[i].t) / (B.t - L[i].t), 0, 1), f = b[7]; h.x = lerp(a[1], b[1], k); h.y = lerp(a[2], b[2], k); h.z = lerp(a[3], b[3], k); h.yaw = a[4] + wrap(b[4] - a[4]) * k; h.sp = lerp(a[5], b[5], k); const act = ACT[clamp(b[6] | 0, 0, 4)]; h.hurtT = (h.hurtT || 0) - dt; if (act !== h.act && !(h.act === 'hurt' && h.hurtT > 0)) { h.act = act; h.at = 0; } h.aim = f & 1; h.low = f & 2 ? 1 : 0; h.back = !!(f & 4); h.wake = f & 8 ? 1 : 0; h.rise = f & 16 ? 1 : 0; h.aimP = lerp(a[8], b[8], k); h.lt = lerp(a[9], b[9], k); h.car = b[10] ? g.B.get(b[10]) || null : null; if (h.act === 'ride') { if (h.car) H.seat(h, h.car); else h.act = ''; }
+        /* the people of this phone run from him too */ if (h.aim && (h.sc = (h.sc || 0) - dt) < 0) { h.sc = 1.2; H.folk.forEach(q => { if (q.mode === 'walk' && !q.job && dist(q, h) < 9 && Math.random() < .5) H.flee(q, 5); }); } }); });
+  }
+  return { tick, born, fell, shot, camp, joined, left, heard, hit, wounded, us, near, G, get many() { return live().length > 0; } };
+}
