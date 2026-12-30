@@ -7,7 +7,7 @@ const CTRL = { cfg: { ...CFG0 } };
 const HUDS = {
   walk: { stick: 'چلنے والا گولا', bPunch: 'مکا', bRun: 'تیز', bJump: 'چھلانگ', bAct: 'کام والا بٹن', bAct2: 'دوسرا کام', bCr: 'جھکو اور پھسلو', bPr: 'لیٹو', bAim: 'نشانہ', bSc: 'دوربین', bRel: 'گولی بھرو', bNade: 'بم', bSw: 'بم بدلو', bFl: 'بائیں ہاتھ کا فائر', bLL: 'بائیں جھانکو', bLR: 'دائیں جھانکو', gunB: 'بندوقیں' },
   drive: { steer: 'دائیں بائیں', bGas: 'ریس', bPunch: 'بریک', bRev: 'پیچھے', bBoost: 'بوسٹر', bJump: 'ہارن', bAct: 'اترنے والا بٹن', bAct2: 'دوسرا کام' },
-  both: { frB: 'دوست', chB: 'میسج', miB: 'مائیک', eaB: 'سننا', mapB: 'نقشہ', holdB: 'روکو', setB: 'سیٹنگ', info: 'پیسے اور صحت' }
+  both: { bagB: 'بیگ', frB: 'دوست', chB: 'میسج', miB: 'مائیک', eaB: 'سننا', mapB: 'نقشہ', holdB: 'روکو', setB: 'سیٹنگ', info: 'پیسے اور صحت' }
 };
 function makeCtrl(H) {
   const $ = id => document.getElementById(id), C = CTRL.cfg, SC = H.SC, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -37,7 +37,7 @@ function makeCtrl(H) {
   const ed = $('lay2'); let mode = 'walk', pick = null, back = null, drag = null, from = 'set';
   ed.innerHTML = `<div id="lBox"></div><div id="lBar"><div class="seg"><button data-m="walk" type="button">پیدل</button><button data-m="drive" type="button">گاڑی</button></div><p id="lN"></p><label>سائز <input id="lS" type="range" min="60" max="170" step="5"><b></b></label><label>نظر آئے <input id="lO" type="range" min="10" max="100" step="5"><b></b></label><div class="row"><button id="lR" type="button">یہ بٹن اصل پر</button><button id="lZ" type="button">سب اصل پر</button></div><div class="row"><button id="lX" type="button">چھوڑ دو</button><button id="lY" class="yes" type="button">محفوظ کرو</button></div></div>`;
   const inMode = () => [...Object.keys(HUDS[mode]), ...Object.keys(HUDS.both)], L0 = id => { const g = C.lay[slot(id, mode)]; return g[id] = g[id] || {}; }, title = id => HUDS[mode][id] || HUDS.both[id];
-  const round = id => !['frB', 'chB', 'miB', 'eaB', 'bAct', 'bAct2', 'info', 'holdB', 'setB', 'steer', 'gunB', 'bSc', 'bSw'].includes(id);
+  const round = id => !['bagB', 'frB', 'chB', 'miB', 'eaB', 'bAct', 'bAct2', 'info', 'holdB', 'setB', 'steer', 'gunB', 'bSc', 'bSw'].includes(id);
   function clash() { const o = inMode().map(id => ({ id, ...mid(id) })).filter(q => q.on), bad = new Set(); for (let a = 0; a < o.length; a++) for (let b = a + 1; b < o.length; b++) { const p = o[a], q = o[b], dx = Math.abs(p.x - q.x), dy = Math.abs(p.y - q.y), hit = round(p.id) && round(q.id) ? Math.hypot(dx, dy) < (p.w + q.w) / 2 - 2 : dx < (p.w + q.w) / 2 - 3 && dy < (p.h + q.h) / 2 - 3; if (hit) { bad.add(p.id); bad.add(q.id); } } return { o, bad }; }
   CTRL.clash = m => { mode = m; const r = clash(); return { bad: [...r.bad], out: r.o.filter(q => q.x - q.w / 2 < -1 || q.y - q.h / 2 < -1 || q.x + q.w / 2 > SC.W + 1 || q.y + q.h / 2 > SC.H + 1).map(q => q.id), o: r.o }; };
   function paintEd() {
