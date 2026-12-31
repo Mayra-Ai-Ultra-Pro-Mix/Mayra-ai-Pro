@@ -15539,7 +15539,7 @@ function elCut(all,late){let b=EL.buf;
   for(;;){const first=!EL.n,want=late?2:first?14:EL.jobs.length?130:elLeft()>5000?110:45;let k=0;
     for(;;){const m=b.slice(k).match(EL_END);if(!m||/\d\.$/.test(m[0]))break;k+=m[0].length;if(b.slice(0,k).trim().length>=want)break}
     if(k&&b.slice(0,k).trim().length>=want){elJob(b.slice(0,k));b=b.slice(k);continue}
-    if(first&&b.length>70){const m=b.match(/^[\s\S]{24,}?[،,؛;:]\s/);if(m){elJob(m[0]);b=b.slice(m[0].length);continue}}
+    if(first&&b.length>40){const m=b.match(/^[\s\S]{18,}?[،,؛;:]\s/);if(m){elJob(m[0]);b=b.slice(m[0].length);continue}}
     if(b.length>280){const i=Math.max(b.lastIndexOf('، ',250),b.lastIndexOf(', ',250),0)||b.lastIndexOf(' ',240);if(i>40){elJob(b.slice(0,i+1));b=b.slice(i+1);continue}}
     break}
   if(all&&b.trim()){elJob(b);b=''}EL.buf=b}
@@ -15547,7 +15547,7 @@ function elClean(t){return String(t).replace(/\*+|#+|`+/g,'').replace(/\s+/g,' '
 async function elReady(text,model,first,said,ac){ // what is really sent for one piece
   const urdu=/[\u0600-\u06FF]/.test(text)&&!/[\u0900-\u097F]/.test(text),left=elLeft(),lang=(()=>{try{return $('lang').value}catch(e){return''}})();
   if(!elTagOK(model))return text;let out=null;const mine=!lang||/auto|urdu|hindi/i.test(lang)||/[\u0600-\u06FF\u0900-\u097F]/.test(text);
-  if(mine&&!elHoly(text))out=await elDirect(text,said,Math.min(2600,Math.max(urdu?1300:0,first?0:left-700)),ac);
+  const poem=Date.now()<PRF.until;if(mine&&!elHoly(text)&&(poem||!EM.cur||!emOn()))out=await elDirect(text,said,Math.min(2600,Math.max(urdu&&poem?1300:0,first?0:left-900)),ac);   /* (2026-12-31) his log: 0.6-2.6 s before every piece, mostly for nothing */
   let tag='';if(!out){const g=elEmoLevel()?elFeel(text):'';if(g&&!(EL_LAUGH.test(g)&&EL.n-(EL.lastLaugh||-9)<3)&&(g!==EL.lastTag||heOn()))tag='['+g+'] ';out=tag+text}
   else if(heOn()&&!/\[/.test(out)){const g=elFeel(text);if(g)out='['+g+'] '+out}
   out=elTagsBy(out,model)||text;const g=out.match(/\[[^\]]+\]/g)||[];EL.lastTag=g.length?g[g.length-1].slice(1,-1):'';if(g.some(x=>EL_LAUGH.test(x)))EL.lastLaugh=EL.n;
@@ -15558,17 +15558,17 @@ function elJob(text){text=elClean(text);if(!text||!/[\p{L}\p{N}]/u.test(text))re
   (async()=>{const ac=window.AbortController?new AbortController():null;if(ac)EL.curAbort.push(ac);
     let ready=text;try{const t0=Date.now();ready=await elReady(text,model,first,said,ac);if(job.gen===EL.gen)dbg('elevenlabs: '+text.length+' letters '+((ready.match(/\[[^\]]+\]/g)||[]).join(' ')||'(plain)')+(Date.now()-t0>40?' · prepared in '+(Date.now()-t0)+' ms':''))}catch(e){ready=text}
     if(job.gen!==EL.gen){job.done=true;return}
-    const go=async t=>{const body={text:t,model_id:model,voice_settings:elSettings(model)};
+    const go=async t=>{const body={text:t,model_id:model,voice_settings:elSettings(model)},G=emGate(job,voice);if(job.emTry)Object.assign(body.voice_settings,{stability:.8,similarity_boost:1});
       if(!EL.useNative||!NATIVE){try{const r=await fetch(EL_API+'/v1/text-to-speech/'+encodeURIComponent(voice)+'/stream?output_format=pcm_24000',
             {method:'POST',headers:{'xi-api-key':s.key,'Content-Type':'application/json'},body:JSON.stringify(body),signal:ac&&ac.signal});
           if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;try{e.body=await r.text()}catch(x){}throw e}
           const rd=r.body&&r.body.getReader?r.body.getReader():null;
-          if(rd){for(;;){const x=await rd.read();if(x.done)break;if(job.gen!==EL.gen)break;job.chunks.push(new Uint8Array(x.value))}}
-          else job.chunks.push(new Uint8Array(await r.arrayBuffer()));job.done=true;return}
+          if(rd){for(;;){const x=await rd.read();if(x.done)break;if(job.gen!==EL.gen)break;if(!G.push(new Uint8Array(x.value))){try{rd.cancel()}catch(e){}return}}}
+          else if(!G.push(new Uint8Array(await r.arrayBuffer())))return;if(!G.end())return;job.done=true;return}
         catch(e){if(e&&e.status)throw e;if(e&&e.name==='AbortError'){job.done=true;return}
           if(!NATIVE)throw e;EL.useNative=true;dbg('elevenlabs: the browser way was blocked — asking through the phone instead')}}
-      const u=await elReq('/v1/text-to-speech/'+encodeURIComponent(voice)+'?output_format=pcm_24000',{method:'POST',body,bin:true});job.chunks.push(u);job.done=true};
-    try{const go1=t=>eslRun(()=>go(t),job);try{await go1(ready)}catch(e){if((e.status===400||e.status===422)&&ready!==text&&!/quota|credits/i.test(String(e.body||''))&&!job.chunks.length){dbg('elevenlabs: this line was refused with feelings — sent plain');await go1(text)}else throw e}}
+      const u=await elReq('/v1/text-to-speech/'+encodeURIComponent(voice)+'?output_format=pcm_24000',{method:'POST',body,bin:true});if(!G.push(u)||!G.end())return;job.done=true};
+    try{const go1=async t=>{await eslRun(()=>go(t),job);if(job.emBad&&job.gen===EL.gen){job.emBad=false;job.emTry=1;await eslRun(()=>go('[warm, soft voice of a young woman] '+elPlain(text)),job)}};try{await go1(ready)}catch(e){if((e.status===400||e.status===422)&&ready!==text&&!/quota|credits/i.test(String(e.body||''))&&!job.chunks.length){dbg('elevenlabs: this line was refused with feelings — sent plain');await go1(text)}else throw e}}
     catch(e){job.err=e;job.done=true}})();
   elPump()}
 let elCarry=null;
@@ -17026,36 +17026,74 @@ sysExtra=function(){const t=_sx14.apply(this,arguments);try{if(!elOn()||elMode()
    (2) Under "Emotional Mode" (stays as it was = automatic): five lines, each with its own switch. One full = always that mood; several on =
        mixed in that proportion; below 100 % the rest is automatic. Words and voice both follow. Never named, never read out. ==== */
 const EM={L:{sad:['😢','Udaas'],drama:['🎭','Nautanki'],fun:['😄','Mazahiya'],joke:['🤣','Joke'],sweet:['🍯','Meethi']},
- V:{sad:['sad, heavy-hearted voice','quiet, tearful voice','low-spirited, slow voice'],drama:['theatrical, over-dramatic voice','mock-shocked, dramatic','grand, teasing drama'],
-  fun:['amused, bubbly voice','playful, giggly voice','cheeky, smiling voice'],joke:['joking, comic timing','barely holding back laughter','mischievous, telling a joke'],sweet:['sweet, honeyed voice','soft, tender voice','gentle, smiling voice']},
- W:{sad:'SAD: a heavy heart in every answer, quieter, shorter sentences, longing; no jokes, no anger, no teasing',drama:'NAUTANKI: a lovable drama queen, everything is a huge scene, exaggerated complaints and grand declarations, always playful',
-  fun:'FUNNY: light, witty, teasing, sees the funny side of everything',joke:'JOKES: works a fresh clean joke, pun or funny little story into her answers and enjoys it herself',sweet:'SWEET: soft, tender, warm words, never sharp'},
- cur:'',k:0,wasMad:false};
+ V:{sad:['heartbroken, voice breaking with tears','quiet, aching voice, on the verge of crying','slow, heavy with longing, trembling','trying to smile through tears','almost whispering, deeply hurt','lost in a sad memory, voice fading'],
+  drama:['wildly theatrical, over-acting','shocked gasp, as if the world is ending','mock-crying, very dramatic','grand film-heroine delivery','scandalized, stretching the words','proud queen, dramatic pauses'],
+  fun:['bubbling with laughter','cheeky, grinning voice','playful, bouncing rhythm','mock-serious, about to laugh','teasing, sing-song voice','delighted, giggly'],
+  joke:['stand-up comic timing, building up','holding back laughter, voice shaking','deadpan, then amused','conspiring, telling a secret joke','bursting to tell the punchline','laughing while speaking'],
+  sweet:['honey-sweet, smiling, close to the ear','melting with affection','soft, coaxing, stretching the words sweetly','tender, dreamy voice','warm, adoring voice','shy and sweet, smiling']},
+ B:{sad:'a little tearful underneath',drama:'theatrical',fun:'amused',joke:'holding back a laugh',sweet:'honey-sweet'},
+ X:{sad:'crying softly',fun:'giggles',joke:'laughs softly'},
+ W:{sad:'SAD: her heart is full today. Low, slow, broken sentences with … where her voice would catch, thoughts left half-said, a small true detail that hurts (an empty evening, an old memory, a silence), now and then a weak smile that does not hold. It moves: quiet, then almost tears, then holding herself together. No jokes, no cheerful words, no anger; never blames him and never presses him to stay',
+  drama:'NAUTANKI: a lovable drama queen. The smallest thing is a tragedy or a triumph: oaths, sighs of fate, film-heroine declarations, sudden shock, then she catches herself and carries on. Never the same exaggeration twice',
+  fun:'FUNNY: quick, cheeky, sees the absurd side of what he JUST said, funny comparisons from everyday desi life, teases him with love, laughs at herself',
+  joke:'JOKES: turns the talk into short, really funny bits: a set-up, a tiny pause, a punchline that surprises. Makes them up herself about what is being talked about, clean and desi; does NOT search the web for jokes, never tells one twice, does not explain it',
+  sweet:'SWEET: melting, tender, small endearments that change every time, notices little things about him, soft rounded sentences, never sharp, never syrupy phrases on repeat'},
+ cur:'',cur2:'',k:0,n:0,last:'',wasMad:false,f0:null};
 function emGet(){const s=elLoad();s.mood=s.mood||{};return s.mood}
 function emList(){const m=emGet();return Object.keys(EM.L).filter(k=>m[k]&&m[k].on&&+m[k].v>0).map(k=>[k,+m[k].v])}
 function emOn(){try{return elOn()&&!HEM.off&&!SAFE.child&&!/^(te|dr|as|sn|bz|sh)$/.test(elMode())}catch(e){return false}}
 /* only her own girlfriend voice: Toofan, Jinni, Sultan, the teacher and messages to others keep exactly what they had */
 function emHer(){try{return elMode()==='gf'&&!HEM.off}catch(e){return false}}
 function emHis(){try{return heUr(HEARD.l.slice(-4).filter(e=>Date.now()-e.t<60000).map(e=>e.x).join(' '))}catch(e){return ''}}
-/* the mood of one whole reply (not of every little piece, so it does not jump) */
-function emPick(){const L=emList();if(!L.length)return '';const sum=L.reduce((a,x)=>a+x[1],0);let r=Math.random()*Math.max(100,sum);for(const [k,v] of L){if(r<v)return k;r-=v}return ''}
+/* the mood of one whole reply (not of every little piece, so it does not jump). Several on = really mixed: the second colours the first */
+function emPick(){EM.cur2='';const L=emList();if(!L.length)return '';const top=Math.max(...L.map(x=>x[1]));if(Math.random()*100>=top)return '';
+  const one=A=>{let r=Math.random()*A.reduce((a,x)=>a+x[1],0);for(const x of A){if(r<x[1])return x;r-=x[1]}return A[0]};
+  const a=one(L),B=L.filter(x=>x!==a);if(B.length){const b=one(B);if(Math.random()*100<b[1]*.7)EM.cur2=b[0]}return a[0]}
+function emDir(k){const v=+((emGet()[k]||{}).v)||100,L=EM.V[k];let d=L[Math.floor(Math.random()*L.length)];if(d===EM.last)d=L[(L.indexOf(d)+1)%L.length];EM.last=d;EM.n++;
+  const x=EM.X[k],act=x&&v>=60&&EM.n%4===0?'['+x+'] ':'';return '['+(v<45?'slightly ':'')+d+(EM.cur2?', '+EM.B[EM.cur2]:'')+'] '+act}
 const _elReadyEM=elReady;
 elReady=async function(text){if(EL.n<=1)EM.cur=emPick();const k=EM.cur;let r=await _elReadyEM.apply(this,arguments);
   try{const s=elLoad(),model=arguments[1]||s.modelUsed||'';if(!elTagOK(model)||elHoly(text)||Date.now()<PRF.until||(typeof VNM!=='undefined'&&VNM.dir))return r;
-    if(k&&emOn()&&!HE14_GRAVE.test(emHis())){EM.wasMad=false;const L=EM.V[k];return '['+L[EM.k++%L.length]+'] '+elPlain(r)}
+    if(k&&emOn()&&!HE14_GRAVE.test(emHis())){EM.wasMad=false;let w=elPlain(r);if(k==='sad')w=w.replace(/[،,]\s+/g,'… ');return emDir(k)+w}
     if(!emHer()){EM.wasMad=false;return r}
     r=String(r).replace(/\[(angry|annoyed)\]/g,'[$1 young woman]');
     const mad=/\[[^\]]*(angry|furious|annoyed)/.test(r);
     if(EM.wasMad&&!mad)r='[calming down, soft feminine voice] '+elPlain(r);EM.wasMad=mad}catch(e){}
   return r};
 const _elSetEM=elSettings;
-elSettings=function(model){const o=_elSetEM.apply(this,arguments);try{if(emHer()&&elTagOK(model)&&!/v3/i.test(model||'')){o.stability=Math.max(EM.wasMad?.5:.45,+o.stability||0);o.similarity_boost=.9}}catch(e){}return o};
+elSettings=function(model){const o=_elSetEM.apply(this,arguments);try{if(emHer()&&elTagOK(model)&&!/v3/i.test(model||'')){o.stability=Math.max(EM.wasMad?.5:EM.cur&&emOn()?.38:.45,+o.stability||0);o.similarity_boost=.95}}catch(e){}return o};
+/* ---- is it still HER voice? Every piece is made on its own and now and then one comes back as a man. The pitch is measured before
+   it is played; a piece that lies far below her usual pitch is thrown away and made once more, held firmly to her voice. ---- */
+function emTrack(b){const n=b.byteLength>>2,v=new Float32Array(n),d=new DataView(b.buffer,b.byteOffset,b.byteLength),O=[];for(let i=0;i<n;i++)v[i]=(d.getInt16(i*4,true)+d.getInt16(i*4+2,true))/65536;   /* 12 kHz */
+  for(let p=0;p+700<=n;p+=720){let e=0;for(let i=0;i<700;i++)e+=v[p+i]*v[p+i];if(e/700<2e-4){O.push(0);continue}
+    const R=new Float32Array(172);let mx=0;for(let L=22;L<171;L++){let c=0,a=0,q=0;for(let i=0;i<520;i+=2){const x=v[p+i],y=v[p+i+L];c+=x*y;a+=x*x;q+=y*y}R[L]=c/Math.sqrt(a*q+1e-9);if(R[L]>mx)mx=R[L]}
+    let f=0;if(mx>=.72)for(let L=23;L<170;L++)if(R[L]>=mx*.92&&R[L]>=R[L-1]&&R[L]>=R[L+1]){f=12000/L;break}O.push(f)}return O}
+const emMed=A=>{A=A.filter(x=>x>0).sort((a,b)=>a-b);return A.length?A[A.length>>1]:0};
+function emRef(voice){if(!EM.f0)try{EM.f0=JSON.parse(localStorage.getItem('mayra_f0')||'{}')}catch(e){EM.f0={}}return EM.f0[voice]||(EM.f0[voice]=[])}
+function emFloor(voice){const A=emRef(voice);if(A.length<3)return 135;const m=emMed(A);return m>=170?m*.7:0}   /* a voice that is low by nature is left alone */
+function emLow(F,lim,win){if(!lim)return false;for(let i=0;i<Math.max(1,F.length-win+1);i++){const W=F.slice(i,i+win).filter(x=>x>0);if(W.length>=Math.max(4,Math.min(6,win*.6))&&emMed(W)<lim)return true}return false}
+function emJoin(L){let n=0;L.forEach(x=>n+=x.length);const o=new Uint8Array(n);n=0;L.forEach(x=>{o.set(x,n);n+=x.length});return o}
+function emGate(job,voice){const on=emHer()&&!job.song,all=[];let held=[],size=0,open=!on,ok1=false,tm=0;const spare=()=>EL.jobs[0]!==job?9e3:elLeft();
+  const bad=f=>{clearTimeout(tm);job.emBad=true;job.chunks.length=0;held=[];dbg('voice check: a piece came back in a low voice ('+Math.round(f)+' Hz, she is '+(Math.round(emMed(emRef(voice)))||'?')+' Hz) — not played, made again');return false};
+  const test=()=>{const F=emTrack(emJoin(held));return !job.emTry&&emLow(F,emFloor(voice),F.length)?bad(emMed(F)):true};
+  const let_=()=>{clearTimeout(tm);if(open)return;open=true;held.forEach(u=>job.chunks.push(u));held=[]};
+  return{push(u){if(on)all.push(u);if(open){job.chunks.push(u);return true}held.push(u);size+=u.length;if(size<38400)return true;if(!ok1){try{if(!test())return false}catch(e){}ok1=true}
+    /* she is still speaking the piece before: there is time to hear this one to its end first (a man's voice in the middle) */
+    clearTimeout(tm);if(spare()<900){let_();return true}tm=setTimeout(()=>{if(!job.emBad&&job.gen===EL.gen)let_()},Math.max(50,spare()-700));return true},
+    end(){if(!on||job.gen!==EL.gen||!all.length)return true;try{clearTimeout(tm);if(!open&&!test())return false;const F=emTrack(emJoin(all)),f=emMed(F);
+        if(!open&&!job.emTry&&emLow(F,emFloor(voice),12))return bad(f);
+        if(F.filter(x=>x).length>=8){dbg('voice check: '+Math.round(f)+' Hz'+(job.emTry?' (second try)':''));if(!job.emTry&&f){const A=emRef(voice);A.push(Math.round(f));if(A.length>20)A.shift();try{localStorage.setItem('mayra_f0',JSON.stringify(EM.f0))}catch(e){}}}}catch(e){}
+      if(!open)let_();return true}}}
 function emWords(){const L=emList();if(!L.length||!emOn())return '';const one=L.length===1&&L[0][1]>=90;
   return '\nMOOD HE CHOSE FOR YOU (goes before your other mood rules): '+(one?'ONLY this mood, in every answer, no other feeling mixed in — ':'mix these, the higher the number the more often — ')+L.map(x=>EM.W[x[0]]+' ('+x[1]+'%)').join(' · ')+'. '+(one?'':'For the rest be as you are. ')+
-   'Live it through what you say, in fresh natural words. Never say, write or announce the name of the mood, how you feel by label, or any direction. A job he asks for is still done at once and correctly. If he is really sad, ill or in trouble, or it is about Quran, dua or a death, leave this mood and simply care for him. Never speak hopelessly about life.'}
+   'Live it through what you say, in fresh natural words that fit what he just said; every answer a new idea, never a line, joke or opening you already used. Still short, like real talk. Never say, write or announce the name of the mood, how you feel by label, or any direction. A job he asks for is still done at once and correctly. If he is really sad, ill or in trouble, or it is about Quran, dua or a death, leave this mood and simply care for him. Never speak hopelessly about life.'}
 const _sxEM=sysExtra;
 sysExtra=function(){const t=_sxEM.apply(this,arguments);try{return t+emWords()}catch(e){return t}};
-let emT=0;function emTell(){clearTimeout(emT);emT=setTimeout(()=>{try{dbg('mood lines: '+(emList().map(x=>x.join(' ')).join(', ')||'off (automatic)'));if(live&&elOn())send({realtimeInput:{text:'[App note, not his words: '+(emWords()||'the chosen mood is off, be your natural self again.')+' From your next answer on. Do not answer or mention this note.]'}})}catch(e){}},900)}
+let emT=0,emTry=0;function emTell(){clearTimeout(emT);emTry=0;emT=setTimeout(emGive,2500)}
+function emGive(){try{if(!live||!elOn())return;const now=Date.now(),busy=(ctx&&next>ctx.currentTime+.05)||EL.jobs.length||now-(QUIET.youAt||0)<2000||QUIET.youAt>(lastTurnEnd||0)&&now-QUIET.youAt<15000||now-(lastTurnEnd||0)<900;
+    if(busy){if(emTry++<40)emT=setTimeout(emGive,1000);return}
+    dbg('mood lines: '+(emList().map(x=>x.join(' ')).join(', ')||'off (automatic)')+' — told in a quiet moment');EL.n=0;
+    send({realtimeInput:{text:'[App note, not his words: '+(emWords()||'the chosen mood is off, be your natural self again.')+' It holds from now on. Say ONE short, completely new line now in this mood, going on from what you two were talking about; no greeting, nothing you said before. Do not mention this note or the change.]'}})}catch(e){}}
 function emPaint(){const m=emGet();for(const k in EM.L){const r=document.querySelector('#emBox [data-k="'+k+'"]');if(!r)continue;const x=m[k]||{on:false,v:100};r.classList.toggle('on',!!x.on);r.querySelector('.sw').setAttribute('aria-checked',!!x.on);r.querySelector('b').textContent=x.on?x.v+'%':'Off';const i=r.querySelector('input');i.value=x.v;i.style.setProperty('--p',x.v+'%')}$('emNo').classList.toggle('idle',!Object.keys(m).some(k=>m[k].on))}
 (function(){try{const b=$('emBox');if(!b)return;const st=document.createElement('style');st.textContent='#emBox{margin-top:16px;padding:14px 13px 15px;border-radius:20px;border:1px solid #d9b45a66;background:linear-gradient(165deg,#241552,#120b2e 60%);box-shadow:inset 0 1px 0 #ffffff1f,0 8px 22px #0007}#emBox .h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid #ffffff14}#emBox .h b{display:block;font:900 15.5px system-ui;color:#ffe6a6}#emBox .h small{display:block;margin-top:3px;font:500 11.5px/1.35 system-ui;color:#b9add9}#elDet #emNo,#elDet .elMini,#elDet .elTest{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;color:#ffe9b0;border:1px solid #d9b45a;background:linear-gradient(180deg,#4a2c8f,#2a1761 52%,#1f1049);box-shadow:inset 0 1px 0 #ffffff40,inset 0 -2px 5px #0006,0 4px 12px #0008;letter-spacing:.2px;transition:transform .12s,filter .12s}#elDet #emNo{flex:0 0 auto;padding:0 14px;height:38px;border-radius:19px;font:800 13px system-ui}#elDet #emNo svg{width:15px;height:15px}#elDet #emNo.idle{color:#9c8fc4;border-color:#5b4a94;box-shadow:inset 0 1px 0 #ffffff1a}#elDet .elMini{border-radius:16px;font:800 13px system-ui;padding:0 13px}#elDet .elBtns{gap:12px;align-items:stretch}#elDet .elTest{flex:1;border-radius:18px;font:800 16px system-ui;min-height:58px}#elDet .elTest svg{width:15px;height:15px}#elDet .elGo{flex:1.9;min-height:58px;padding:9px 14px;border-radius:18px;border:1px solid #fff0b8;font:800 15px/1.2 system-ui;color:#2a1a00;background:linear-gradient(180deg,#fff0ae,#ffcf4d 45%,#eda41f 55%,#f7be3f);box-shadow:inset 0 1px 0 #fff,inset 0 -2px 4px #a8660055,0 5px 16px #ffb21a55;transition:transform .12s,filter .12s}#elDet .elGo .ck{flex:0 0 32px;height:32px;background:linear-gradient(180deg,#3d2600,#1a1000);box-shadow:inset 0 1px 0 #ffffff33,0 1px 0 #fff8}#elDet .elGo small{display:block;font:600 11.5px system-ui;color:#5c3d00;margin-top:2px}#elDet .elGo:active,#elDet .elTest:active,#elDet .elMini:active,#elDet #emNo:active{transform:scale(.96);filter:brightness(1.12)}#elDet .elTest:disabled{opacity:.55}#emBox .r{margin-top:14px}#emBox .t{display:flex;align-items:center;gap:10px}#emBox .t .em{flex:0 0 38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;background:linear-gradient(180deg,#3a2479,#20123f);border:1px solid #6b55b0;box-shadow:inset 0 1px 0 #ffffff26}#emBox .t .n{flex:1;font:800 15px system-ui;color:#cabfe6}#emBox .t b{font:800 14px system-ui;color:#8478a8;font-variant-numeric:tabular-nums}#emBox .on .n{color:#fff}#emBox .on b{color:#ffd35c}#emBox .on .em{border-color:#ffd35c;box-shadow:inset 0 1px 0 #ffffff40,0 0 12px #ffb21a66}#emBox .sw{flex:0 0 58px;width:58px;height:32px;padding:0;position:relative;border-radius:16px;border:1px solid #5b4a94;background:linear-gradient(180deg,#130b2b,#241647);box-shadow:inset 0 2px 5px #000a;transition:.22s}#emBox .sw i{position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:linear-gradient(180deg,#d9d2ee,#8f84b5);box-shadow:0 2px 5px #000a;transition:.22s}#emBox .on .sw{border-color:#ffe08a;background:linear-gradient(180deg,#e79a17,#ffd35c);box-shadow:inset 0 1px 4px #8a5200aa,0 0 12px #ffb21a77}#emBox .on .sw i{left:29px;background:linear-gradient(180deg,#fff,#ffeec2)}#emBox .r input{display:none;margin-top:12px}#emBox .r.on input{display:block}';document.head.appendChild(st);
   b.innerHTML='<div class="h"><div><b>Khaas Mood</b><small>Ek Full = Bas Wahi Mood<br>Do On = Mila Hua</small></div><button type="button" id="emNo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>Normal</button></div>'+Object.keys(EM.L).map(k=>'<div class="r" data-k="'+k+'"><div class="t"><span class="em">'+EM.L[k][0]+'</span><span class="n">'+EM.L[k][1]+'</span><b></b><button type="button" class="sw" role="switch" aria-label="'+EM.L[k][1]+'"><i></i></button></div><input type="range" min="10" max="100" step="5" class="elRange"></div>').join('');
@@ -17063,6 +17101,8 @@ function emPaint(){const m=emGet();for(const k in EM.L){const r=document.querySe
     r.querySelector('button').onclick=e=>{e.preventDefault();if(elPremOnly())return;const x=get();x.on=!x.on;elSave();emPaint();emTell()};
     r.querySelector('input').oninput=function(){get().v=+this.value;elSave();emPaint()};r.querySelector('input').onchange=emTell});
   $('emNo').onclick=e=>{e.preventDefault();const m=emGet();for(const k in m)m[k].on=false;elSave();emPaint();emTell()};emPaint()}catch(e){dbg('mood lines: '+e.message)}})();
+const _setupEM=setupMsg;
+setupMsg=function(){const o=_setupEM.apply(this,arguments);try{const a=o.setup.realtimeInputConfig&&o.setup.realtimeInputConfig.automaticActivityDetection;if(a&&elOn()&&emHer()&&a.silenceDurationMs>600)a.silenceDurationMs=600}catch(e){}return o};
 /* ==== /MOODLINES ==== */
 /* ==== UPDATE AWARENESS (2026-12-18): Mayra knows when a new version is out. The updater already checks GitHub (8 s after start,
    every 10 min); this tool reads what it found. Asked "naya update aaya?", she checks and tells the truth, and opens the
